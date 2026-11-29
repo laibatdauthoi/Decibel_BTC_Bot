@@ -914,10 +914,14 @@ export class decibel_production_live_orchestrator_v1 {
             : dynamicEntry
               ? (snapshot.input.metadata.minimumNotionalUsd ?? 0)
               : sizing.minimumNotionalUsd,
-          ...(reducing && snapshot.reductionCapacity
+          // Same rule as the final admission: a reduction is bounded by the position, and by
+          // a venue order limit only when one is known (never by position x ask / TP price).
+          ...(reducing
             ? {
                 venueMaximumOrderNotionalUsd:
-                  snapshot.reductionCapacity.venueMaximumOrderNotionalUsd,
+                  snapshot.reductionCapacity?.venueMaximumOrderNotionalUsd ??
+                  snapshot.practicalCapacityInputs?.venueMaximumOrderNotionalUsd ??
+                  null,
               }
             : {}),
           minimumSize: snapshot.input.metadata.minimumSize,

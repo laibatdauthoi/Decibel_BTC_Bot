@@ -45,8 +45,17 @@ export function validateDecibelFinalMakerAdmissionV1(
       ? getDecibelReductionOrderLimitV1(fresh, intent.price)
       : fresh.maximumNotionalUsd,
     minimumNotionalUsd: intent.reduceOnly ? 0 : fresh.minimumNotionalUsd,
-    ...(intent.reduceOnly && fresh.reductionCapacity
-      ? { venueMaximumOrderNotionalUsd: fresh.reductionCapacity.venueMaximumOrderNotionalUsd }
+    // A reduce-only exit is bounded by the position (reduction budget) and only by a venue
+    // order limit when one is known. Without reductionCapacity the fallback notional limit is
+    // position x best ask; divided by a TP priced above the ask it fell one lot short and left
+    // an unexecutable residual, so a full-size TP was rejected (live 2026-11-29, 0.00514 BTC).
+    ...(intent.reduceOnly
+      ? {
+          venueMaximumOrderNotionalUsd:
+            fresh.reductionCapacity?.venueMaximumOrderNotionalUsd ??
+            fresh.practicalCapacityInputs?.venueMaximumOrderNotionalUsd ??
+            null,
+        }
       : {}),
     minimumSize: fresh.input.metadata.minimumSize,
     lotSize: fresh.input.metadata.lotSize,

@@ -385,3 +385,31 @@ describe('Exact reducing quantities and unavoidable residuals', () => {
     ).toBe(0.00002);
   });
 });
+
+it('sizes a full TP above the ask when no venue reduction limit is known (live 2026-11-29)', () => {
+  // Long 0.00514 BTC, TP SELL at 59,300 above the 59,254.7 ask; venue minimum 0.00002.
+  const tp = {
+    ...input,
+    side: 'SELL' as const,
+    price: 59_300,
+    inventoryBase: 0.00514,
+    maximumAbsPositionBase: 0.00514,
+    proposedSizeBtc: 0.00514,
+    reduceOnly: true,
+    minimumSize: 0.00002,
+    lotSize: 0.00001,
+    remainingTargetUsd: null,
+    openOrders: [],
+    // The old fallback limit: position x best ask.
+    maximumNotionalUsd: 0.00514 * 59_254.7,
+  };
+  // Before: the notional fallback capped the TP at 0.00513 and left a 0.00001 dust residual.
+  expect(calculateDecibelDynamicQuoteSizeV1(tp)).toMatchObject({
+    finalSizeBtc: 0,
+    roundingReason: 'EXIT_WOULD_LEAVE_UNEXECUTABLE_RESIDUAL',
+  });
+  // Now the callers pass the known venue limit, or null, and the position bounds the exit.
+  expect(
+    calculateDecibelDynamicQuoteSizeV1({ ...tp, venueMaximumOrderNotionalUsd: null }),
+  ).toMatchObject({ finalSizeBtc: 0.00514 });
+});
