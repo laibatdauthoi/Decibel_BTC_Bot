@@ -91,7 +91,7 @@ describe('Dynamic entry allocation and independent hard risk', () => {
     });
     expect(result.riskCapacityUsd).toBeLessThan(14.4);
   });
-  it('debits net losses once, does not enlarge risk with leverage or credit session gains', () => {
+  it('keeps the entry budget constant until Max Loss and never credits leverage or gains', () => {
     const base = calculateDecibelRiskCapacityV1({ ...capacity });
     for (const leverage of [10, 40]) {
       const loss = calculateDecibelRiskCapacityV1({
@@ -99,8 +99,19 @@ describe('Dynamic entry allocation and independent hard risk', () => {
         leverage,
         netSessionPnlAfterFeesUsd: -0.05,
       });
-      expect(loss.riskCapacityUsd).toBeCloseTo((0.2 - 0.05 - 0.01) / 0.0153);
+      // The size stays; the reported remaining budget still debits the loss.
+      expect(loss.riskCapacityUsd).toBe(base.riskCapacityUsd);
+      expect(loss.lossModel?.lossRemainingUsd).toBeCloseTo(0.2 - 0.05 - 0.01);
     }
+    // One cent before Max Loss the size is still whole; at Max Loss nothing may open.
+    expect(
+      calculateDecibelRiskCapacityV1({ ...capacity, netSessionPnlAfterFeesUsd: -0.19 })
+        .riskCapacityUsd,
+    ).toBe(base.riskCapacityUsd);
+    expect(
+      calculateDecibelRiskCapacityV1({ ...capacity, netSessionPnlAfterFeesUsd: -0.2 })
+        .riskCapacityUsd,
+    ).toBe(0);
     expect(
       calculateDecibelRiskCapacityV1({ ...capacity, netSessionPnlAfterFeesUsd: 1 }).riskCapacityUsd,
     ).toBe(base.riskCapacityUsd);

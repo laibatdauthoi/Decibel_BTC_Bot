@@ -354,14 +354,13 @@ export function calculateDecibelRiskCapacityV1(
     Math.max(0, allocated - fixed) /
     (Math.max(1 / input.leverage, e.initialMarginRate) +
       (e.entryFeeBps + e.exitFeeBps + e.exitSlippageBps) / 10000);
-  const lossRemaining = Math.max(
-    0,
-    input.maxLossUsd +
-      Math.min(0, input.netSessionPnlAfterFeesUsd) -
-      e.sessionGasPaidUsd -
-      e.fixedExitCostUsd,
-  );
-  const riskCapacityUsd = lossRemaining / (lossBps / 10000);
+  const budget = input.maxLossUsd - e.sessionGasPaidUsd - e.fixedExitCostUsd;
+  const lossRemaining = Math.max(0, budget + Math.min(0, input.netSessionPnlAfterFeesUsd));
+  // Operator decision 2026-12-03: losses no longer shrink the entry (a session near its Max
+  // Loss traded $9-20 orders for hours). The size stays at the full Max Loss budget until
+  // Max Loss is reached, which still ends the session; a spent budget still allows nothing.
+  const maxLossReached = input.netSessionPnlAfterFeesUsd <= -input.maxLossUsd;
+  const riskCapacityUsd = maxLossReached ? 0 : Math.max(0, budget) / (lossBps / 10000);
   const caps = [
     { name: 'MARGIN', value: marginCapacityUsd },
     { name: 'EXIT_DEPTH', value: e.maximumExecutableExitNotionalUsd },

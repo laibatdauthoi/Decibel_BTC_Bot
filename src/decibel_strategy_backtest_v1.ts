@@ -58,6 +58,8 @@ export type decibel_backtest_config_v1 = Readonly<{
    */
   entrySizeFromRiskCapacity: boolean;
   minimumEntryUsd: number;
+  /** Before 2026-12-03 production shrank the risk capacity by the session's losses. */
+  entryShrinksWithLoss: boolean;
 }>;
 
 export const DECIBEL_BACKTEST_DEFAULT_CONFIG_V1: decibel_backtest_config_v1 = Object.freeze({
@@ -81,6 +83,7 @@ export const DECIBEL_BACKTEST_DEFAULT_CONFIG_V1: decibel_backtest_config_v1 = Ob
   volatilitySizing: DECIBEL_STRATEGY_POLICY_V1.entry.volatilitySizing,
   entrySizeFromRiskCapacity: false,
   minimumEntryUsd: 10,
+  entryShrinksWithLoss: false,
 });
 
 export type decibel_backtest_trip_v1 = Readonly<{
@@ -268,7 +271,7 @@ export function runDecibelStrategyBacktestV1(
     lastExit = { price, at };
   };
   const riskCapacityUsd = () =>
-    (Math.max(0, config.maxLossUsd + Math.min(0, sessionPnl)) *
+    (Math.max(0, config.maxLossUsd + (config.entryShrinksWithLoss ? Math.min(0, sessionPnl) : 0)) *
       (1 - DECIBEL_CAPACITY_POLICY_V1.transactionLossReserveFraction)) /
     ((DECIBEL_CAPACITY_POLICY_V1.adverseMoveFloorBps +
       2 * DECIBEL_CAPACITY_POLICY_V1.feePerLegBps +

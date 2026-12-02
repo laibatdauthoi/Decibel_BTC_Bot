@@ -270,16 +270,20 @@ describe('V2 effective exposure budgets', () => {
       expect(settings.targetMakerVolumeUsd).toBe(50);
     },
   );
-  it('shrinks with margin, loss and remaining volume; never rounds up to an executable minimum', () => {
+  it('shrinks with margin, not with losses before Max Loss; never rounds up to an executable minimum', () => {
     expect(
       deriveDecibelSessionTradingLimitsV1({ ...base, venueAvailableMarginUsd: 0.1 })
         .effectivePositionLimitUsd,
     ).toBeCloseTo(0);
-    // A spent loss budget shrinks the risk capacity (checked by the decision layer).
+    // Losses leave the size alone until Max Loss (2), which allows nothing.
     expect(
       deriveDecibelSessionTradingLimitsV1({ ...base, pnlUsd: -1.9 }).capacityDiagnostics
         .riskCapacityUsd,
-    ).toBeLessThan(deriveDecibelSessionTradingLimitsV1(base).capacityDiagnostics.riskCapacityUsd);
+    ).toBe(deriveDecibelSessionTradingLimitsV1(base).capacityDiagnostics.riskCapacityUsd);
+    expect(
+      deriveDecibelSessionTradingLimitsV1({ ...base, pnlUsd: -base.settings.maxLossUsd })
+        .capacityDiagnostics.riskCapacityUsd,
+    ).toBe(0);
     expect(
       deriveDecibelSessionTradingLimitsV1({ ...base, pnlUsd: null }).effectivePositionLimitUsd,
     ).toBe(0);

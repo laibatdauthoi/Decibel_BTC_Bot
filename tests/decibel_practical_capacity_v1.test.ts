@@ -149,7 +149,7 @@ describe('Approved practical capacity and historical snapshot isolation', () => 
     expect(quote.finalNotionalUsd).toBeLessThanOrEqual(target);
     expect(quote.finalNotionalUsd).toBeLessThanOrEqual(result.effectivePositionLimitUsd);
   });
-  it('reacts to capital and margin in the position limit, to loss and volatility in risk', () => {
+  it('reacts to capital and margin in the position limit, to Max Loss and volatility in risk', () => {
     const base = calculateDecibelRiskCapacityV1(input);
     for (const change of [{ capitalUsd: 4 }, { availableMarginUsd: 1 }])
       expect(
@@ -157,7 +157,6 @@ describe('Approved practical capacity and historical snapshot isolation', () => 
       ).toBeLessThan(base.effectivePositionLimitUsd);
     for (const change of [
       { maxLossUsd: 0.5 },
-      { netSessionPnlAfterFeesUsd: -1.8 },
       { observations: { ...observations, recentMidpoints: [76000, 84000] } },
     ])
       expect(calculateDecibelRiskCapacityV1({ ...input, ...change }).riskCapacityUsd).toBeLessThan(
