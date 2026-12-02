@@ -31,10 +31,8 @@ export type decibel_production_live_snapshot_v1 = Readonly<{
   tpAdverseProgress?: import('./decibel_execution_intent_v1.js').tp_adverse_progress_v1 | null;
   /** Midpoint range over the last 5 minutes (bps); null without enough history. */
   priceRangeBps?: number | null;
-  /** While flat: why each side may not open now (entry candle filter), or null. */
+  /** While flat: why each side may not open now (trend or candle filter), or null. */
   entryCandleBlockers?: Readonly<{ BUY: string | null; SELL: string | null }> | null;
-  /** While flat: entries against the recent trend (decibel_entry_trend_v1), or null. */
-  entryTrendBlockers?: Readonly<{ BUY: string | null; SELL: string | null }> | null;
   /** Set while the gas wallet is below the entry reserve (decibel_gas_reserve_v1). */
   executionGasBlocker?: string | null;
   /** Candle rules' market structure (decibel_market_structure_v1), built once per cycle. */

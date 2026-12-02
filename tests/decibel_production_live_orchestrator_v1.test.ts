@@ -48,6 +48,7 @@ import {
   normalizeDecibelAuthenticatedOpenOrdersV1,
 } from '../src/decibel_production_live_state_source_v1.js';
 import { synchronizeDecibelSessionAccountingV1 } from '../src/decibel_session_accounting_v1.js';
+import { carryDecibelCycleDerivedFieldsV1 } from '../src/decibel_runtime_snapshot_owner_v1.js';
 import { decibel_production_session_controller_v1 } from '../src/decibel_production_session_controller_v1.js';
 import { decibel_production_session_store_v1 } from '../src/decibel_production_session_v1.js';
 import {
@@ -296,6 +297,7 @@ function make(input?: {
     'ORDER_OPEN' | 'FULL_FILL' | 'ORDER_CANCELLED' | 'CANCELLED_EXTERNALLY' | 'UNRESOLVED';
   regimeBootstrap?: decibel_market_regime_bootstrap_v1;
   exchangeCandles?: () => readonly import('../src/decibel_exchange_candles_v1.js').decibel_exchange_candle_v1[];
+  trendCandles?: readonly import('../src/decibel_exchange_candles_v1.js').decibel_exchange_candle_v1[];
 }) {
   const journal = new decibel_execution_lifecycle_journal_v1(
     input?.journalPath ?? join(mkdtempSync(join(tmpdir(), 'decibel-live-')), 'journal.sqlite'),
@@ -313,6 +315,9 @@ function make(input?: {
     ...(input?.validateSubmission ? { validateSubmission: input.validateSubmission } : {}),
     ...(input?.exchangeCandles
       ? { readExchangeCandles1m: () => Promise.resolve(input.exchangeCandles!()) }
+      : {}),
+    ...(input?.trendCandles
+      ? { readExchangeCandles5m: () => Promise.resolve(input.trendCandles!) }
       : {}),
     readAuthenticatedSnapshot: () => {
       reads += 1;
@@ -4735,6 +4740,55 @@ describe('Decibel production live orchestrator V1', () => {
     );
     await test.orchestrator.close();
   });
+
+  it.each([
+    ['a drop', 103, 'BUY'],
+    ['a rise', 97, 'SELL'],
+    ['a flat market', 100.1, null],
+  ] as const)(
+    'reads 4 hours of venue candles and plans no entry against %s, up to the runner snapshot',
+    async (_label, open, blockedSide) => {
+      const now = 1_800_000_000_000;
+      const base = makeSnapshot();
+      const at = (time: number) =>
+        makeSnapshot({
+          sourceStateHash: `trend-${time}`,
+          input: {
+            ...base.input,
+            now: time,
+            book: { ...base.input.book, observedAt: time },
+          },
+        });
+      const test = make({
+        snapshots: [at(now), at(now + 1)],
+        trendCandles: Array.from({ length: 49 }, (_value, index) => ({
+          start: now - (48 - index) * 300_000 - 1,
+          open: index <= 1 ? open : 100.1,
+          high: 104,
+          low: 96,
+          close: 100.1,
+        })),
+      });
+      const result = await test.orchestrator.evaluateOnce();
+      const blockers = test.orchestrator.getLatestSnapshot()?.entryCandleBlockers ?? null;
+      // The runner rebuilds its own snapshot on every price; the blocker must reach it, because
+      // the final check before a submission uses that one.
+      const runner = carryDecibelCycleDerivedFieldsV1(
+        at(now + 2),
+        test.orchestrator.getLatestSnapshot()!,
+      );
+      for (const side of ['BUY', 'SELL'] as const) {
+        const expected = side === blockedSide ? 'ENTRY_AGAINST_TREND' : null;
+        expect(blockers?.[side] ?? null).toBe(expected);
+        expect(runner.entryCandleBlockers?.[side] ?? null).toBe(expected);
+      }
+      if (blockedSide === 'BUY') expect(result.evaluation?.desiredBidLadder).toEqual([]);
+      if (blockedSide === 'SELL') expect(result.evaluation?.desiredAskLadder).toEqual([]);
+      const placed = test.submitted().filter((order) => order.action === 'PLACE');
+      expect(placed.every((order) => order.side !== blockedSide)).toBe(true);
+      await test.orchestrator.close();
+    },
+  );
 
   it('keeps 1000 fresh admission cycles live with an exact action or blocking gate', async () => {
     const snapshots = Array.from({ length: 2_000 }, (_value, index) =>

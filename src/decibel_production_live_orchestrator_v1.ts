@@ -293,37 +293,39 @@ export class decibel_production_live_orchestrator_v1 {
   private TrendCandles: readonly decibel_exchange_candle_v1[] = [];
   private TrendCandlesCheckedAt = Number.NEGATIVE_INFINITY;
 
-  /** Re-read the 5-minute trend candles once a minute; failures keep the last set. */
-  private async refreshTrendCandles(): Promise<void> {
-    const read = this.Source.readExchangeCandles5m?.bind(this.Source);
-    if (read === undefined) return;
+  /** Re-read both candle sets, each at most once per its interval. */
+  private async refreshCandles(): Promise<void> {
     const now = this.getDecisionNow();
-    if (now - this.TrendCandlesCheckedAt < 60_000) return;
-    this.TrendCandlesCheckedAt = now;
-    try {
-      const lookback = DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter.lookbackMs;
-      const candles = await read(now - lookback - 10 * 60_000, now);
-      if (candles.length > 0) this.TrendCandles = candles;
-    } catch {
-      // Keep the last set; without history the trend filter does not block.
+    // A failed read keeps the last set: freshness decides whether the BBO fallback takes over,
+    // and without history the trend filter does not block.
+    const readSet = async (
+      read:
+        ((from: number, to: number) => Promise<readonly decibel_exchange_candle_v1[]>) | undefined,
+      lookbackMs: number,
+      current: readonly decibel_exchange_candle_v1[],
+    ) => {
+      const candles = await read?.(now - lookbackMs, now).catch(() => []);
+      return candles?.length ? candles : current;
+    };
+    if (now - this.ExchangeCandlesCheckedAt >= DECIBEL_EXCHANGE_CANDLE_REFRESH_MS_V1) {
+      this.ExchangeCandlesCheckedAt = now;
+      this.ExchangeCandles = await readSet(
+        this.Source.readExchangeCandles1m?.bind(this.Source),
+        DECIBEL_EXCHANGE_CANDLE_LOOKBACK_MS_V1,
+        this.ExchangeCandles,
+      );
+    }
+    if (now - this.TrendCandlesCheckedAt >= 60_000) {
+      this.TrendCandlesCheckedAt = now;
+      this.TrendCandles = await readSet(
+        this.Source.readExchangeCandles5m?.bind(this.Source),
+        DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter.lookbackMs + 10 * 60_000,
+        this.TrendCandles,
+      );
     }
   }
-  private GasBalanceApt: number | null = null;
 
-  /** Re-read venue candles at most once per refresh interval; failures keep the last set. */
-  private async refreshExchangeCandles(): Promise<void> {
-    const read = this.Source.readExchangeCandles1m?.bind(this.Source);
-    if (read === undefined) return;
-    const now = this.getDecisionNow();
-    if (now - this.ExchangeCandlesCheckedAt < DECIBEL_EXCHANGE_CANDLE_REFRESH_MS_V1) return;
-    this.ExchangeCandlesCheckedAt = now;
-    try {
-      const candles = await read(now - DECIBEL_EXCHANGE_CANDLE_LOOKBACK_MS_V1, now);
-      if (candles.length > 0) this.ExchangeCandles = candles;
-    } catch {
-      // Keep the last set; freshness decides whether the BBO fallback takes over.
-    }
-  }
+  private GasBalanceApt: number | null = null;
 
   private GasBalanceCheckedAt = Number.NEGATIVE_INFINITY;
 
@@ -729,10 +731,7 @@ export class decibel_production_live_orchestrator_v1 {
           ? { side: dca.side, priceLimit: dca.priceLimit }
           : null,
       positionGrowthBlocker: dca !== null && !dca.allowed ? dca.reason : null,
-      entryCandleBlockers: mergeDecibelEntrySideBlockersV1(
-        snapshot.entryTrendBlockers,
-        snapshot.entryCandleBlockers,
-      ),
+      entryCandleBlockers: snapshot.entryCandleBlockers ?? null,
       entryPauseReason:
         getDecibelEntryVolatilityPauseReasonV1(snapshot.priceRangeBps) ??
         snapshot.executionGasBlocker ??
@@ -1281,8 +1280,7 @@ export class decibel_production_live_orchestrator_v1 {
     this.CancelToReplacementReadyMs = null;
     try {
       await this.refreshGasBalance();
-      await this.refreshExchangeCandles();
-      await this.refreshTrendCandles();
+      await this.refreshCandles();
       const cycle = await this.evaluateOnceInternal();
       await this.maintainCatastropheStop(cycle);
       return cycle;
@@ -3291,23 +3289,24 @@ export class decibel_production_live_orchestrator_v1 {
       ...snapshot,
       priceRangeBps: calculateDecibelMidpointRangeBpsV1(structure.samples, now),
       executionGasBlocker: getDecibelGasEntryBlockerV1(this.GasBalanceApt),
-      entryTrendBlockers:
-        snapshot.input.actualInventoryBase === 0
-          ? getDecibelEntryTrendBlockersV1(
-              getDecibelTrendMoveBpsV1(
-                this.TrendCandles,
-                (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
-                now,
-              ),
-            )
-          : null,
       entryCandleBlockers:
-        this.Config.entryCandleFilterEnabled && snapshot.input.actualInventoryBase === 0
-          ? Object.freeze({
-              BUY: getDecibelEntryCandleBlockerV1('BUY', structure.closedCandles),
-              SELL: getDecibelEntryCandleBlockerV1('SELL', structure.closedCandles),
-            })
-          : null,
+        snapshot.input.actualInventoryBase !== 0
+          ? null
+          : mergeDecibelEntrySideBlockersV1(
+              getDecibelEntryTrendBlockersV1(
+                getDecibelTrendMoveBpsV1(
+                  this.TrendCandles,
+                  (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
+                  now,
+                ),
+              ),
+              this.Config.entryCandleFilterEnabled
+                ? {
+                    BUY: getDecibelEntryCandleBlockerV1('BUY', structure.closedCandles),
+                    SELL: getDecibelEntryCandleBlockerV1('SELL', structure.closedCandles),
+                  }
+                : null,
+            ),
       marketStructure: structure,
     };
   }

@@ -44,8 +44,8 @@ describe('Entry trend filter', () => {
       SELL: null,
     });
     expect(getDecibelEntryTrendBlockersV1(200)).toEqual({ BUY: null, SELL: 'ENTRY_AGAINST_TREND' });
-    expect(getDecibelEntryTrendBlockersV1(-150)).toEqual({ BUY: null, SELL: null });
-    expect(getDecibelEntryTrendBlockersV1(null)).toEqual({ BUY: null, SELL: null });
+    expect(getDecibelEntryTrendBlockersV1(-150)).toBeNull();
+    expect(getDecibelEntryTrendBlockersV1(null)).toBeNull();
   });
 
   it('keeps the trend blocker first and the candle filter for the other side', () => {

@@ -29,16 +29,15 @@ export function getDecibelTrendMoveBpsV1(
   return ((midpoint - reference.open) / reference.open) * 10_000;
 }
 
-/** Per-side blocker for a flat entry against the recent trend. */
+/** Per-side blocker for a flat entry against the recent trend; null when neither side is. */
 export function getDecibelEntryTrendBlockersV1(
   moveBps: number | null,
   maxMoveBps: number = DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter.maxMoveBps,
-): decibel_entry_side_blockers_v1 {
-  if (moveBps === null || !Number.isFinite(moveBps))
-    return Object.freeze({ BUY: null, SELL: null });
+): decibel_entry_side_blockers_v1 | null {
+  if (moveBps === null || !(Math.abs(moveBps) > maxMoveBps)) return null;
   return Object.freeze({
-    BUY: -moveBps > maxMoveBps ? 'ENTRY_AGAINST_TREND' : null,
-    SELL: moveBps > maxMoveBps ? 'ENTRY_AGAINST_TREND' : null,
+    BUY: moveBps < 0 ? 'ENTRY_AGAINST_TREND' : null,
+    SELL: moveBps > 0 ? 'ENTRY_AGAINST_TREND' : null,
   });
 }
 
