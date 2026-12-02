@@ -79,6 +79,8 @@ export type decibel_session_fill_v1 = Readonly<{
   maker: boolean;
   timestamp: number;
   feeUsd: number | null;
+  /** A close made outside the bot: counts for PnL and inventory, not for traded volume. */
+  external?: true;
 }>;
 
 export function calculateDecibelSessionExecutionMetricsV1(
@@ -113,10 +115,10 @@ export function calculateDecibelSessionExecutionMetricsV1(
   )
     throw new Error('SESSION_EXECUTION_FILL_INVALID');
   const makerVolumeUsd = sessionFills
-    .filter((fill) => fill.maker)
+    .filter((fill) => fill.maker && !fill.external)
     .reduce((sum, fill) => sum + fill.quantity * fill.price, 0);
   const takerVolumeUsd = sessionFills
-    .filter((fill) => !fill.maker)
+    .filter((fill) => !fill.maker && !fill.external)
     .reduce((sum, fill) => sum + fill.quantity * fill.price, 0);
   const totalExecutedVolumeUsd = makerVolumeUsd + takerVolumeUsd;
   if (sessionFills.some((fill) => fill.feeUsd === null || !Number.isFinite(fill.feeUsd)))

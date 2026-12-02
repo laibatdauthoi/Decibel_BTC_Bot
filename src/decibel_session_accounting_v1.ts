@@ -1,6 +1,7 @@
 import type { decibel_production_session_controller_v1 } from './decibel_production_session_controller_v1.js';
 import type { decibel_execution_lifecycle_journal_v1 } from './decibel_execution_lifecycle_journal_v1.js';
 import type { decibel_actual_fill_ledger_v1 } from './decibel_actual_fill_truth_v1.js';
+import { getDecibelQuantityUnitsV1 } from './decibel_chain_units_v1.js';
 import { calculateDecibelSessionExecutionMetricsV1 } from './decibel_operator_settings_v1.js';
 
 export function getDecibelExecutionFillKeyV1(
@@ -13,6 +14,41 @@ export function getDecibelExecutionFillKeyV1(
       ? [venueOrderId, venueFillId]
       : [venueOrderId, venueFillId, fragmentId],
   );
+}
+
+type session_inventory_fill_v1 = Readonly<{
+  side: 'BUY' | 'SELL';
+  quantity: number;
+  timestamp: number;
+}>;
+
+/**
+ * External closes of this session's position. Replayed in time order with the session's own
+ * fills: a close belongs to the session only while it holds at least that much the other way.
+ */
+export function selectDecibelSessionExternalClosesV1<T extends session_inventory_fill_v1>(
+  sessionFills: readonly session_inventory_fill_v1[],
+  closes: readonly T[],
+): readonly T[] {
+  const accepted: T[] = [];
+  const units = (fill: session_inventory_fill_v1) =>
+    getDecibelQuantityUnitsV1(fill.quantity) * (fill.side === 'BUY' ? 1n : -1n);
+  let inventory = 0n;
+  const timeline = [
+    ...sessionFills.map((fill) => ({ fill, close: null as T | null })),
+    ...closes.map((close) => ({ fill: close, close })),
+  ].sort((left, right) => left.fill.timestamp - right.fill.timestamp);
+  for (const { fill, close } of timeline) {
+    const signed = units(fill);
+    if (close !== null) {
+      const reduces =
+        inventory > 0n ? signed < 0n && -signed <= inventory : signed <= -inventory && signed > 0n;
+      if (inventory === 0n || !reduces) continue;
+      accepted.push(close);
+    }
+    inventory += signed;
+  }
+  return Object.freeze(accepted);
 }
 
 export function synchronizeDecibelSessionAccountingV1(
@@ -107,16 +143,35 @@ export function synchronizeDecibelSessionAccountingV1(
       );
   }
   const fills = Journal.getSessionFills(sessionId);
+  const externalCloses = selectDecibelSessionExternalClosesV1(
+    fills,
+    ledger.fills
+      .filter((fill) => fill.external === true)
+      .map((fill) => ({
+        fillId: getDecibelExecutionFillKeyV1(fill.venueOrderId, fill.venueFillId),
+        intentId: fill.localExecutionRequestId,
+        side: fill.side,
+        quantity: fill.executedBaseQuantity,
+        price: fill.executedPrice,
+        maker: false,
+        timestamp: (fill.venueTimestamp ?? fill.receivedAt).getTime(),
+        feeUsd: fill.fee.amount,
+        external: true as const,
+      })),
+  );
   const metrics = calculateDecibelSessionExecutionMetricsV1(
-    fills.map((fill) => ({
-      ...fill,
-      maker: Boolean(fill.maker),
-      feeUsd: fees.get(fill.fillId) ?? null,
-    })),
+    [
+      ...fills.map((fill) => ({
+        ...fill,
+        maker: Boolean(fill.maker),
+        feeUsd: fees.get(fill.fillId) ?? null,
+      })),
+      ...externalCloses,
+    ],
     0,
     markPrice,
   );
-  return Object.freeze({ ...metrics, fillCount: fills.length });
+  return Object.freeze({ ...metrics, fillCount: fills.length, externalCloses });
 }
 
 /** Only the venue notional floor proves impossibility independently of future quote prices.

@@ -15,8 +15,11 @@ import { decibel_production_session_controller_v1 } from '../src/decibel_product
 import {
   createDecibelActualFillLedgerV1,
   applyDecibelActualFillTruthV1,
+  applyDecibelExternalCloseV1,
 } from '../src/decibel_actual_fill_truth_v1.js';
+import { deriveDecibelEntryCycleV1 } from '../src/decibel_entry_cycle_v1.js';
 import {
+  selectDecibelSessionExternalClosesV1,
   selectDecibelSubmissionSessionStateV1,
   synchronizeDecibelSessionAccountingV1,
   requestDecibelSessionMaxLossUnwindV1,
@@ -25,6 +28,7 @@ import {
   isDecibelTargetUnwindReasonV1,
 } from '../src/decibel_session_accounting_v1.js';
 import {
+  buildStrategyFillLedger,
   aggregateDecibelTradeHistoryFragmentsV1,
   decibel_production_live_state_source_v1,
   type DecibelProductionLiveAuthenticatedReaderV1,
@@ -191,6 +195,135 @@ describe('Session Max Loss unwind', () => {
     ).toBe(false);
     expect(Loop.requestSessionUnwind).not.toHaveBeenCalled();
     expect(f.Sessions.getActive()?.status).toBe('RUNNING');
+  });
+});
+
+describe('Position closed by hand', () => {
+  const close = (quantity: number, price = 99_000, side: 'BUY' | 'SELL' = 'SELL', at = 3_000) => ({
+    venueFillId: `hand-${at}`,
+    venueOrderId: `hand-order-${at}`,
+    marketAddress: market,
+    side,
+    executedPrice: price,
+    executedBaseQuantity: quantity,
+    executedUsdNotional: price * quantity,
+    makerOrTaker: 'TAKER' as const,
+    receivedAt: new Date(at),
+    venueTimestamp: new Date(at),
+    fee: { availability: 'AVAILABLE' as const, amount: 0.02, currency: 'USD' },
+    rebate: { availability: 'UNAVAILABLE' as const, amount: null, currency: null },
+    executionProvenance: 'AUTHENTICATED_OWN_FILL_STREAM' as const,
+  });
+  const cycle = (
+    f: Awaited<ReturnType<typeof createFixture>>,
+    metrics: ReturnType<typeof synchronizeDecibelSessionAccountingV1>,
+    position: number,
+  ) =>
+    deriveDecibelEntryCycleV1(
+      [...f.Journal.getSessionEntryCycleFills(f.session.sessionId), ...metrics.externalCloses].sort(
+        (left, right) => left.timestamp - right.timestamp,
+      ),
+      position,
+    ).blocker;
+
+  it('books the loss and its fee, keeps the target volume, and lets the bot trade on', async () => {
+    const f = await createFixture();
+    const opened = applyDecibelActualFillTruthV1(f.empty, f.fill('open', 50));
+    const sync = (ledger: typeof opened) =>
+      synchronizeDecibelSessionAccountingV1(f.Journal, ledger, f.session.sessionId, 99_500);
+    const before = sync(opened);
+    expect(before.totalExecutedVolumeUsd).toBe(50);
+    // The defect: the position is gone and the bot's own fills still say it is long.
+    expect(cycle(f, before, 0)).toBe('ENTRY_CYCLE_FILL_HISTORY_RECONCILIATION_REQUIRED');
+
+    const closed = applyDecibelExternalCloseV1(opened, close(0.0005));
+    expect(closed.inventoryBase).toBe(0);
+    expect(closed.actualExternalMakerVolumeUsd).toBe(opened.actualExternalMakerVolumeUsd);
+    const after = sync(closed);
+    expect(after.pnlUsd).toBeCloseTo(0.0005 * -1_000 - 0.02);
+    expect(after.totalExecutedVolumeUsd).toBe(50);
+    expect(after.fillCount).toBe(before.fillCount);
+    expect(cycle(f, after, 0)).toBeNull();
+    // Reading the same history again changes nothing.
+    expect(sync(closed)).toEqual(after);
+  });
+
+  it('follows a partial close and keeps the rest of the position known', async () => {
+    const f = await createFixture();
+    const opened = applyDecibelActualFillTruthV1(f.empty, f.fill('open', 50));
+    const partial = applyDecibelExternalCloseV1(opened, close(0.0002));
+    expect(partial.inventoryBase).toBe(0.0003);
+    const metrics = synchronizeDecibelSessionAccountingV1(
+      f.Journal,
+      partial,
+      f.session.sessionId,
+      100_000,
+    );
+    expect(metrics.exitAccounting?.inventoryBase).toBeCloseTo(0.0003);
+    expect(cycle(f, metrics, 0.0003)).toBeNull();
+  });
+
+  it('does not adopt an open, an oversized close or a close of another position', async () => {
+    const f = await createFixture();
+    const opened = applyDecibelActualFillTruthV1(f.empty, f.fill('open', 50));
+    expect(applyDecibelExternalCloseV1(opened, close(0.0005, 99_000, 'BUY'))).toBe(opened);
+    expect(applyDecibelExternalCloseV1(opened, close(0.0006))).toBe(opened);
+    expect(applyDecibelExternalCloseV1(f.empty, close(0.0005))).toBe(f.empty);
+  });
+
+  it('assigns a close only to the session that held the position', () => {
+    const fills = [{ side: 'BUY' as const, quantity: 0.0005, timestamp: 2_000 }];
+    const at = (timestamp: number) => ({ side: 'SELL' as const, quantity: 0.0005, timestamp });
+    expect(selectDecibelSessionExternalClosesV1(fills, [at(1_000), at(3_000), at(4_000)])).toEqual([
+      at(3_000),
+    ]);
+  });
+
+  it('finds the close in the venue history, by its action and foreign client id', () => {
+    const baseline = {
+      ...makeDecibelActivityBaselineFixtureV1(),
+      fillIds: [],
+      reconciledAccountFillIds: ['settled'],
+      venueOrderId: 'none',
+    } as unknown as Parameters<typeof buildStrategyFillLedger>[4];
+    const trade = (
+      id: string,
+      action: 'OpenLong' | 'CloseLong',
+      at: number,
+      clientOrderId?: string,
+    ) => ({
+      action,
+      account: 'sub',
+      market,
+      source: 'OrderFill' as const,
+      trade_id: id,
+      size: 0.0005,
+      price: 100_000,
+      fee_amount: 0.01,
+      is_rebate: false,
+      order_id: `order-${id}`,
+      transaction_unix_ms: at,
+      ...(clientOrderId === undefined ? {} : { client_order_id: clientOrderId }),
+    });
+    const bot = `d1b${'a'.repeat(29)}`;
+    const orders = [
+      { order_id: 'order-open', client_order_id: bot, market, is_buy: true, orig_size: 0.0005 },
+    ] as unknown as Parameters<typeof buildStrategyFillLedger>[0];
+    const build = (closes: readonly ReturnType<typeof trade>[]) =>
+      buildStrategyFillLedger(
+        orders,
+        [trade('open', 'OpenLong', 1_000, bot), ...closes],
+        market,
+        9_000,
+        baseline,
+      );
+    expect(build([]).inventoryBase).toBe(0.0005);
+    const byHand = build([trade('hand', 'CloseLong', 2_000, '1192')]);
+    expect(byHand.inventoryBase).toBe(0);
+    expect(byHand.fills.at(-1)).toMatchObject({ external: true, side: 'SELL' });
+    // Activity the baseline already settled, and opens by hand, stay out.
+    expect(build([trade('settled', 'CloseLong', 2_000)]).inventoryBase).toBe(0.0005);
+    expect(build([trade('hand', 'OpenLong', 2_000)]).inventoryBase).toBe(0.0005);
   });
 });
 

@@ -36,6 +36,8 @@ export type decibel_actual_fill_truth_v1 = Readonly<{
     realizedPnlUsd?: number | null;
   }>[];
   executionProvenance: 'AUTHENTICATED_OWN_FILL_STREAM';
+  /** Closed part of the bot's position without a bot order (by hand, or by the venue stop). */
+  external?: true;
 }>;
 
 export type decibel_actual_order_truth_v1 = Readonly<{
@@ -120,6 +122,49 @@ function sameFill(
     left.executedUsdNotional === right.executedUsdNotional &&
     left.makerOrTaker === right.makerOrTaker &&
     left.venueTimestamp?.getTime() === right.venueTimestamp?.getTime()
+  );
+}
+
+/**
+ * Records a close that no bot order made. It must reduce the ledger's position without
+ * crossing zero; anything else (an external open, a close of some other position) returns the
+ * ledger unchanged, so the position mismatch keeps blocking entries.
+ */
+export function applyDecibelExternalCloseV1(
+  previous: decibel_actual_fill_ledger_v1,
+  fill: Omit<decibel_actual_fill_truth_v1, 'localExecutionRequestId' | 'external'>,
+): decibel_actual_fill_ledger_v1 {
+  const inventory = previous.inventoryBase;
+  const reduces = fill.side === 'SELL' ? inventory > 0 : inventory < 0;
+  if (
+    !reduces ||
+    getDecibelQuantityUnitsV1(fill.executedBaseQuantity) >
+      getDecibelQuantityUnitsV1(Math.abs(inventory))
+  )
+    return previous;
+  const localId = `external:${fill.venueOrderId}:${fill.venueFillId}`;
+  const known = previous.orders.find((order) => order.venueOrderId === fill.venueOrderId);
+  const order: decibel_actual_order_truth_v1 = {
+    venueOrderId: fill.venueOrderId,
+    localIntentId: known?.localIntentId ?? localId,
+    localExecutionRequestId: known?.localExecutionRequestId ?? localId,
+    marketAddress: fill.marketAddress,
+    side: fill.side,
+    requestedQuantity:
+      Number(
+        getDecibelQuantityUnitsV1(known?.requestedQuantity ?? 0) +
+          getDecibelQuantityUnitsV1(fill.executedBaseQuantity),
+      ) / 1e8,
+  };
+  return applyDecibelActualFillTruthV1(
+    {
+      ...previous,
+      orders: Object.freeze([
+        ...previous.orders.filter((value) => value !== known),
+        Object.freeze(order),
+      ]),
+    },
+    { ...fill, localExecutionRequestId: order.localExecutionRequestId, external: true },
   );
 }
 

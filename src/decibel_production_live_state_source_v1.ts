@@ -26,6 +26,7 @@ import { z } from 'zod';
 
 import {
   applyDecibelActualFillTruthV1,
+  applyDecibelExternalCloseV1,
   createDecibelActualFillLedgerV1,
   type decibel_actual_fill_ledger_v1,
   type decibel_actual_order_truth_v1,
@@ -1338,7 +1339,20 @@ export function normalizeDecibelAuthenticatedOpenOrdersV1(
   );
 }
 
-function buildStrategyFillLedger(
+/** A filled closing trade that no bot order made and the baseline has not already settled. */
+function isExternalClose(
+  trade: trade_history_row,
+  baseline: authenticated_activity_baseline,
+): boolean {
+  return (
+    (trade.action === 'CloseLong' || trade.action === 'CloseShort') &&
+    !isStrategyClientOrderId(trade.client_order_id) &&
+    !baseline.fillIds.includes(trade.trade_id) &&
+    !baseline.reconciledAccountFillIds.includes(trade.trade_id)
+  );
+}
+
+export function buildStrategyFillLedger(
   orders: readonly order_history_row[],
   trades: readonly trade_history_row[],
   marketAddress: string,
@@ -1387,29 +1401,31 @@ function buildStrategyFillLedger(
   )) {
     const order = byOrder.get(trade.order_id);
     if (
-      order === undefined ||
       !isDecibelBTCMarketActivityV1(trade) ||
       trade.source !== 'OrderFill' ||
-      trade.account.length === 0
+      trade.account.length === 0 ||
+      (order === undefined && !isExternalClose(trade, baseline))
     )
       continue;
-    ledger = applyDecibelActualFillTruthV1(ledger, {
+    const fill = {
       venueFillId: trade.trade_id,
       venueOrderId: trade.order_id,
-      localExecutionRequestId: order.localExecutionRequestId,
       marketAddress,
-      side: order.side,
+      side: order?.side ?? (trade.action === 'CloseLong' ? ('SELL' as const) : ('BUY' as const)),
       executedPrice: trade.price,
       executedBaseQuantity: trade.size,
       executedUsdNotional: trade.price * trade.size,
-      makerOrTaker: 'MAKER',
+      // A hand-made close is never maker volume of the strategy.
+      makerOrTaker: order === undefined ? ('TAKER' as const) : ('MAKER' as const),
       receivedAt: new Date(receivedAt),
       venueTimestamp: new Date(trade.transaction_unix_ms),
       ...(Number.isSafeInteger(trade.transaction_version) && (trade.transaction_version ?? 0) > 0
         ? { transactionVersion: String(trade.transaction_version) }
         : {}),
       fee: {
-        availability: Number.isFinite(trade.fee_amount) ? 'AVAILABLE' : 'UNAVAILABLE',
+        availability: Number.isFinite(trade.fee_amount)
+          ? ('AVAILABLE' as const)
+          : ('UNAVAILABLE' as const),
         amount: Number.isFinite(trade.fee_amount) ? trade.fee_amount : null,
         currency: Number.isFinite(trade.fee_amount) ? 'USD' : null,
       },
@@ -1417,7 +1433,7 @@ function buildStrategyFillLedger(
         ? trade.realized_pnl_amount!
         : null,
       rebate: {
-        availability: trade.is_rebate ? 'AVAILABLE' : 'UNAVAILABLE',
+        availability: trade.is_rebate ? ('AVAILABLE' as const) : ('UNAVAILABLE' as const),
         amount: null,
         currency: null,
       },
@@ -1441,8 +1457,15 @@ function buildStrategyFillLedger(
           ? fragment.realized_pnl_amount!
           : null,
       })),
-      executionProvenance: 'AUTHENTICATED_OWN_FILL_STREAM',
-    });
+      executionProvenance: 'AUTHENTICATED_OWN_FILL_STREAM' as const,
+    };
+    ledger =
+      order === undefined
+        ? applyDecibelExternalCloseV1(ledger, fill)
+        : applyDecibelActualFillTruthV1(ledger, {
+            ...fill,
+            localExecutionRequestId: order.localExecutionRequestId,
+          });
   }
   return ledger;
 }

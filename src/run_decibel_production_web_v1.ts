@@ -941,7 +941,10 @@ export async function runDecibelProductionWebV1(
           }),
           entryCycleBlocker:
             deriveDecibelEntryCycleV1(
-              TelemetryJournal.getSessionEntryCycleFills(session.sessionId),
+              [
+                ...TelemetryJournal.getSessionEntryCycleFills(session.sessionId),
+                ...metrics.externalCloses,
+              ].sort((left, right) => left.timestamp - right.timestamp),
               candidate.input.actualInventoryBase,
             ).blocker ?? null,
           revision: session.configRevision,
