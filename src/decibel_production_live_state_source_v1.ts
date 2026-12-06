@@ -563,7 +563,6 @@ export function createDecibelTransactionEvidenceReaderV1(
 
 type market_client_adapter = Readonly<{
   getBTCMarketMetadata(signal?: AbortSignal): Promise<BTC_market_metadata>;
-  getBTCCurrentBook(marketAddress: string): Promise<unknown>;
   getBTCStreamingBook(marketAddress: string): Promise<unknown>;
   getBTCMarketDataDiagnostics(): Readonly<{
     wsConnectionState: 'INIT' | 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED' | 'STALLED';

@@ -81,38 +81,6 @@ const afterReset = (row: session_row_v1, resetAt: number | null) => {
   return resetAt === null || startedAt === null || startedAt >= resetAt;
 };
 
-/**
- * Operator metrics reset: lifetime volume, PnL, session count and today's volume restart
- * from zero. Refused while any session is live. One transaction; deletes no session or fill.
- */
-export function resetDecibelLifetimeMetricsV1(
-  db: Database.Database,
-  now: number,
-): Readonly<{ resetAt: number }> {
-  if (!Number.isSafeInteger(now) || now <= 0) throw new Error('METRICS_RESET_TIME_INVALID');
-  db.transaction(() => {
-    if (tableExists(db, 'production_sessions_v1')) {
-      const live = db
-        .prepare(
-          `SELECT COUNT(*) n FROM production_sessions_v1 WHERE status IN (${[...LIVE_STATUSES]
-            .map((status) => `'${status}'`)
-            .join(',')})`,
-        )
-        .get() as { n: number };
-      if (live.n > 0) throw new Error('METRICS_RESET_REQUIRES_NO_LIVE_SESSION');
-    }
-    db.exec(`CREATE TABLE IF NOT EXISTS ${DECIBEL_METRICS_EPOCH_TABLE_V1}(
-      id INTEGER PRIMARY KEY CHECK(id=1), reset_at INTEGER NOT NULL)`);
-    db.prepare(
-      `INSERT INTO ${DECIBEL_METRICS_EPOCH_TABLE_V1}(id,reset_at) VALUES(1,?)
-       ON CONFLICT(id) DO UPDATE SET reset_at=excluded.reset_at`,
-    ).run(now);
-    if (tableExists(db, DECIBEL_LIFETIME_ARCHIVE_TABLE_V1))
-      db.exec(`DELETE FROM ${DECIBEL_LIFETIME_ARCHIVE_TABLE_V1}`);
-  })();
-  return Object.freeze({ resetAt: now });
-}
-
 function readArchiveV1(db: Database.Database): decibel_lifetime_session_totals_v1 {
   const empty = { sessionCount: 0, volumeUsd: 0, netPnlUsd: 0, feesUsd: 0, incompletePnlCount: 0 };
   if (!tableExists(db, DECIBEL_LIFETIME_ARCHIVE_TABLE_V1)) return Object.freeze(empty);

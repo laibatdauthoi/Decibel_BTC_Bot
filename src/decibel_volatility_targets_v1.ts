@@ -108,28 +108,6 @@ export function getDecibelEntryReplacementBandBpsV1(rangeBps: number | null | un
     DECIBEL_ENTRY_REPLACEMENT_BAND_MAX_BPS_V1,
   );
 }
-
-/**
- * Rescue TP: after the break-even step, a later adverse step rests the TP only this offset
- * (bps) from the maker price, trading some PnL for a reachable exit: clamp(0.5 x range, 5, 20).
- * The Max Loss budget check still applies.
- */
-export const DECIBEL_TP_RESCUE_OFFSET_FACTOR_V1 =
-  DECIBEL_STRATEGY_POLICY_V1.adverse.rescueOffset.factor;
-export const DECIBEL_TP_RESCUE_OFFSET_MIN_BPS_V1 =
-  DECIBEL_STRATEGY_POLICY_V1.adverse.rescueOffset.minBps;
-export const DECIBEL_TP_RESCUE_OFFSET_MAX_BPS_V1 =
-  DECIBEL_STRATEGY_POLICY_V1.adverse.rescueOffset.maxBps;
-
-/**
- * Candle rule for adverse TP steps (2026-11-13, operator request). The safe band is how far
- * the price may run against the entry before an adverse TP step is considered:
- * clamp(1.2 x 5-minute range, 10, 25) bps (narrower than the earlier rescue trigger). Once the
- * price is outside the band, a step needs two 5-minute candles (clock-aligned) to close with
- * the price never back inside the band since it left (or since the previous step). Any return
- * inside the band restarts the count.
- */
-export const DECIBEL_TP_SAFE_BAND_FACTOR_V1 = DECIBEL_STRATEGY_POLICY_V1.adverse.safeBand.factor;
 /** No new entry or DCA while the 5-minute midpoint range is wider than this (bps). */
 export const DECIBEL_ENTRY_VOLATILITY_PAUSE_BPS_V1 =
   DECIBEL_STRATEGY_POLICY_V1.entry.volatilityPauseBps;
@@ -152,10 +130,6 @@ export function getDecibelEntryVolatilitySizeFractionV1(
     return 1;
   return Math.max(minimumFraction, referenceRangeBps / rangeBps);
 }
-export const DECIBEL_TP_SAFE_BAND_MIN_BPS_V1 = DECIBEL_STRATEGY_POLICY_V1.adverse.safeBand.minBps;
-// 40 -> 25 (2026-11-14): with a 35 bps range the band hit 40 bps and a break-even TP sat
-// for over an hour while the price chopped 20-40 bps against the entry.
-export const DECIBEL_TP_SAFE_BAND_MAX_BPS_V1 = DECIBEL_STRATEGY_POLICY_V1.adverse.safeBand.maxBps;
 export const DECIBEL_TP_ADVERSE_CANDLE_MS_V1 = DECIBEL_STRATEGY_POLICY_V1.market.candleMs;
 /** "Break-even" accepts a net loss up to this many bps of the position notional, so a
  * near-miss recovery still fills (live 2026-11-14 00:20 missed by about 1 bps). */

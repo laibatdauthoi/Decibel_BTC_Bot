@@ -61,18 +61,9 @@ is unavailable, set it back to `off` and restart; Ctrl+C in the terminal still e
 
 ## Several wallets
 
-1. Each extra wallet: its owner in `config/allowed_wallets.json`, its subaccount and a free local port in
-   `config/wallets.json` (gitignored; see `config/wallets.example.json`).
-2. `npm run decibel:multi-wallet` builds the dashboard, starts one runtime per wallet (normal launcher, own
-   workspace, journal, executor and agent key) and the gateway on `gateway.port`.
-3. Open the gateway URL and sign in with Petra; each owner sees only its own runtime. Runtimes listen on
-   127.0.0.1 only and keep their own sign-in off.
-4. Only the first wallet (the subaccount named in the legacy canary manifest) takes over the old files and
-   baseline. Every other wallet gets `activity_baseline_v1.json`: the bot owns its strategy fills from
-   onboarding on, and the wallet's own market data (economic evidence, BBO recording) lives in its workspace.
-
-For a domain: run the gateway behind a TLS reverse proxy that keeps the `Host` header, set
-`gateway.publicHost` to the domain and `gateway.publicScheme` to `https` (Secure cookie).
+One bot process serves the wallet that is connected; switching the subaccount restarts it in that
+wallet's workspace (`data/wallets/<owner>/`). The multi-wallet gateway (one runtime per wallet behind a
+shared sign-in) was removed on 2026-12-06 and remains in git history.
 
 ## Not done yet
 

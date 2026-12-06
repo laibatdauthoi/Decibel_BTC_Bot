@@ -34,33 +34,6 @@ const SDKMarketSchema = SDKMarketCandidateSchema.extend({
   max_leverage: z.number().positive(),
 });
 
-const SDKPriceSchema = z.object({
-  market: z.string().min(1),
-  mark_px: z.number().positive().finite(),
-  mid_px: z.number().positive().finite(),
-  oracle_px: z.number().positive().finite(),
-  transaction_unix_ms: z.number().int().nonnegative(),
-});
-
-const PositiveDecimalStringSchema = z
-  .string()
-  .regex(/^\d+(?:\.\d+)?$/)
-  .transform(Number)
-  .pipe(z.number().positive().finite());
-
-const UnixMillisecondsStringSchema = z
-  .string()
-  .regex(/^\d+$/)
-  .transform(Number)
-  .pipe(z.number().int().safe().nonnegative());
-
-const SDKCurrentOrderbookSchema = z.object({
-  asks: z.array(z.tuple([PositiveDecimalStringSchema, PositiveDecimalStringSchema])),
-  bids: z.array(z.tuple([PositiveDecimalStringSchema, PositiveDecimalStringSchema])),
-  ticker_id: z.string().min(1).optional(),
-  timestamp: UnixMillisecondsStringSchema,
-});
-
 const SDKCandlestickSchema = z
   .object({
     T: z.number().int().safe().nonnegative(),
@@ -170,8 +143,6 @@ export type reader_factory = (
   options: { nodeApiKey?: string; onWsError?: (error: unknown) => void },
 ) => decibel_market_reader;
 
-export type HTTP_fetch = (input: string, init?: RequestInit) => Promise<Response>;
-
 export class decibel_current_book_error extends Error {
   public constructor(
     public readonly safeCode: string,
@@ -214,9 +185,6 @@ function normalizeChainUnits(value: number, decimals: number): number {
 
 export class decibel_client {
   private readonly reader: decibel_market_reader;
-  private readonly webSocketErrorHandlers = new Set<() => void>();
-  private readonly tradingHTTPURL: string;
-  private readonly nodeApiKey: string | undefined;
   private latestBTCStreamingBook: {
     bids?: readonly Readonly<{ price: number; size: number }>[];
     asks?: readonly Readonly<{ price: number; size: number }>[];
@@ -250,106 +218,17 @@ export class decibel_client {
   private BTCDepthLastReceiveToVerifiedMs: number | null = null;
   private BTCDepthMaximumReceiveToVerifiedMs = 0;
   private readonly BTCDepthWaiters = new Set<() => void>();
-  private exchangeSymbol: string | undefined;
 
   constructor(
     config: Pick<application_config, 'network' | 'nodeApiKey' | 'marketSymbol'>,
     createReader: reader_factory = defaultReaderFactory,
-    private readonly fetchHTTP: HTTP_fetch = fetch,
   ) {
     const networkConfig = config.network === 'mainnet' ? MAINNET_CONFIG : TESTNET_CONFIG;
-    this.tradingHTTPURL = networkConfig.tradingHttpUrl;
-    this.nodeApiKey = config.nodeApiKey;
     const options = {
       ...(config.nodeApiKey === undefined ? {} : { nodeApiKey: config.nodeApiKey }),
-      onWsError: () => {
-        this.invalidateBTCDepthSubscription('SDK_WS_ERROR');
-        for (const handler of this.webSocketErrorHandlers) {
-          handler();
-        }
-      },
+      onWsError: () => this.invalidateBTCDepthSubscription('SDK_WS_ERROR'),
     };
     this.reader = createReader(networkConfig, options);
-  }
-
-  async getBTCRecentTradesPage(
-    marketAddress: string,
-    limit: number,
-    offset: number,
-  ): Promise<unknown> {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 200)
-      throw new Error('Decibel trade page limit must be between 1 and 200');
-    if (!Number.isInteger(offset) || offset < 0 || offset > 10_000)
-      throw new Error('Decibel trade page offset must be between 0 and 10000');
-    const query = new URLSearchParams({
-      market: marketAddress,
-      limit: String(limit),
-      offset: String(offset),
-    });
-    const headers = new Headers();
-    if (this.nodeApiKey !== undefined) headers.set('Authorization', `Bearer ${this.nodeApiKey}`);
-    const response = await this.fetchHTTP(
-      `${this.tradingHTTPURL}/api/v1/trades?${query.toString()}`,
-      { headers },
-    );
-    if (!response.ok) throw new Error(`Decibel recent trades request failed (${response.status})`);
-    return response.json() as Promise<unknown>;
-  }
-
-  async getBTCCurrentBook(marketAddress: string): Promise<unknown> {
-    const query = new URLSearchParams({ market: marketAddress });
-    const headers = new Headers();
-    if (this.nodeApiKey !== undefined) headers.set('Authorization', `Bearer ${this.nodeApiKey}`);
-    let response: Response;
-    try {
-      response = await this.fetchHTTP(
-        `${this.tradingHTTPURL}/api/v1/orderbook?${query.toString()}`,
-        { headers },
-      );
-    } catch {
-      throw new decibel_current_book_error('CURRENT_BOOK_TRANSPORT_FAILURE', null);
-    }
-    if (!response.ok)
-      throw new decibel_current_book_error(
-        [401, 403].includes(response.status)
-          ? 'CURRENT_BOOK_AUTH_OR_CONFIG_FAILURE'
-          : 'CURRENT_BOOK_HTTP_FAILURE',
-        response.status,
-      );
-    let parsed: z.infer<typeof SDKCurrentOrderbookSchema>;
-    try {
-      parsed = SDKCurrentOrderbookSchema.parse(await response.json());
-    } catch {
-      throw new decibel_current_book_error('CURRENT_BOOK_RESPONSE_VALIDATION_FAILURE', null);
-    }
-    if (parsed.ticker_id !== undefined && parsed.ticker_id !== marketAddress)
-      throw new decibel_current_book_error('CURRENT_BOOK_TICKER_MISMATCH', null);
-    const bids = parsed.bids.map(([price, size]) => ({ price, size }));
-    const asks = parsed.asks.map(([price, size]) => ({ price, size }));
-    const bestBid = bids.length === 0 ? null : Math.max(...bids.map((level) => level.price));
-    const bestAsk = asks.length === 0 ? null : Math.min(...asks.map((level) => level.price));
-    const bestBidSize = bids.find((level) => level.price === bestBid)?.size;
-    const bestAskSize = asks.find((level) => level.price === bestAsk)?.size;
-    const topSize = (bestBidSize ?? 0) + (bestAskSize ?? 0);
-    const topFiveBidSize = bids.slice(0, 5).reduce((sum, level) => sum + level.size, 0);
-    const topFiveAskSize = asks.slice(0, 5).reduce((sum, level) => sum + level.size, 0);
-    const topFiveSize = topFiveBidSize + topFiveAskSize;
-    return {
-      market: marketAddress,
-      bids,
-      asks,
-      best_bid: bestBid,
-      best_ask: bestAsk,
-      unix_ms: parsed.timestamp,
-      ...(bestBidSize === undefined ? {} : { best_bid_size: bestBidSize }),
-      ...(bestAskSize === undefined ? {} : { best_ask_size: bestAskSize }),
-      ...(bestBid === null || bestAsk === null || topSize <= 0
-        ? {}
-        : { microprice: (bestAsk * (bestBidSize ?? 0) + bestBid * (bestAskSize ?? 0)) / topSize }),
-      ...(topFiveSize <= 0
-        ? {}
-        : { top_book_imbalance: (topFiveBidSize - topFiveAskSize) / topFiveSize }),
-    };
   }
 
   async getBTCStreamingBook(marketAddress: string, maximumWaitMs = 2_000): Promise<unknown> {
@@ -549,38 +428,7 @@ export class decibel_client {
       throw new Error('Decibel BTC/USD perpetual market was not found');
     }
 
-    this.exchangeSymbol = market.market_name;
     return this.normalizeMarket(market);
-  }
-
-  async getBTCPrice(): Promise<BTC_market_price> {
-    const exchangeSymbol =
-      this.exchangeSymbol ?? (await this.getBTCMarketMetadata()).exchangeSymbol;
-    const prices = z
-      .array(SDKPriceSchema)
-      .parse(await this.reader.marketPrices.getByName({ marketName: exchangeSymbol }));
-    const price = prices.find((candidate) => candidate.market === exchangeSymbol) ?? prices[0];
-
-    if (price === undefined) {
-      throw new Error('Decibel returned no current BTC/USD price');
-    }
-
-    return {
-      symbol: 'BTC/USD',
-      exchangeSymbol,
-      markPrice: price.mark_px,
-      midPrice: price.mid_px,
-      oraclePrice: price.oracle_px,
-      observedAt: new Date(price.transaction_unix_ms),
-    };
-  }
-
-  async getBTCHourlyCandlesticks(
-    startTime: Date,
-    endTime: Date,
-    now: Date = new Date(),
-  ): Promise<BTC_candlestick_history> {
-    return this.getBTCCandlesticks('1h', startTime, endTime, now);
   }
 
   async getBTCCandlesticks(
@@ -637,35 +485,8 @@ export class decibel_client {
     };
   }
 
-  subscribeBTCCandlesticks(
-    exchangeSymbol: string,
-    interval: candle_interval,
-    onCandle: (candle: BTC_candlestick) => void,
-  ): () => void {
-    return this.reader.candlesticks.subscribeByName(exchangeSymbol, interval, (message) => {
-      const parsed = z.object({ candle: SDKCandlestickSchema }).parse(message).candle;
-      if (parsed.i !== interval || parsed.t !== alignTimestamp(parsed.t, interval)) {
-        throw new Error('Decibel returned an invalid WebSocket candle');
-      }
-      onCandle(this.normalizeCandlestick(parsed));
-    });
-  }
-
   subscribeBTCDepth(exchangeSymbol: string, onData: (message: unknown) => void): () => void {
     return this.reader.marketDepth.subscribeByName(exchangeSymbol, 1, onData);
-  }
-
-  subscribeBTCTrades(exchangeSymbol: string, onData: (message: unknown) => void): () => void {
-    return this.reader.marketTrades.subscribeByName(exchangeSymbol, onData);
-  }
-
-  subscribeBTCMarketPrice(exchangeSymbol: string, onData: (message: unknown) => void): () => void {
-    return this.reader.marketPrices.subscribeByName(exchangeSymbol, onData);
-  }
-
-  onWebSocketError(handler: () => void): () => void {
-    this.webSocketErrorHandlers.add(handler);
-    return () => this.webSocketErrorHandlers.delete(handler);
   }
 
   closeWebSocket(): void {

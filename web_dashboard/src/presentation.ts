@@ -579,8 +579,6 @@ export function getLossUtilizationSemanticClassV1(
   return utilization < 0.8 ? 'warning' : 'negative';
 }
 
-export type operator_market_label_v1 = Readonly<{ primary: string; secondary: string | null }>;
-
 export function formatOperatorValueV1(value: number | null, digits: number, prefix = ''): string {
   if (value === null) return '\u2014';
   return `${prefix}${value.toLocaleString(undefined, {
@@ -640,13 +638,6 @@ export function getOperatorStopReasonV1(reason: string | null): string {
   });
   return known[reason] ?? reason.replaceAll('_', ' ');
 }
-
-export type session_progress_v1 = Readonly<{
-  mode: 'NOT_STARTED' | 'FIXED_TARGET' | 'UNTIL_CAPITAL_LIMIT';
-  makerVolumeUsd: number | null;
-  targetVolumeUsd: number | null;
-  ratio: number | null;
-}>;
 
 export function getSettingsChangeCountV1(
   current: Readonly<Record<string, number | null>>,

@@ -388,37 +388,3 @@ export function selectDecibelAdverseSelectionEstimateV1(
     globalEstimate,
   });
 }
-
-export type decibel_realized_maker_fill_markout_v1 = Readonly<{
-  fillId: string;
-  side: 'BUY' | 'SELL';
-  fillPrice: number;
-  fillTimestamp: number;
-  futureFairPrice: number;
-  horizonMs: number;
-}>;
-
-export function calculateDecibelRealizedMakerFillAdverseP95V1(
-  markouts: readonly decibel_realized_maker_fill_markout_v1[],
-): Readonly<{
-  estimator: 'REALIZED_MAKER_FILL_MARKOUT_P95';
-  sampleCount: number;
-  p95Bps: number | null;
-}> {
-  const unique = new Map<string, number>();
-  for (const row of markouts) {
-    if (!(row.fillPrice > 0) || !(row.futureFairPrice > 0)) continue;
-    unique.set(
-      `${row.fillId}:${row.horizonMs}`,
-      row.side === 'BUY'
-        ? Math.max(0, ((row.fillPrice - row.futureFairPrice) / row.fillPrice) * 10_000)
-        : Math.max(0, ((row.futureFairPrice - row.fillPrice) / row.fillPrice) * 10_000),
-    );
-  }
-  const values = [...unique.values()];
-  return Object.freeze({
-    estimator: 'REALIZED_MAKER_FILL_MARKOUT_P95',
-    sampleCount: values.length,
-    p95Bps: values.length === 0 ? null : getDecibelPercentileV1(values, 0.95),
-  });
-}

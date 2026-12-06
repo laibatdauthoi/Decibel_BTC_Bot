@@ -108,7 +108,6 @@ import {
   findDecibelInventoryCrossingOpenOrderV1,
   isDecibelHttpRateLimitErrorV1,
   parseDecibelProductionLiveConfigurationV1,
-  runDecibelProductionLiveLoopV1,
   selectDecibelInventoryCrossingSafetyCancelV1,
 } from '../src/decibel_production_live_orchestrator_v1.js';
 import type {
@@ -141,17 +140,12 @@ import {
   bootstrapDecibelProductionEconomicEvidenceV1,
   inspectDecibelAdverseEvidenceReadinessV1,
   resolveDecibelProductionEconomicColdStartV1,
-  getDecibelProductionEconomicRefreshDelayV1,
   getDecibelProductionEconomicPostSuccessDelayV1,
   readDecibelProductionEconomicComponentStatesV1,
   readDecibelProductionEconomicLkgReadinessV1,
   hydrateDecibelProductionEconomicEvidenceV1,
   refreshDecibelProductionEconomicEvidenceV1,
 } from '../src/decibel_production_economic_refresh_v1.js';
-import {
-  buildDecibelCandidateAdverseSelectionEvidenceV1,
-  loadFreshDecibelJournalBboObservationsV1,
-} from '../src/run_decibel_production_economic_viability_v1.js';
 import {
   DECIBEL_BOOTSTRAP_GAS_APT_V1,
   deriveAuthenticatedMakerFeeEvidenceV1,
@@ -915,17 +909,6 @@ describe('Decibel production live orchestrator V1', () => {
     );
     expect(buckets.every((bucket) => bucket.sampleCount === 0)).toBe(true);
     expect(buckets.every((bucket) => bucket.p95AdverseSelectionBps === null)).toBe(true);
-  });
-
-  it('reuses only fresh authoritative BBO observations from the execution journal', () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'decibel-economic-journal-')), 'journal.sqlite');
-    const Journal = new decibel_execution_lifecycle_journal_v1(path);
-    Journal.recordDecisionSnapshot(1, { bookObservedAt: 9_500, bestBid: 100, bestAsk: 101 }, 9_500);
-    Journal.recordDecisionSnapshot(2, { bookObservedAt: 8_000, bestBid: 99, bestAsk: 100 }, 8_000);
-    Journal.close();
-    expect(loadFreshDecibelJournalBboObservationsV1(path, 10_000, 1_000)).toEqual([
-      { timestamp: 9_500, bestBid: 100, bestAsk: 101 },
-    ]);
   });
 
   it('loads only fresh provenance-labeled production economic evidence', () => {
@@ -1735,43 +1718,6 @@ describe('Decibel production live orchestrator V1', () => {
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(hydrated);
   });
 
-  it('schedules refresh before the earliest component expires', () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'decibel-economic-schedule-')), 'evidence.json');
-    const now = 10_000_000;
-    writeFileSync(
-      path,
-      JSON.stringify({
-        observedAt: now,
-        makerFeeObservedAt: now,
-        makerFeeBps: 1.5,
-        makerFeeSource: 'DECIBEL_AUTHENTICATED_REST_USER_FEE_RATES',
-        conservativeGasCostUsd: 0.0005,
-        gasCostObservedAt: now,
-        gasCostSource: 'HISTORICAL_SUCCESSFUL_TX_P95',
-        aptUsd: 4.25,
-        aptUsdObservedAt: now,
-        aptUsdSource: 'COINBASE_EXCHANGE_APT_USD_TICKER',
-        adverseSelectionBufferBps: 3,
-        adverseSelectionObservedAt: now - 2_500_000,
-        adverseSelectionSource: 'SYNTHETIC_BBO_BLOCK_AWARE_REGIME_P95',
-        adverseSelectionRegime: 'NORMAL',
-        adverseSelectionRawSampleCount: 60,
-        adverseSelectionEffectiveSampleCount: 30,
-        adverseSelectionRepresentative: true,
-      }),
-    );
-    expect(
-      getDecibelProductionEconomicRefreshDelayV1(
-        {
-          DECIBEL_PRODUCTION_ECONOMIC_EVIDENCE_PATH: path,
-          DECIBEL_PRODUCTION_ECONOMIC_EVIDENCE_MAX_AGE_MS: '3600000',
-          DECIBEL_ECONOMIC_MARKOUT_DURATION_MS: '75000',
-        },
-        now,
-      ),
-    ).toBe(1_025_000);
-  });
-
   it('does not busy-loop proactive refresh when successful evidence is unchanged', () => {
     const path = join(
       mkdtempSync(join(tmpdir(), 'decibel-economic-no-busy-loop-')),
@@ -1805,7 +1751,6 @@ describe('Decibel production live orchestrator V1', () => {
       DECIBEL_PRODUCTION_ECONOMIC_EVIDENCE_MAX_AGE_MS: '3600000',
       DECIBEL_ECONOMIC_MARKOUT_DURATION_MS: '75000',
     };
-    expect(getDecibelProductionEconomicRefreshDelayV1(environment, now)).toBe(1_000);
     const before = new Map(
       readDecibelProductionEconomicComponentStatesV1(environment, now).map((component) => [
         component.component,
@@ -6127,25 +6072,6 @@ describe('Decibel production live orchestrator V1', () => {
         },
       }),
     ).toThrow('AUTONOMOUS_RELEASE_CANARY_EVIDENCE_REQUIRED');
-  });
-
-  it('stops a bounded loop at max cycles', async () => {
-    const test = make({
-      environment: {
-        DECIBEL_EXECUTION_MODE: 'production',
-        DECIBEL_EXECUTION_RELEASE_STAGE: 'CANARY',
-        DECIBEL_EXECUTOR_ENABLED: 'true',
-        DECIBEL_EXECUTOR_DRY_RUN: 'true',
-        DECIBEL_PRODUCTION_LIVE_MAX_CYCLES: '1',
-      },
-    });
-    const result = await runDecibelProductionLiveLoopV1({
-      orchestrator: test.orchestrator,
-      configuration: test.configuration,
-      signal: new AbortController().signal,
-      sleep: () => Promise.resolve(),
-    });
-    expect(result).toEqual({ cycles: 1, mutationInvocations: 0, stopped: true });
   });
 
   it('tracks realized PnL over dashboard time windows', () => {

@@ -1,9 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  assessDecibelHistoricalRecoveryReadinessV1,
-  planDecibelHistoricalFillRecoveryV1,
-} from '../src/decibel_authenticated_btc_activity_resync_v1.js';
+import { planDecibelHistoricalFillRecoveryV1 } from '../src/decibel_authenticated_btc_activity_resync_v1.js';
 type recovery_input = Parameters<typeof planDecibelHistoricalFillRecoveryV1>[0];
 const input = JSON.parse(
   readFileSync(new URL('./fixtures/decibel_historical_recovery_v1.json', import.meta.url), 'utf8'),
@@ -32,43 +29,6 @@ describe('Verified historical 517-fragment recovery plan', () => {
         fragments: [...input.fragments, ...input.fragments],
       }),
     ).toEqual(result);
-  });
-  it('separates historical discrepancies from current execution without bypassing accounting', () => {
-    const plan = planDecibelHistoricalFillRecoveryV1(input);
-    const now = Math.max(...plan.records.map((r) => r.timestamp)) + 10000;
-    const args = {
-      plan,
-      now,
-      observedAt: now,
-      maximumAgeMs: 5000,
-      sessionBoundary: now - 1,
-      activeSessionId: null,
-      currentPositionBase: 0,
-      openOrderCount: 0,
-      nonterminalIntentCount: 0,
-      accountingComplete: true,
-    };
-    expect(assessDecibelHistoricalRecoveryReadinessV1(args)).toMatchObject({
-      currentReadiness: 'READY',
-      historicalDiscrepancyCount: 27,
-      currentDiscrepancyCount: 0,
-      blockers: [],
-    });
-    expect(
-      assessDecibelHistoricalRecoveryReadinessV1({ ...args, accountingComplete: false }).blockers,
-    ).toEqual(['CURRENT_ACCOUNTING_INVARIANT_UNRESOLVED']);
-    expect(
-      assessDecibelHistoricalRecoveryReadinessV1({ ...args, nonterminalIntentCount: 1 })
-        .currentReadiness,
-    ).toBe('BLOCKED');
-    expect(
-      assessDecibelHistoricalRecoveryReadinessV1({ ...args, observedAt: now - 6000 })
-        .currentReadiness,
-    ).toBe('BLOCKED');
-    expect(
-      assessDecibelHistoricalRecoveryReadinessV1({ ...args, sessionBoundary: 1 })
-        .currentDiscrepancyCount,
-    ).toBe(27);
   });
   it('never infers terminal provenance or ownership from flat inventory', () => {
     const f = input.fragments[0]!;

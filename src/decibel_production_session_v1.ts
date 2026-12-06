@@ -214,13 +214,6 @@ export class decibel_production_session_store_v1 {
     ).run(now, now - staleMs).changes;
   }
 
-  public recoverOrphanedActiveSession(now: number): number {
-    return this.Database.prepare(
-      `UPDATE production_sessions_v1 SET status='INTERRUPTED',ended_at=?,stop_reason='PROCESS_INTERRUPTED'
-       WHERE status IN ('STARTING','RUNNING','STOPPING') AND unwind_requested=0 AND last_heartbeat_at<?`,
-    ).run(now, now - DECIBEL_PRODUCTION_SESSION_HEARTBEAT_STALE_MS_V1).changes;
-  }
-
   public create(
     settings: decibel_operator_settings_v1,
     now: number,
@@ -444,34 +437,6 @@ export class decibel_production_session_store_v1 {
     ).run(sessionId, expected.pid, expected.instanceId, expected.heartbeatAt);
     if (result.changes !== 1) throw new Error('SESSION_RUNTIME_OWNER_RELEASE_CONFLICT');
     return this.get(sessionId)!;
-  }
-
-  public claimLegacyOwnerAfterExit(
-    sessionId: string,
-    owner: Readonly<{ pid: number; instanceId: string }>,
-    now: number,
-    expectedHeartbeatAt: number,
-    observedExitAt: number,
-  ): decibel_production_session_record_v1 {
-    void sessionId;
-    void owner;
-    void now;
-    void expectedHeartbeatAt;
-    void observedExitAt;
-    throw new Error('SESSION_DIRECT_OWNER_CLAIM_FORBIDDEN');
-  }
-
-  public claimPausedOwnerAfterExit(
-    sessionId: string,
-    expected: Readonly<{ pid: number; instanceId: string; heartbeatAt: number }>,
-    owner: Readonly<{ pid: number; instanceId: string }>,
-    now: number,
-  ): decibel_production_session_record_v1 {
-    void sessionId;
-    void expected;
-    void owner;
-    void now;
-    throw new Error('SESSION_DIRECT_OWNER_CLAIM_FORBIDDEN');
   }
 
   public resumePausedTakeover(

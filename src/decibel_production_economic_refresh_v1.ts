@@ -46,33 +46,6 @@ export type decibel_economic_component_state_v1 = Readonly<{
   required: boolean;
 }>;
 
-export function getDecibelProductionEconomicRefreshDelayV1(
-  environment: NodeJS.ProcessEnv,
-  now = Date.now(),
-): number {
-  const configuredMarkoutDurationMs = Number(
-    environment.DECIBEL_ECONOMIC_MARKOUT_DURATION_MS ?? 75_000,
-  );
-  const markoutDurationMs =
-    Number.isSafeInteger(configuredMarkoutDurationMs) && configuredMarkoutDurationMs > 0
-      ? configuredMarkoutDurationMs
-      : 75_000;
-  const states = readDecibelProductionEconomicComponentStatesV1(environment, now);
-  return Math.max(
-    1_000,
-    Math.min(
-      ...states.map((state) => {
-        if (state.status !== 'READY' || state.ageMs === null) return 1_000;
-        const collectionLeadMs =
-          state.component === 'ADVERSE_SELECTION'
-            ? Math.min(markoutDurationMs, Math.floor(state.ttlMs / 4))
-            : 0;
-        return state.ttlMs - state.ageMs - collectionLeadMs;
-      }),
-    ),
-  );
-}
-
 export function getDecibelProductionEconomicPostSuccessDelayV1(
   environment: NodeJS.ProcessEnv,
   observedAtBefore: ReadonlyMap<decibel_economic_component_name_v1, number | null>,

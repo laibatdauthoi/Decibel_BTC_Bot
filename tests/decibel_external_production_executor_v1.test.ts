@@ -11,11 +11,9 @@ import {
   createDecibelProductionExecutorV1,
   DECIBEL_PRODUCTION_MAX_GAS_AMOUNT_V1,
   isDecibelPreSubmissionRejectionV1,
-  DECIBEL_EXTERNAL_PRODUCTION_EXECUTOR_V1,
   decibel_external_production_executor_v1,
   type DecibelProductionWriteClientV1,
 } from '../src/decibel_external_production_executor_v1.js';
-import { DECIBEL_PRODUCTION_EXECUTOR_HANDOFF_V1 } from '../src/decibel_production_executor_handoff_v1.js';
 
 const buildPlace = (): place_intent_v1 => {
   const intent = buildDecibelExecutionIntentV1({
@@ -120,10 +118,6 @@ describe('Decibel external production executor V1', () => {
     expect(capDecibelProductionMaxGasAmountV1(10_000)).toBe(10_000);
     expect(capDecibelProductionMaxGasAmountV1(2_000_000)).toBe(20_000);
     expect(DECIBEL_PRODUCTION_MAX_GAS_AMOUNT_V1).toBe(20_000);
-  });
-
-  it('exports the frozen handoff identity', () => {
-    expect(DECIBEL_EXTERNAL_PRODUCTION_EXECUTOR_V1).toBe(DECIBEL_PRODUCTION_EXECUTOR_HANDOFF_V1);
   });
 
   it('factory is lazy and does not load credentials or submit at construction', () => {

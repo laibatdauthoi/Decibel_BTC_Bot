@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   decibel_client,
   type decibel_market_reader,
-  type HTTP_fetch,
   type reader_factory,
 } from '../src/decibel_client.js';
 
@@ -68,7 +67,7 @@ describe('decibel_client', () => {
     async (delay) => {
       vi.useFakeTimers();
       try {
-        const { Client, callbacks, makeBook, FetchHTTP } = createDepthReplay();
+        const { Client, callbacks, makeBook } = createDepthReplay();
         const initial = Client.getBTCStreamingBook('0xbtc');
         await vi.advanceTimersByTimeAsync(0);
         // Controlled baseline: inject the original 50 ms scheduling policy into
@@ -86,7 +85,6 @@ describe('decibel_client', () => {
         expect(diagnostics.lastReceiveToVerifiedMs).toBe(delay);
         expect(diagnostics.wsStatesVerified).toBe(1);
         expect(diagnostics.wsMessagesCoalesced).toBe(999);
-        expect(FetchHTTP).not.toHaveBeenCalled();
         console.info(
           JSON.stringify({
             replay: '1000 complete states in one event-loop turn',
@@ -94,7 +92,6 @@ describe('decibel_client', () => {
             receiveToVerifiedMs: Date.now() - start,
             statesVerified: diagnostics.wsStatesVerified,
             coalesced: diagnostics.wsMessagesCoalesced,
-            httpBookRequests: FetchHTTP.mock.calls.length,
           }),
         );
         Client.closeWebSocket();
@@ -120,14 +117,12 @@ describe('decibel_client', () => {
         return unsubscribe;
       },
     );
-    const FetchHTTP = vi.fn<HTTP_fetch>();
     const Client = new decibel_client(
       { network: 'testnet', marketSymbol: 'BTC/USD' },
       (_configuration, options) => {
         emitError = () => options.onWsError?.(new Error('REPLAY_SOCKET_ERROR'));
         return Reader;
       },
-      FetchHTTP,
     );
     const makeBook = (bid = 100, timestamp = Date.now()) => ({
       market: '0xbtc',
@@ -143,7 +138,6 @@ describe('decibel_client', () => {
       Client,
       callbacks,
       unsubscribes,
-      FetchHTTP,
       makeBook,
       emitError: () => emitError(),
     };
@@ -152,7 +146,7 @@ describe('decibel_client', () => {
   it('replays 1000 superseding states once, yields to critical events, and performs no REST reads', async () => {
     vi.useFakeTimers();
     try {
-      const { Reader, ReadMetadata, Client, callbacks, FetchHTTP, makeBook } = createDepthReplay();
+      const { Reader, ReadMetadata, Client, callbacks, makeBook } = createDepthReplay();
       const pending = Client.getBTCStreamingBook('0xbtc');
       await vi.advanceTimersByTimeAsync(0);
       const criticalEvents: string[] = [];
@@ -171,7 +165,6 @@ describe('decibel_client', () => {
       await Promise.all(Array.from({ length: 100 }, () => Client.getBTCStreamingBook('0xbtc')));
       expect(Reader.marketDepth.subscribeByName).toHaveBeenCalledOnce();
       expect(ReadMetadata).toHaveBeenCalledOnce();
-      expect(FetchHTTP).not.toHaveBeenCalled();
       Client.closeWebSocket();
     } finally {
       vi.useRealTimers();
@@ -504,11 +497,9 @@ describe('decibel_client', () => {
         return vi.fn();
       },
     );
-    const fetchHTTP = vi.fn<HTTP_fetch>();
     const Client = new decibel_client(
       { network: 'testnet', marketSymbol: 'BTC/USD' },
       () => Reader,
-      fetchHTTP,
     );
 
     await expect(Client.getBTCStreamingBook('0xbtc')).resolves.toEqual({
@@ -523,83 +514,6 @@ describe('decibel_client', () => {
       top_book_imbalance: 0,
       unix_ms: 1_700_000_000_000,
     });
-    expect(fetchHTTP).not.toHaveBeenCalled();
-  });
-
-  it('fetches only the current BTC book snapshot by concrete market address', async () => {
-    const fetchHTTP = vi.fn<HTTP_fetch>().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          asks: [['101', '1']],
-          bids: [['100', '1']],
-          ticker_id: '0xbtc',
-          timestamp: '1700000000000',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-    );
-    const Client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => makeReader(),
-      fetchHTTP,
-    );
-
-    await expect(Client.getBTCCurrentBook('0xbtc')).resolves.toEqual({
-      market: '0xbtc',
-      asks: [{ price: 101, size: 1 }],
-      bids: [{ price: 100, size: 1 }],
-      best_ask: 101,
-      best_bid: 100,
-      best_ask_size: 1,
-      best_bid_size: 1,
-      microprice: 100.5,
-      top_book_imbalance: 0,
-      unix_ms: 1_700_000_000_000,
-    });
-    expect(fetchHTTP).toHaveBeenCalledWith(
-      'https://testnet.example/api/v1/orderbook?market=0xbtc',
-      { headers: new Headers() },
-    );
-  });
-
-  it('fetches bounded REST trade pages by concrete market address without exposing the key', async () => {
-    const fetchHTTP = vi.fn<HTTP_fetch>().mockResolvedValue(
-      new Response(JSON.stringify({ items: [], total_count: 0 }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    const Client = new decibel_client(
-      { network: 'mainnet', nodeApiKey: 'example-not-a-real-key', marketSymbol: 'BTC/USD' },
-      () => makeReader(),
-      fetchHTTP,
-    );
-    await Client.getBTCRecentTradesPage('0xbtc', 200, 400);
-    const [requestURL, requestInit] = fetchHTTP.mock.calls[0] ?? [];
-    expect(requestURL).toBe(
-      'https://mainnet.example/api/v1/trades?market=0xbtc&limit=200&offset=400',
-    );
-    expect((requestInit as RequestInit).headers).toEqual(
-      new Headers({ Authorization: 'Bearer example-not-a-real-key' }),
-    );
-    await expect(Client.getBTCRecentTradesPage('0xbtc', 201, 0)).rejects.toThrow(
-      'between 1 and 200',
-    );
-  });
-
-  it('subscribes to read-only BTC depth, trades, and market-price SDK readers', () => {
-    const reader = makeReader();
-    const Client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => reader,
-    );
-    const handler = vi.fn();
-    Client.subscribeBTCDepth('BTC-USD', handler);
-    Client.subscribeBTCTrades('BTC-USD', handler);
-    Client.subscribeBTCMarketPrice('BTC-USD', handler);
-    expect(reader.marketDepth.subscribeByName).toHaveBeenCalledWith('BTC-USD', 1, handler);
-    expect(reader.marketTrades.subscribeByName).toHaveBeenCalledWith('BTC-USD', handler);
-    expect(reader.marketPrices.subscribeByName).toHaveBeenCalledWith('BTC-USD', handler);
   });
 
   it.each([
@@ -622,7 +536,7 @@ describe('decibel_client', () => {
     expect(factory.mock.calls[0]?.[1].nodeApiKey).toBe('example-not-a-real-key');
   });
 
-  it('normalizes BTC/USD perpetual metadata and current prices', async () => {
+  it('normalizes BTC/USD perpetual metadata', async () => {
     const client = new decibel_client({ network: 'testnet', marketSymbol: 'BTC/USD' }, () =>
       makeReader(),
     );
@@ -640,14 +554,17 @@ describe('decibel_client', () => {
       maximumOpenInterest: 1_000,
       mode: 'Open',
     });
-    await expect(client.getBTCPrice()).resolves.toEqual({
-      symbol: 'BTC/USD',
-      exchangeSymbol: 'BTC-USD',
-      markPrice: 65_001.25,
-      midPrice: 65_000.5,
-      oraclePrice: 65_002,
-      observedAt: new Date(1_700_000_000_000),
-    });
+  });
+
+  it('rejects a missing BTC/USD market', async () => {
+    const missing = makeReader();
+    missing.markets.getAll = vi.fn().mockResolvedValue([]);
+    await expect(
+      new decibel_client(
+        { network: 'testnet', marketSymbol: 'BTC/USD' },
+        () => missing,
+      ).getBTCMarketMetadata(),
+    ).rejects.toThrow('BTC/USD perpetual market was not found');
   });
 
   it('ignores unrelated spot rows before applying perpetual leverage validation', async () => {
@@ -698,114 +615,6 @@ describe('decibel_client', () => {
     expect(metadata.lotSize).toBe(0.00000001);
   });
 
-  it('rejects missing markets and malformed external prices', async () => {
-    const missing = makeReader();
-    missing.markets.getAll = vi.fn().mockResolvedValue([]);
-    await expect(
-      new decibel_client(
-        { network: 'testnet', marketSymbol: 'BTC/USD' },
-        () => missing,
-      ).getBTCMarketMetadata(),
-    ).rejects.toThrow('BTC/USD perpetual market was not found');
-
-    const malformed = makeReader();
-    malformed.marketPrices.getByName = vi.fn().mockResolvedValue([{ mark_px: -1 }]);
-    const client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => malformed,
-    );
-    await client.getBTCMarketMetadata();
-    await expect(client.getBTCPrice()).rejects.toThrow();
-  });
-
-  it('normalizes and chronologically orders hourly candles for the concrete BTC market', async () => {
-    const reader = makeReader();
-    const getCandles = vi.fn().mockResolvedValue([
-      {
-        t: 7_200_000,
-        T: 10_799_999,
-        i: '1h',
-        o: 62_000,
-        h: 63_000,
-        l: 61_500,
-        c: 62_500,
-        v: 12.5,
-      },
-      {
-        t: 3_600_000,
-        T: 7_199_999,
-        i: '1h',
-        o: 60_000,
-        h: 62_000,
-        l: 59_500,
-        c: 61_900,
-        v: 10.25,
-      },
-    ]);
-    reader.candlesticks.getByName = getCandles;
-    const client = new decibel_client(
-      { network: 'mainnet', marketSymbol: 'BTC/USD' },
-      () => reader,
-    );
-
-    await expect(
-      client.getBTCHourlyCandlesticks(
-        new Date(3_600_000),
-        new Date(10_800_000),
-        new Date(20_000_000),
-      ),
-    ).resolves.toEqual({
-      symbol: 'BTC/USD',
-      exchangeSymbol: 'BTC-USD',
-      marketAddress: '0xbtc',
-      interval: '1h',
-      candles: [
-        {
-          timestamp: new Date(3_600_000),
-          open: 60_000,
-          high: 62_000,
-          low: 59_500,
-          close: 61_900,
-          volume: 10.25,
-        },
-        {
-          timestamp: new Date(7_200_000),
-          open: 62_000,
-          high: 63_000,
-          low: 61_500,
-          close: 62_500,
-          volume: 12.5,
-        },
-      ],
-    });
-    expect(getCandles).toHaveBeenCalledWith({
-      marketName: 'BTC-USD',
-      interval: '1h',
-      startTime: 3_600_000,
-      endTime: 10_800_000,
-    });
-  });
-
-  it('excludes the currently unfinished hourly candle', async () => {
-    const reader = makeReader();
-    reader.candlesticks.getByName = vi.fn().mockResolvedValue([
-      { t: 0, T: 3_599_999, i: '1h', o: 1, h: 2, l: 1, c: 2, v: 3 },
-      { t: 3_600_000, T: 7_199_999, i: '1h', o: 2, h: 3, l: 2, c: 3, v: 4 },
-    ]);
-    const client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => reader,
-    );
-
-    const history = await client.getBTCHourlyCandlesticks(
-      new Date(0),
-      new Date(7_200_000),
-      new Date(5_000_000),
-    );
-
-    expect(history.candles.map((candle) => candle.timestamp)).toEqual([new Date(0)]);
-  });
-
   it('keeps completed 5-minute candles on exact UTC boundaries and excludes the open candle', async () => {
     const reader = makeReader();
     reader.candlesticks.getByName = vi.fn().mockResolvedValue([
@@ -841,36 +650,5 @@ describe('decibel_client', () => {
     await expect(
       client.getBTCCandlesticks('5m', new Date(0), new Date(600_000), new Date(1_000_000)),
     ).rejects.toThrow('misaligned 5m candle');
-  });
-
-  it('rejects duplicate timestamps', async () => {
-    const reader = makeReader();
-    reader.candlesticks.getByName = vi.fn().mockResolvedValue([
-      { t: 0, T: 3_599_999, i: '1h', o: 1, h: 2, l: 1, c: 2, v: 3 },
-      { t: 0, T: 3_599_999, i: '1h', o: 2, h: 3, l: 2, c: 3, v: 4 },
-    ]);
-    const client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => reader,
-    );
-
-    await expect(
-      client.getBTCHourlyCandlesticks(new Date(0), new Date(7_200_000), new Date(10_000_000)),
-    ).rejects.toThrow('duplicate BTC candle timestamp: 0');
-  });
-
-  it('rejects malformed candle values and intervals', async () => {
-    const reader = makeReader();
-    reader.candlesticks.getByName = vi
-      .fn()
-      .mockResolvedValue([{ t: 0, T: 3_599_999, i: '5m', o: 2, h: 1, l: 3, c: 2, v: -1 }]);
-    const client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => reader,
-    );
-
-    await expect(
-      client.getBTCHourlyCandlesticks(new Date(0), new Date(7_200_000), new Date(10_000_000)),
-    ).rejects.toThrow();
   });
 });

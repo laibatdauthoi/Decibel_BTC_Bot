@@ -10,7 +10,6 @@ import {
   type DecibelExecutionExecutorV1,
   type execution_result_v1,
 } from '../src/decibel_execution_lifecycle_v1.js';
-import { hasExecutionPreSubmissionFailureConfirmationV1 } from '../src/run_decibel_execution_journal_resolve_pre_submission_failure_v1.js';
 
 class decibel_mock_lifecycle_executor_v1 implements DecibelExecutionExecutorV1 {
   readonly mcpMutationCalls = 0;
@@ -143,86 +142,6 @@ describe('Decibel lifecycle crash recovery V1', () => {
     expect(journal.nonTerminal().map((row) => row.intentId)).toEqual([attempted.intentId]);
     journal.close();
   });
-  it('accepts explicit CLI and environment confirmation forms', () => {
-    expect(hasExecutionPreSubmissionFailureConfirmationV1(['--confirm'], {})).toBe(true);
-    expect(hasExecutionPreSubmissionFailureConfirmationV1(['--yes'], {})).toBe(true);
-    expect(hasExecutionPreSubmissionFailureConfirmationV1([], { CONFIRM: 'true' })).toBe(true);
-    expect(
-      hasExecutionPreSubmissionFailureConfirmationV1([], {
-        EXECUTION_PRE_SUBMISSION_FAILURE_CONFIRMATION: 'YES',
-      }),
-    ).toBe(true);
-    expect(hasExecutionPreSubmissionFailureConfirmationV1([], {})).toBe(false);
-  });
-  it('cleans only locally proven pre-submission intents in a confirmed pass', () => {
-    const journal = new decibel_execution_lifecycle_journal_v1(
-      join(mkdtempSync(join(tmpdir(), 'recover-confirmed-pass-')), 'j.sqlite'),
-    );
-    const prepared = intent();
-    journal.prepare(prepared);
-    const unsafe = buildDecibelExecutionIntentV1({
-      ...prepared,
-      cycleSequence: 2,
-      clientOrderId: 'unsafe',
-      createdAt: 2,
-    });
-    journal.prepare(unsafe);
-    journal.transition(unsafe.intentId, 'SUBMITTING', 3);
-    journal.attempt(unsafe.intentId, 3);
-    journal.transition(unsafe.intentId, 'SUBMIT_UNKNOWN', 3);
-
-    expect(journal.resolveConfirmedPreSubmissionFailures({ at: 4, confirmed: true })).toMatchObject(
-      { resolvedIntentIds: [prepared.intentId] },
-    );
-    expect(journal.get(prepared.intentId)?.status).toBe('REJECTED');
-    expect(journal.get(unsafe.intentId)?.status).toBe('SUBMIT_UNKNOWN');
-    journal.close();
-  });
-  it('terminalizes a specifically proven pre-executor canary halt without retrying', () => {
-    const journal = new decibel_execution_lifecycle_journal_v1(
-      join(mkdtempSync(join(tmpdir(), 'recover-canary-halt-')), 'j.sqlite'),
-    );
-    const stranded = intent();
-    journal.prepare(stranded);
-    journal.transition(stranded.intentId, 'SUBMITTING', 2);
-    journal.attempt(stranded.intentId, 2);
-
-    expect(
-      journal.resolveConfirmedPreSubmissionFailures({
-        intentId: stranded.intentId,
-        clientOrderId: stranded.clientOrderId,
-        preExecutorProof: 'CANARY_HALT_FOR_RECONCILIATION',
-        at: 3,
-        confirmed: true,
-      }),
-    ).toMatchObject({ resolvedIntentIds: [stranded.intentId] });
-    expect(journal.get(stranded.intentId)?.status).toBe('REJECTED');
-    expect(journal.nonTerminal()).toEqual([]);
-    journal.close();
-  });
-  it('keeps genuine unknown submissions fail closed despite canary proof input', () => {
-    const journal = new decibel_execution_lifecycle_journal_v1(
-      join(mkdtempSync(join(tmpdir(), 'recover-unknown-')), 'j.sqlite'),
-    );
-    const unknown = intent();
-    journal.prepare(unknown);
-    journal.transition(unknown.intentId, 'SUBMITTING', 2);
-    journal.attempt(unknown.intentId, 2);
-    journal.transition(unknown.intentId, 'SUBMIT_UNKNOWN', 2);
-
-    expect(
-      journal.resolveConfirmedPreSubmissionFailures({
-        intentId: unknown.intentId,
-        clientOrderId: unknown.clientOrderId,
-        preExecutorProof: 'CANARY_HALT_FOR_RECONCILIATION',
-        at: 3,
-        confirmed: true,
-      }),
-    ).toMatchObject({ resolvedIntentIds: [] });
-    expect(journal.get(unknown.intentId)?.status).toBe('SUBMIT_UNKNOWN');
-    expect(journal.nonTerminal().map((row) => row.intentId)).toEqual([unknown.intentId]);
-    journal.close();
-  });
   it.each(['PREPARED', 'SUBMITTING', 'ACKNOWLEDGED'] as const)(
     'recovers %s as reconciliation-only without mutation',
     (status) => {
@@ -267,57 +186,6 @@ describe('Decibel lifecycle crash recovery V1', () => {
       journal.close();
     },
   );
-  it('closes a confirmed pre-submission ABI failure without deleting journal history', () => {
-    const journal = new decibel_execution_lifecycle_journal_v1(
-      join(mkdtempSync(join(tmpdir(), 'recover-abi-')), 'j.sqlite'),
-    );
-    const value = intent();
-    journal.prepare(value);
-    journal.transition(value.intentId, 'SUBMITTING', 2);
-    journal.attempt(value.intentId, 2);
-    journal.recordOutcome(value.intentId, { outcome: 'PLACE_TIMEOUT_UNKNOWN' }, 2);
-    journal.transition(value.intentId, 'SUBMIT_UNKNOWN', 2);
-
-    expect(
-      journal.resolvePreSubmissionAbiFailure({
-        intentId: value.intentId,
-        at: 3,
-        confirmation: 'APTOS_REMOTE_ABI_NON_INTEGER_CONFIRMED',
-      }),
-    ).toEqual({ duplicate: false });
-    expect(journal.get(value.intentId)?.status).toBe('REJECTED');
-    expect(journal.nonTerminal()).toEqual([]);
-    expect(
-      journal.resolvePreSubmissionAbiFailure({
-        intentId: value.intentId,
-        at: 4,
-        confirmation: 'APTOS_REMOTE_ABI_NON_INTEGER_CONFIRMED',
-      }),
-    ).toEqual({ duplicate: true });
-    expect(journal.mutationAttemptsSince(0)).toBe(1);
-    journal.close();
-  });
-  it('refuses to close an unknown intent after reconciliation evidence exists', () => {
-    const journal = new decibel_execution_lifecycle_journal_v1(
-      join(mkdtempSync(join(tmpdir(), 'recover-abi-refuse-')), 'j.sqlite'),
-    );
-    const value = intent();
-    journal.prepare(value);
-    journal.transition(value.intentId, 'SUBMITTING', 2);
-    journal.attempt(value.intentId, 2);
-    journal.recordOutcome(value.intentId, { outcome: 'PLACE_TIMEOUT_UNKNOWN' }, 2);
-    journal.transition(value.intentId, 'SUBMIT_UNKNOWN', 2);
-    journal.recordReconciliation(value.intentId, 'ORDER_NOT_FOUND', null, 3);
-    expect(() =>
-      journal.resolvePreSubmissionAbiFailure({
-        intentId: value.intentId,
-        at: 4,
-        confirmation: 'APTOS_REMOTE_ABI_NON_INTEGER_CONFIRMED',
-      }),
-    ).toThrow('EXECUTION_PRE_SUBMISSION_FAILURE_RESOLUTION_REJECTED');
-    expect(journal.get(value.intentId)?.status).toBe('SUBMIT_UNKNOWN');
-    journal.close();
-  });
   it('full BUY then SELL authenticated maker fills conserve inventory and complete one cycle', () => {
     const journal = new decibel_execution_lifecycle_journal_v1(
       join(mkdtempSync(join(tmpdir(), 'cycle-')), 'j.sqlite'),

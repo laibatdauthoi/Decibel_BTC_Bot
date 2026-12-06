@@ -131,9 +131,6 @@ export class decibel_production_executor_gate_v1 implements DecibelExecutionExec
       this.outstandingMutation = false;
     }
   }
-  haltAfterAuthenticatedStateChange(): void {
-    this.haltCanary();
-  }
   acknowledgeAuthenticatedReconciliation(): void {
     this.canaryHalted = false;
   }

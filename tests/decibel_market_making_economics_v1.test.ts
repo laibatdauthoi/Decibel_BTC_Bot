@@ -6,18 +6,11 @@ import { join } from 'node:path';
 import {
   calculateDecibelBlockAwareSyntheticBboMarkoutsV1,
   calculateDecibelBlockAwareGlobalSyntheticBboMarkoutsV1,
-  calculateDecibelRealizedMakerFillAdverseP95V1,
   decibel_raw_ws_bbo_store_v1,
   hydrateDecibelProductionRawWsBboStoreV1,
   resolveDecibelProductionEconomicStorePathsV1,
   selectDecibelAdverseSelectionEstimateV1,
 } from '../src/decibel_adverse_selection_evidence_v1.js';
-
-import {
-  calculateDecibelAdverseMarkoutsV1,
-  calculateDecibelMakerFeeUsdV1,
-  evaluateDecibelPassiveQuoteDistanceV1,
-} from '../src/decibel_market_making_economics_v1.js';
 import {
   hydrateDecibelProductionEconomicEvidenceV1,
   inspectDecibelAdverseEvidenceReadinessV1,
@@ -25,18 +18,8 @@ import {
   resolveDecibelProductionEconomicColdStartV1,
   refreshDecibelProductionEconomicEvidenceV1,
 } from '../src/decibel_production_economic_refresh_v1.js';
-import { selectCanonicalDecibelAdverseEvidenceV1 } from '../src/run_decibel_production_economic_viability_v1.js';
 
 describe('Decibel market-making economics V1', () => {
-  const makeCanonicalRows = (now: number, count: number) =>
-    Array.from({ length: count }, (_, index) => ({
-      timestamp: now - (count - 1 - index) * 31_000,
-      bestBid: 100 + index * 0.01,
-      bestAsk: 100.1 + index * 0.01,
-      regime: index % 2 === 0 ? ('FAST' as const) : ('NORMAL' as const),
-      source: 'DECIBEL_WS_BBO' as const,
-    }));
-
   it('reuses only a complete fresh canonical snapshot during cold start', () => {
     const root = mkdtempSync(join(tmpdir(), 'decibel-cold-start-'));
     const evidencePath = join(root, 'evidence.json');
@@ -142,29 +125,6 @@ describe('Decibel market-making economics V1', () => {
       freshObservationCount: 0,
       globalEffectiveSampleCount: 0,
     });
-  });
-
-  it('validates hydrated canonical rows when collector memory starts empty', () => {
-    const now = 1_800_000_000_000;
-    const selected = selectCanonicalDecibelAdverseEvidenceV1(
-      makeCanonicalRows(now, 40),
-      now,
-      3_600_000,
-    );
-
-    expect(selected.selection.source).toBe('GLOBAL_FALLBACK');
-    expect(selected.selection.selected?.effectiveSampleCount).toBeGreaterThanOrEqual(30);
-  });
-
-  it('fails closed for stale or insufficient canonical adverse rows', () => {
-    const now = 1_800_000_000_000;
-    const stale = makeCanonicalRows(now - 3_600_001, 40);
-    expect(() => selectCanonicalDecibelAdverseEvidenceV1(stale, now, 3_600_000)).toThrow(
-      'ADVERSE_RAW_WS_BBO_EVIDENCE_UNAVAILABLE',
-    );
-    expect(() =>
-      selectCanonicalDecibelAdverseEvidenceV1(makeCanonicalRows(now, 20), now, 3_600_000),
-    ).toThrow('ADVERSE_EVIDENCE_INSUFFICIENT');
   });
 
   it('shares one canonical raw evidence namespace across production and shadow consumers', () => {
@@ -275,22 +235,6 @@ describe('Decibel market-making economics V1', () => {
       1_000, 5_000, 15_000, 30_000,
     ]);
     expect(Store.readFresh(start + 34 * 31_000 + 3_600_001)).toHaveLength(0);
-  });
-
-  it('keeps synthetic BBO and realized maker-fill estimators separate', () => {
-    const realized = calculateDecibelRealizedMakerFillAdverseP95V1([
-      {
-        fillId: 'fill-1',
-        side: 'BUY',
-        fillPrice: 100,
-        fillTimestamp: 1_000,
-        futureFairPrice: 99.9,
-        horizonMs: 30_000,
-      },
-    ]);
-    expect(realized.estimator).toBe('REALIZED_MAKER_FILL_MARKOUT_P95');
-    expect(realized.sampleCount).toBe(1);
-    expect(realized.p95Bps).toBeCloseTo(10, 9);
   });
 
   it('uses fresh global evidence without copying one regime bucket into another', () => {
@@ -435,43 +379,5 @@ describe('Decibel market-making economics V1', () => {
     expect(separateCollectorCalls).toBe(0);
     expect(published.adverseSelectionSource).toBe('GLOBAL_FALLBACK');
     expect(published.adverseSelectionEffectiveSampleCount).toBeGreaterThanOrEqual(30);
-  });
-  it('interprets a decimal maker rate as a fraction of notional', () => {
-    expect(calculateDecibelMakerFeeUsdV1(10, 0.00015)).toBeCloseTo(0.0015, 12);
-  });
-
-  it('mirrors adverse BUY and SELL markouts correctly', () => {
-    const falling = calculateDecibelAdverseMarkoutsV1(
-      [
-        { timestamp: 0, bestBid: 99, bestAsk: 101 },
-        { timestamp: 1_000, bestBid: 89, bestAsk: 91 },
-      ],
-      [1_000],
-    )[0]!;
-    expect(falling.buyP95AdverseBps).toBeGreaterThan(0);
-    expect(falling.sellP95AdverseBps).toBe(0);
-
-    const rising = calculateDecibelAdverseMarkoutsV1(
-      [
-        { timestamp: 0, bestBid: 99, bestAsk: 101 },
-        { timestamp: 1_000, bestBid: 109, bestAsk: 111 },
-      ],
-      [1_000],
-    )[0]!;
-    expect(rising.buyP95AdverseBps).toBe(0);
-    expect(rising.sellP95AdverseBps).toBeGreaterThan(0);
-  });
-
-  it('does not count a wider resting quote as filled without a later BBO cross', () => {
-    const result = evaluateDecibelPassiveQuoteDistanceV1(
-      [
-        { timestamp: 0, bestBid: 99, bestAsk: 101 },
-        { timestamp: 10_000, bestBid: 99.5, bestAsk: 100.5 },
-        { timestamp: 50_000, bestBid: 99.5, bestAsk: 100.5 },
-      ],
-      { distanceBps: 100, maximumRestMs: 30_000, markoutHorizonMs: 30_000, requiredEdgeBps: 5 },
-    );
-    expect(result.fillOpportunities).toBe(0);
-    expect(result.netExpectedEdgeBps).toBe(95);
   });
 });

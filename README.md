@@ -111,10 +111,7 @@ Never commit `.env`. The bot redacts known secrets from its logs.
 | Command                         | What it does                                                        |
 | ------------------------------- | ------------------------------------------------------------------- |
 | `npm run decibel:production`    | Build the dashboard and run the bot (restarts itself on a subaccount switch) |
-| `npm run decibel:multi-wallet`  | Gateway that runs one bot per wallet in `config/wallets.json`        |
 | `npm run decibel:backtest`      | Offline backtest: replays recorded BBO rows over parameter variants  |
-| `npm run decibel:probe:venue-v1` | Venue capability probe                                              |
-| `npm run decibel:data-retention-v1` | Dry-run plan to prune old diagnostics (`-- --apply` with the bot stopped) |
 
 ## Development
 

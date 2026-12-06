@@ -27,53 +27,6 @@ const HandoffSchema = z.object({
 
 export type decibel_legacy_handoff_snapshot_v1 = z.infer<typeof HandoffSchema>;
 
-export function deriveDecibelLegacyStablePairV1(
-  previous: decibel_legacy_handoff_snapshot_v1 | null,
-  current: Readonly<{
-    timestamp: number;
-    positionBase: number;
-    openOrders: readonly z.infer<typeof OpenOrderSchema>[];
-    unresolvedIntents: number;
-    operatorPaused: boolean | null;
-    legacyPid: number;
-    legacyStartMs: number;
-  }>,
-  now: number,
-  maxAgeMs: number,
-): Readonly<{
-  stateStable: boolean;
-  firstSnapshotTimestamp: number | null;
-  firstSnapshotAgeMsAtVerification: number | null;
-}> {
-  if (previous === null)
-    return Object.freeze({
-      stateStable: false,
-      firstSnapshotTimestamp: null,
-      firstSnapshotAgeMsAtVerification: null,
-    });
-  const firstAge = now - previous.appHttpSnapshotTimestamp;
-  const secondAge = now - current.timestamp;
-  const normalizeOrders = (orders: readonly z.infer<typeof OpenOrderSchema>[]) =>
-    JSON.stringify([...orders].sort((a, b) => a.venueOrderId.localeCompare(b.venueOrderId)));
-  const stateStable =
-    firstAge >= 0 &&
-    firstAge <= maxAgeMs &&
-    secondAge >= 0 &&
-    secondAge <= maxAgeMs &&
-    previous.appHttpSnapshotTimestamp < current.timestamp &&
-    previous.legacyPid === current.legacyPid &&
-    previous.legacyProcessStartTime === current.legacyStartMs &&
-    previous.authenticatedPositionBase === current.positionBase &&
-    previous.legacyOperatorPaused === current.operatorPaused &&
-    previous.unresolvedIntents === current.unresolvedIntents &&
-    normalizeOrders(previous.openOrders) === normalizeOrders(current.openOrders);
-  return Object.freeze({
-    stateStable,
-    firstSnapshotTimestamp: stateStable ? previous.appHttpSnapshotTimestamp : null,
-    firstSnapshotAgeMsAtVerification: stateStable ? firstAge : null,
-  });
-}
-
 export function getDecibelLegacyProcessStartV1(pid: number): number | null {
   if (!Number.isSafeInteger(pid) || pid <= 0) return null;
   try {

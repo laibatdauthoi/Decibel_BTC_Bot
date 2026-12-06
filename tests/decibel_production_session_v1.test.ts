@@ -4,7 +4,6 @@ import {
   type DecibelProductionLiveAuthenticatedReaderV1,
 } from '../src/decibel_production_live_state_source_v1.js';
 import { mkdtempSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -19,10 +18,8 @@ import {
   convergeDecibelStartupRecoveryV1,
   ensureDecibelRecoveryAuthenticatedStateV1,
   isDecibelExecutionCompositeReadyV1,
-  listenDecibelProductionWebBeforeExternalInitV1,
   recoverDecibelProductionSessionBeforeListenV1,
   resolveDecibelStartupRecoveryBlockerV1,
-  runDecibelProductionWebBoundedDependencyV1,
   selectDecibelLastCompletedExecutionActionV1,
   startDecibelAuthenticatedBootstrapBeforeRecoveryV1,
 } from '../src/decibel_production_web_helpers_v1.js';
@@ -818,37 +815,6 @@ describe('Decibel production session V1', () => {
       'DECIBEL_PRODUCTION_WEB_PROCESS=EXIT PROCESS_ID=101 INSTANCE_ID=101-second EXIT_CODE=0',
     );
     expect(first).not.toBe(second);
-  });
-
-  it('reaches HTTP READY before a forever-hung economic bootstrap', async () => {
-    const Server = createServer((_request, response) => response.end('READY'));
-    let externalInitializationStarted = false;
-    await listenDecibelProductionWebBeforeExternalInitV1(Server, '127.0.0.1', 0, () => {
-      externalInitializationStarted = true;
-      void runDecibelProductionWebBoundedDependencyV1(
-        () => new Promise<never>(() => undefined),
-        10,
-        'PRODUCTION_ECONOMIC_BOOTSTRAP_TIMEOUT',
-      );
-    });
-    const address = Server.address();
-    expect(address).not.toBeNull();
-    expect(externalInitializationStarted).toBe(true);
-    const response = await fetch(
-      `http://127.0.0.1:${typeof address === 'object' ? address?.port : 0}`,
-    );
-    await expect(response.text()).resolves.toBe('READY');
-    await new Promise<void>((resolveClose) => Server.close(() => resolveClose()));
-  });
-
-  it('bounds a forever-hung economic bootstrap with an explicit blocker', async () => {
-    await expect(
-      runDecibelProductionWebBoundedDependencyV1(
-        () => new Promise<never>(() => undefined),
-        10,
-        'PRODUCTION_ECONOMIC_BOOTSTRAP_TIMEOUT',
-      ),
-    ).resolves.toEqual({ value: null, blocker: 'PRODUCTION_ECONOMIC_BOOTSTRAP_TIMEOUT' });
   });
 
   it('keeps pre-listen startup alive with an explicit recovery blocker', async () => {

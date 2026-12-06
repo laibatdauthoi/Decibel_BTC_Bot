@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateDecibelDynamicQuoteSizeV1 } from '../src/decibel_dynamic_quote_size_v1.js';
 import { deriveDecibelSessionTradingLimitsV1 } from '../src/decibel_operator_settings_v1.js';
-import { projectDecibelNextSessionPositionLimitV1 } from '../src/decibel_production_web_helpers_v1.js';
-import type { decibel_production_live_snapshot_v1 } from '../src/decibel_production_live_types_v1.js';
 import type { decibel_capacity_inputs_v1 } from '../src/decibel_risk_capacity_v1.js';
 const observation = (now = Date.now()): decibel_capacity_inputs_v1 => ({
   accountObservedAt: now,
@@ -31,67 +29,6 @@ const observation = (now = Date.now()): decibel_capacity_inputs_v1 => ({
   recentMidpoints: [80000],
 });
 describe('Approved production capacity wiring', () => {
-  it.each([1, 2, 3, 5])(
-    'shares Settings Max Loss %s between executable projection and session limits',
-    (maxLossUsd) => {
-      const o = observation();
-      for (const targetMakerVolumeUsd of [50, 100, 200, 1000, 5000]) {
-        const settings = Object.freeze({
-          capitalToUseUsd: 8,
-          maxLossUsd,
-          targetMakerVolumeUsd,
-          orderNotionalUsd: 10,
-          maxPositionUsd: 50,
-        });
-        const limits = deriveDecibelSessionTradingLimitsV1({
-          settings,
-          venueAvailableMarginUsd: 10.22,
-          positionBase: 0,
-          openOrders: [],
-          midpoint: 80000,
-          maximumEffectiveLeverage: 40,
-          venueMaximumNotionalUsd: 50,
-          maximumAggregateCollateralFraction: 0.5,
-          capacityInputs: o,
-          now: Date.now(),
-          pnlUsd: 0,
-          lotSize: 0.00001,
-        });
-        const snapshot = {
-          availableMarginUsd: 10.22,
-          maximumEffectiveLeverage: 40,
-          practicalCapacityInputs: o,
-          accountMetrics: { collateralUsd: 10.22 },
-          input: {
-            now: Date.now() - 100,
-            actualInventoryBase: 0,
-            openOrders: [],
-            metadata: { lotSize: 0.00001 },
-            book: { bestBid: 79999, bestAsk: 80001 },
-          },
-        } as unknown as decibel_production_live_snapshot_v1;
-        expect(
-          projectDecibelNextSessionPositionLimitV1({
-            settings,
-            snapshot,
-            accountReady: true,
-            marketReady: true,
-            venueMaximumNotionalUsd: 50,
-            maximumAggregateCollateralFraction: 0.5,
-          }),
-        ).toBe(limits.effectivePositionLimitUsd);
-        expect(limits.capacityBlocker).toBeNull();
-        expect(limits.effectivePositionLimitUsd).toBeGreaterThan(50);
-        expect(limits.maximumOrderNotionalUsd).toBeGreaterThan(50);
-        expect(limits.maximumAbsPositionBase * 80000).toBeCloseTo(
-          limits.effectivePositionLimitUsd,
-          10,
-        );
-        expect(limits.capacityDiagnostics?.marginCapacityUsd).toBeLessThan(8 * 0.5 * 20);
-        expect(settings.maxLossUsd).toBe(maxLossUsd);
-      }
-    },
-  );
   it('uses dynamic capacity and keeps missing post-fill venue margin evidence blocked', () => {
     const base = {
       settings: {
@@ -225,88 +162,6 @@ describe('Approved production capacity wiring', () => {
       expect(loaded.capacityBlocker).toBeNull();
       expect(loaded.availableHeadroomUsd).toBeLessThan(normal.availableHeadroomUsd);
     }
-  });
-  it('wires real-rule producer into the same projection and shrinks unsafe candidate lots', () => {
-    const now = Date.now();
-    const o = {
-      ...observation(now),
-      actualLeverage: 40,
-      venueMarginRules: {
-        observedAt: now,
-        ledgerVersion: '123',
-        maximumLeverage: 40,
-        maintenanceMultiplier: 1,
-        maintenanceDivisor: 2,
-        markPrice: 80200,
-        markObservedAt: now,
-        remainingOpenInterestBase: 100,
-        sizeModel: 'FIXED_LEVERAGE_V1' as const,
-      },
-    };
-    delete o.postOrderMargin;
-    delete o.venueMaximumOrderNotionalUsd;
-    const settings = {
-      capitalToUseUsd: 8,
-      maxLossUsd: 2,
-      targetMakerVolumeUsd: 200,
-      orderNotionalUsd: 10,
-      maxPositionUsd: 50,
-    };
-    const args = {
-      settings,
-      venueAvailableMarginUsd: 10.222805,
-      positionBase: 0,
-      openOrders: [],
-      midpoint: 80000,
-      maximumEffectiveLeverage: 40,
-      venueMaximumNotionalUsd: 50,
-      maximumAggregateCollateralFraction: 0.5,
-      capacityInputs: o,
-      now,
-      pnlUsd: 0,
-      lotSize: 0.00001,
-    };
-    const result = deriveDecibelSessionTradingLimitsV1(args);
-    expect(result.capacityBlocker).toBeNull();
-    expect(result.maximumOrderNotionalUsd).toBeGreaterThan(50);
-    expect(result.maximumOrderNotionalUsd).toBeLessThan(118.4);
-    expect(
-      result.postFillDiagnostics?.scenarios?.every(
-        (s) => s.availableStrategyCollateralUsd >= -1e-9,
-      ),
-    ).toBe(true);
-    const snapshot = {
-      availableMarginUsd: 10.222805,
-      maximumEffectiveLeverage: 40,
-      practicalCapacityInputs: o,
-      accountMetrics: { collateralUsd: 10.222805 },
-      input: {
-        now,
-        actualInventoryBase: 0,
-        openOrders: [],
-        metadata: { lotSize: 0.00001 },
-        book: { bestBid: 79999, bestAsk: 80001 },
-      },
-    } as unknown as decibel_production_live_snapshot_v1;
-    expect(
-      projectDecibelNextSessionPositionLimitV1({
-        settings,
-        snapshot,
-        accountReady: true,
-        marketReady: true,
-        venueMaximumNotionalUsd: 50,
-        maximumAggregateCollateralFraction: 0.5,
-      }),
-    ).toBe(result.effectivePositionLimitUsd);
-    const stale = deriveDecibelSessionTradingLimitsV1({
-      ...args,
-      capacityInputs: {
-        ...o,
-        venueMarginRules: { ...o.venueMarginRules, observedAt: 1, markObservedAt: 1 },
-      },
-    });
-    expect(stale.capacityBlocker).toBe('CAPACITY_VENUE_MARGIN_RULES_STALE');
-    expect(stale.maximumOrderNotionalUsd).toBe(0);
   });
   it('keeps missing authenticated leverage fail-closed in the prepared branch', () => {
     const limits = deriveDecibelSessionTradingLimitsV1({

@@ -3132,11 +3132,6 @@ export class decibel_production_live_orchestrator_v1 {
     return inventory === 0 || (inventory > 0 ? desired.side === 'BUY' : desired.side === 'SELL');
   }
 
-  public abortSessionUnwind(): void {
-    this.sessionUnwindRequested = false;
-    this.sessionUnwindCompleted = false;
-  }
-
   public isSessionUnwindComplete(): boolean {
     return (
       this.sessionUnwindCompleted &&
@@ -3149,10 +3144,6 @@ export class decibel_production_live_orchestrator_v1 {
 
   public requestRiskReduction(required = true): void {
     this.riskReductionRequested = required;
-  }
-
-  public isCancelAllComplete(): boolean {
-    return !this.cancelAllRequested && (this.LatestSnapshot?.input.openOrders.length ?? 0) === 0;
   }
 
   public getTradingDecision(): trading_decision_v1 | null {
@@ -4079,56 +4070,5 @@ export class decibel_production_live_orchestrator_v1 {
     });
     assertDecibelProductionControlLivenessV1(result);
     return result;
-  }
-}
-
-export async function runDecibelProductionLiveLoopV1(input: {
-  orchestrator: Pick<decibel_production_live_orchestrator_v1, 'evaluateOnce' | 'close'>;
-  configuration: decibel_production_live_configuration_v1;
-  signal: AbortSignal;
-  sleep?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
-  onCycle?: (result: decibel_production_live_cycle_result_v1) => void;
-}): Promise<Readonly<{ cycles: number; mutationInvocations: number; stopped: true }>> {
-  const sleep =
-    input.sleep ??
-    ((milliseconds: number, signal: AbortSignal) =>
-      new Promise<void>((resolve) => {
-        if (signal.aborted) return resolve();
-        const timeout = setTimeout(resolve, milliseconds);
-        signal.addEventListener(
-          'abort',
-          () => {
-            clearTimeout(timeout);
-            resolve();
-          },
-          { once: true },
-        );
-      }));
-  let cycles = 0;
-  let mutationInvocations = 0;
-  let consecutiveReadFailures = 0;
-  try {
-    while (!input.signal.aborted && (input.configuration.maxCycles ?? Infinity) > cycles) {
-      try {
-        const result = await input.orchestrator.evaluateOnce();
-        cycles += 1;
-        mutationInvocations += result.mutationInvocations;
-        consecutiveReadFailures = 0;
-        input.onCycle?.(result);
-      } catch (error) {
-        consecutiveReadFailures += 1;
-        if (
-          consecutiveReadFailures >= input.configuration.maxConsecutiveReadFailures ||
-          !(error instanceof Error) ||
-          error.message !== 'PRODUCTION_AUTHENTICATED_READ_TRANSIENT'
-        )
-          throw error;
-      }
-      if (!input.signal.aborted && (input.configuration.maxCycles ?? Infinity) > cycles)
-        await sleep(input.configuration.pollIntervalMs, input.signal);
-    }
-    return Object.freeze({ cycles, mutationInvocations, stopped: true as const });
-  } finally {
-    await input.orchestrator.close();
   }
 }

@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  deriveDecibelLegacyStablePairV1,
-  validateDecibelLegacyHandoffV1,
-} from '../src/decibel_legacy_handoff_v1.js';
+import { validateDecibelLegacyHandoffV1 } from '../src/decibel_legacy_handoff_v1.js';
 
 const now = 100_000;
 const expected = Object.freeze({
@@ -105,45 +102,5 @@ describe('Decibel legacy handoff V1', () => {
         now,
       ).blocker,
     ).toBe('LEGACY_HANDOFF_OPEN_ORDERS_PRESENT');
-  });
-
-  it('requires two consecutive, distinct, fresh, unchanged authenticated observations', () => {
-    const current = {
-      timestamp: 99_000,
-      positionBase: snapshot.authenticatedPositionBase,
-      openOrders: snapshot.openOrders,
-      unresolvedIntents: 0,
-      operatorPaused: true,
-      legacyPid: snapshot.legacyPid,
-      legacyStartMs: snapshot.legacyProcessStartTime,
-    };
-    expect(deriveDecibelLegacyStablePairV1(snapshot, current, now, 5_000)).toMatchObject({
-      stateStable: true,
-      firstSnapshotTimestamp: snapshot.appHttpSnapshotTimestamp,
-    });
-    expect(
-      deriveDecibelLegacyStablePairV1(snapshot, { ...current, timestamp: 98_000 }, now, 5_000)
-        .stateStable,
-    ).toBe(false);
-    expect(
-      deriveDecibelLegacyStablePairV1(snapshot, { ...current, positionBase: 0 }, now, 5_000)
-        .stateStable,
-    ).toBe(false);
-    expect(
-      deriveDecibelLegacyStablePairV1(
-        snapshot,
-        { ...current, openOrders: [{ venueOrderId: 'open-1' }] },
-        now,
-        5_000,
-      ).stateStable,
-    ).toBe(false);
-    expect(
-      deriveDecibelLegacyStablePairV1(
-        { ...snapshot, appHttpSnapshotTimestamp: 94_000 },
-        current,
-        now,
-        5_000,
-      ).stateStable,
-    ).toBe(false);
   });
 });

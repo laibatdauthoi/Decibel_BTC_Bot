@@ -22,11 +22,6 @@ export type decibel_quote_set_failure_reason_v1 =
   | 'RESERVATION_PRICE_INVALID'
   | 'INTERNAL_QUOTE_CROSS';
 
-export type decibel_quote_policy_configuration_v1 = Readonly<{
-  baseHalfSpreadBps: number;
-  baseOrderSizeBase: number;
-}>;
-
 export type decibel_quote_intent_v1 = Readonly<{
   intentId: string;
   strategyId: typeof DECIBEL_MARKET_MAKER_V1;

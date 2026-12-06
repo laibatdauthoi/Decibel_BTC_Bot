@@ -12,11 +12,6 @@ import {
   type capital_margin_evidence_v1,
 } from './settings_capital_margin_v1.js';
 import { assertDecibelVenueReconciliationFreshV1 } from './decibel_venue_reconciliation_snapshot_v1.js';
-import {
-  calculateDecibelRiskCapacityV1,
-  DECIBEL_CAPACITY_POLICY_V1,
-  type decibel_capacity_inputs_v1,
-} from './decibel_risk_capacity_v1.js';
 import { type Server as HTTPServer } from 'node:http';
 import { z } from 'zod';
 import {
@@ -42,107 +37,6 @@ import {
   readDecibelEnvironmentExecutionModeV1,
   type decibel_persisted_execution_mode_v1,
 } from './decibel_persisted_execution_mode_v1.js';
-
-export function estimateDecibelNextSessionPositionLimitV1(
-  input: Readonly<{
-    settings: decibel_operator_settings_values_v1;
-    snapshot: decibel_production_live_snapshot_v1 | null;
-    observations: decibel_capacity_inputs_v1 | null;
-    ready: boolean;
-    now: number;
-    safetyCeilingUsd: number;
-    collateralFraction: number;
-    inflight?: readonly Readonly<{ side?: 'BUY' | 'SELL'; quantity: number; price: number }>[];
-  }>,
-) {
-  const unavailable = (blocker: string) => ({
-    classification: 'ESTIMATED' as const,
-    estimatedPositionLimitUsd: null as number | null,
-    blocker,
-    assumptions: DECIBEL_CAPACITY_POLICY_V1,
-  });
-  const s = input.snapshot,
-    o = input.observations;
-  if (!input.ready || !s || !o) return unavailable('PREVIEW_AUTHENTICATED_INPUTS_REQUIRED');
-  try {
-    validateDecibelCapitalAllocationV1(input.settings.capitalToUseUsd, o.equityUsd);
-    const result = calculateDecibelRiskCapacityV1({
-      now: input.now,
-      observations: o,
-      capitalUsd: input.settings.capitalToUseUsd,
-      availableMarginUsd: s.availableMarginUsd,
-      leverage: Math.min(s.maximumEffectiveLeverage, o.actualLeverage ?? Number.NaN),
-      maxLossUsd: input.settings.maxLossUsd,
-      netSessionPnlAfterFeesUsd: 0,
-      midpoint: (s.input.book.bestBid + s.input.book.bestAsk) / 2,
-      lotSize: s.input.metadata.lotSize,
-      collateralFraction: input.collateralFraction,
-      safetyNotionalCeilingUsd:
-        input.settings.capitalToUseUsd *
-        input.collateralFraction *
-        Math.min(s.maximumEffectiveLeverage, o.actualLeverage ?? Number.NaN),
-      positionBase: s.input.actualInventoryBase,
-      orders: s.input.openOrders,
-      inflight: input.inflight ?? [],
-    });
-    return {
-      ...unavailable(result.capacityBlocker ?? ''),
-      blocker: result.capacityBlocker,
-      estimatedPositionLimitUsd:
-        result.capacityBlocker === null ? result.effectivePositionLimitUsd : null,
-    };
-  } catch {
-    return unavailable('PREVIEW_ACCOUNT_INPUTS_INVALID');
-  }
-}
-
-/** Legacy projection retained for historical readers only. */
-export function projectDecibelNextSessionPositionLimitV1(
-  input: Readonly<{
-    settings: decibel_operator_settings_values_v1;
-    snapshot: decibel_production_live_snapshot_v1 | null;
-    accountReady: boolean;
-    marketReady: boolean;
-    venueMaximumNotionalUsd: number;
-    maximumAggregateCollateralFraction: number;
-  }>,
-): number | null {
-  if (!input.accountReady || !input.marketReady || input.snapshot === null) return null;
-  const snapshot = input.snapshot;
-  try {
-    validateDecibelCapitalAllocationV1(
-      input.settings.capitalToUseUsd,
-      snapshot.accountMetrics?.collateralUsd ?? null,
-    );
-    const capacityEvidence =
-      snapshot.capacityProduction === undefined
-        ? snapshot.capacityEvidence
-        : snapshot.capacityProduction.certificate;
-    const limits = deriveDecibelSessionTradingLimitsV1({
-      settings: input.settings,
-      now: Date.now(),
-      ...(capacityEvidence === undefined
-        ? {}
-        : { capacityEvidence: { ...capacityEvidence, sessionGasPaidUsd: 0 } }),
-      ...(snapshot.practicalCapacityInputs === undefined
-        ? {}
-        : { capacityInputs: snapshot.practicalCapacityInputs }),
-      venueAvailableMarginUsd: snapshot.availableMarginUsd,
-      positionBase: snapshot.input.actualInventoryBase,
-      openOrders: snapshot.input.openOrders,
-      midpoint: (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
-      maximumEffectiveLeverage: snapshot.maximumEffectiveLeverage,
-      venueMaximumNotionalUsd: input.venueMaximumNotionalUsd,
-      maximumAggregateCollateralFraction: input.maximumAggregateCollateralFraction,
-      totalExecutedVolumeUsd: 0,
-      pnlUsd: 0,
-      lotSize: snapshot.input.metadata.lotSize,
-    });
-    return limits.capacityBlocker === null ? limits.effectivePositionLimitUsd : null;
-  } catch {
-    return null;
-  }
-}
 
 export function projectDecibelNextSessionEntrySizeUsdV1(
   input: Readonly<{
@@ -491,30 +385,6 @@ export async function ensureDecibelRecoveryAuthenticatedStateV1(
       Supervisor.getAuthenticatedEvidenceDiagnostics(now()).blocker ??
         'PRODUCTION_AUTHENTICATED_STATE_INITIALIZATION_REQUIRED',
     );
-}
-
-export async function runDecibelProductionWebBoundedDependencyV1<T>(
-  operation: () => Promise<T>,
-  timeoutMs: number,
-  timeoutCode: string,
-): Promise<Readonly<{ value: T | null; blocker: string | null }>> {
-  let Timer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    const value = await Promise.race([
-      operation(),
-      new Promise<never>((_resolve, reject) => {
-        Timer = setTimeout(() => reject(new Error(timeoutCode)), timeoutMs);
-      }),
-    ]);
-    return Object.freeze({ value, blocker: null });
-  } catch (error) {
-    return Object.freeze({
-      value: null,
-      blocker: error instanceof Error ? error.message : timeoutCode,
-    });
-  } finally {
-    if (Timer !== null) clearTimeout(Timer);
-  }
 }
 
 export async function listenDecibelProductionWebBeforeExternalInitV1(

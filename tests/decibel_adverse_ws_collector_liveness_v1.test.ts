@@ -7,7 +7,7 @@ import {
   selectDecibelAdverseSelectionEstimateV1,
   type decibel_raw_ws_bbo_observation_v1,
 } from '../src/decibel_adverse_selection_evidence_v1.js';
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { refreshDecibelProductionMarketDataV1 } from '../src/decibel_production_web_helpers_v1.js';
 import { decibel_runtime_supervisor_v1 } from '../src/decibel_runtime_supervisor_v1.js';
 import {
@@ -19,40 +19,6 @@ import {
 } from '../src/decibel_production_economic_refresh_v1.js';
 import { validateDecibelProductionEconomicEvidenceV1 } from '../src/decibel_production_live_state_source_v1.js';
 import { readFileSync } from 'node:fs';
-
-import {
-  acquireDecibelAdverseWsCollectorOwnershipV1,
-  decibel_adverse_ws_idle_watchdog_v1,
-} from '../src/run_decibel_production_economic_viability_v1.js';
-
-describe('Decibel adverse WS collector liveness', () => {
-  it('detects an idle valid-BBO stream and recovers its observation clock after reconnect', () => {
-    const Watchdog = new decibel_adverse_ws_idle_watchdog_v1(1_000);
-
-    Watchdog.recordValidObservation(2_000);
-    expect(Watchdog.isStalled(16_999, 15_000)).toBe(false);
-    expect(Watchdog.isStalled(17_000, 15_000)).toBe(true);
-    expect(Watchdog.getIdleAgeMs(17_000)).toBe(15_000);
-
-    Watchdog.resetAfterReconnect(17_000);
-    expect(Watchdog.isStalled(17_001, 15_000)).toBe(false);
-    Watchdog.recordValidObservation(18_000);
-    expect(Watchdog.getIdleAgeMs(18_500)).toBe(500);
-  });
-
-  it('permits only one WS collector owner and releases ownership idempotently', () => {
-    const releaseFirst = acquireDecibelAdverseWsCollectorOwnershipV1();
-    expect(() => acquireDecibelAdverseWsCollectorOwnershipV1()).toThrow(
-      'DECIBEL_ADVERSE_WS_COLLECTOR_ALREADY_ACTIVE',
-    );
-
-    releaseFirst();
-    releaseFirst();
-    const releaseSecond = acquireDecibelAdverseWsCollectorOwnershipV1();
-    expect(releaseSecond).toBeTypeOf('function');
-    releaseSecond();
-  });
-});
 
 it('replays PID6628 sample warmup through the production market publisher and economic producer while account reads are unavailable', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pid6628-data-replay-'));

@@ -862,12 +862,7 @@ it('removes the estimated row while preserving executable ENTRY SIZE', () => {
   const source = readFileSync(resolve('web_dashboard/src/main.tsx'), 'utf8');
   expect(source).toContain('ENTRY SIZE');
   expect(source).not.toContain('ESTIMATED NEXT SESSION LIMIT');
-  expect(source).not.toContain('Policy estimate only; does not authorize orders.');
   expect(source).toContain('value: result.nextSessionProjection.entrySizeUsd ?? null');
-  // The projection helpers live in decibel_production_web_helpers_v1 since 2026-11-16.
-  expect(readFileSync(resolve('src/decibel_production_web_helpers_v1.ts'), 'utf8')).toContain(
-    'estimateDecibelNextSessionPositionLimitV1',
-  );
 });
 
 it('applies uppercase typography to the full footer without altering readiness decisions', () => {
