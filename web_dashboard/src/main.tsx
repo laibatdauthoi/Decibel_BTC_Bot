@@ -73,6 +73,7 @@ import {
   getNextExpandedSessionIdV1,
   getLossUtilizationSemanticClassV1,
   getPnlSemanticClassV1,
+  getQuoteLevelLabelV1,
   selectHighestPriorityOperatorAlertV1,
   sortOperatorSessionsNewestFirstV1,
   type operator_alert_v1,
@@ -338,7 +339,7 @@ const SessionDuration = (
 const QuoteLine = (props: Readonly<{ level: Telemetry['ladder'][number] }>) => (
   <div className={`quote-line ${props.level.side.toLowerCase()}`}>
     <span className="quote-mark" aria-hidden="true" />
-    <span>{props.level.levelId.replace(/^(BUY|SELL)-/, 'L')}</span>
+    <span>{getQuoteLevelLabelV1(props.level.levelId)}</span>
     <strong>{formatNumber(props.level.desiredPrice, 1)}</strong>
     <span>{formatNumber(props.level.desiredQuantity, 8)}</span>
   </div>

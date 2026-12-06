@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateActivityFillNetPnlV1 } from './presentation';
+import { calculateActivityFillNetPnlV1, getQuoteLevelLabelV1 } from './presentation';
 
 describe('Net PnL presentation', () => {
   it('computes net PnL per closing fill with FIFO opening fees', () => {
@@ -67,5 +67,14 @@ describe('Net PnL presentation', () => {
       },
     ]);
     expect(net.get('orphan')).toBeNull();
+  });
+});
+
+describe('Live quote labels', () => {
+  it('keeps numbered levels short and names exit orders', () => {
+    expect(getQuoteLevelLabelV1('SELL-1')).toBe('L1');
+    expect(getQuoteLevelLabelV1('BUY-CANDIDATE-2')).toBe('L2');
+    expect(getQuoteLevelLabelV1('SELL-UNWIND')).toBe('EXIT');
+    expect(getQuoteLevelLabelV1('BUY-RISK-REDUCTION')).toBe('REDUCE');
   });
 });

@@ -12,6 +12,17 @@ import {
 /** Telemetry, session and account evidence older than this is shown as stale. */
 export const DASHBOARD_FRESHNESS_MS_V1 = 15_000;
 
+/** Short label for a live quote row: numbered ladder levels read L1, L2...; exit orders read
+ * EXIT (session unwind) or REDUCE (risk reduction) so the label fits its column. */
+export function getQuoteLevelLabelV1(levelId: string): string {
+  const role = levelId.replace(/^(BUY|SELL)-/, '');
+  const index = /^(?:CANDIDATE-)?(\d+)$/.exec(role)?.[1];
+  if (index !== undefined) return `L${index}`;
+  if (role === 'UNWIND') return 'EXIT';
+  if (role === 'RISK-REDUCTION') return 'REDUCE';
+  return role;
+}
+
 export type dashboard_view_v1 = 'OVERVIEW' | 'ACTIVITY' | 'SETTINGS';
 
 export type session_volume_sample_v1 = Readonly<{
