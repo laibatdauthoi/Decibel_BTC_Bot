@@ -348,10 +348,10 @@ describe('Overview evidence and original presentation', () => {
     p.telemetry.runtime.executionBlockerKind = 'RECONCILING';
     expect(renderOverview(p)).not.toContain('ERROR');
     expect(renderOverview(p)).not.toContain('RECONCILIATION_REQUIRED');
-    p.telemetry.runtime.executionBlocker = 'ENTRY_REQUIRES_NEW_LOW';
+    p.telemetry.runtime.executionBlocker = 'ENTRY_AGAINST_TREND';
     p.telemetry.runtime.executionBlockerKind = 'WAITING';
     expect(renderOverview(p)).toContain('WAITING');
-    expect(renderOverview(p)).toContain('ENTRY_REQUIRES_NEW_LOW');
+    expect(renderOverview(p)).toContain('ENTRY_AGAINST_TREND');
     p.telemetry.runtime.lastError = 'STRATEGY_ACTIVITY_EXCLUSIVITY_LOST';
     expect(renderOverview(p)).toContain('ERROR');
   });

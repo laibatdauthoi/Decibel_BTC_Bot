@@ -8,7 +8,7 @@ const now = 1_800_000_000_000;
 const flat = (overrides: Record<string, unknown> = {}) =>
   ({
     priceRangeBps: 12,
-    entryCandleBlockers: { BUY: null, SELL: 'ENTRY_REQUIRES_NEW_HIGH' },
+    entryCandleBlockers: { BUY: null, SELL: 'ENTRY_AGAINST_TREND' },
     executionGasBlocker: null,
     catastropheStop: null,
     marketStructure: createDecibelMarketStructureV1('EXCHANGE', [], now),
@@ -22,8 +22,8 @@ describe('decibel strategy status v1', () => {
     expect(status.candleSource).toBe('EXCHANGE');
     expect(status.rangeBps).toBe(12);
     const byRule = Object.fromEntries(status.rules.map((rule) => [rule.rule, rule]));
-    expect(byRule.ENTRY_CANDLE_FILTER).toMatchObject({ state: 'PASS' });
-    expect(byRule.ENTRY_CANDLE_FILTER!.reason).toContain('BUY_ONLY');
+    expect(byRule.ENTRY_TREND_FILTER).toMatchObject({ state: 'PASS' });
+    expect(byRule.ENTRY_TREND_FILTER!.reason).toContain('BUY_ONLY');
     expect(byRule.VOLATILITY_PAUSE!.state).toBe('PASS');
     expect(byRule.GAS_RESERVE!.state).toBe('PASS');
     expect(byRule.DCA!.state).toBe('IDLE');
@@ -35,13 +35,13 @@ describe('decibel strategy status v1', () => {
     const blocked = flat({
       priceRangeBps: 55,
       executionGasBlocker: 'ENTRY_GAS_BALANCE_LOW',
-      entryCandleBlockers: { BUY: 'ENTRY_REQUIRES_NEW_LOW', SELL: 'ENTRY_REQUIRES_NEW_HIGH' },
+      entryCandleBlockers: { BUY: 'ENTRY_AGAINST_TREND', SELL: 'ENTRY_AGAINST_TREND' },
     });
     const first = projectDecibelStrategyStatusV1(blocked)!;
     const second = projectDecibelStrategyStatusV1(blocked, first)!;
     expect(second.cycles).toBe(2);
     expect(second.blockedCycles).toMatchObject({
-      ENTRY_CANDLE_FILTER: 2,
+      ENTRY_TREND_FILTER: 2,
       VOLATILITY_PAUSE: 2,
       GAS_RESERVE: 2,
     });

@@ -418,8 +418,6 @@ function make(input?: {
     DECIBEL_EXECUTION_RELEASE_STAGE: 'CANARY',
     DECIBEL_EXECUTOR_ENABLED: 'true',
     DECIBEL_EXECUTOR_DRY_RUN: 'true',
-    // Lifecycle tests run without the entry candle filter; it has its own tests.
-    DECIBEL_ENTRY_CANDLE_FILTER_ENABLED: 'false',
     ...input?.environment,
   });
   const orchestrator = new decibel_production_live_orchestrator_v1(
@@ -6290,8 +6288,6 @@ describe('Decibel production live orchestrator V1', () => {
       DECIBEL_EXECUTOR_ENABLED: 'true',
       DECIBEL_EXECUTOR_DRY_RUN: 'false',
       DECIBEL_PRODUCTION_MIN_ACTIVE_ORDER_LIFETIME_MS: '5000',
-      // The soak checks two-sided cycling; the entry candle filter has its own tests.
-      DECIBEL_ENTRY_CANDLE_FILTER_ENABLED: 'false',
     });
     const orchestrator = new decibel_production_live_orchestrator_v1(
       journal,
@@ -7036,12 +7032,12 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
     }
   });
 
-  it('opens from flat only on the side that fades the last closed candle', () => {
+  it('opens from flat only on a side the entry blockers allow', () => {
     const base = twoSidedSnapshot(0, 200);
     const filtered = {
       ...base,
       minimumNotionalUsd: 10,
-      entryCandleBlockers: { BUY: null, SELL: 'ENTRY_REQUIRES_NEW_HIGH' },
+      entryCandleBlockers: { BUY: null, SELL: 'ENTRY_AGAINST_TREND' },
       sessionConfiguration: {
         ...base.sessionConfiguration!,
         totalExecutedVolumeUsd: 0,
@@ -7061,11 +7057,11 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
           timeInForce: 'PostOnly',
         },
       });
-    expect(decide('SELL').actionPlan.SELL.reason).toBe('ENTRY_REQUIRES_NEW_HIGH');
+    expect(decide('SELL').actionPlan.SELL.reason).toBe('ENTRY_AGAINST_TREND');
     expect(decide('BUY')).toMatchObject({ bidEligible: true });
   });
 
-  it('reads the candle rules from venue candles right after a restart, else falls back', async () => {
+  it('reads the market structure from venue candles right after a restart, else falls back', async () => {
     const snapshot = twoSidedSnapshot(0, 200);
     const now = snapshot.input.now;
     const minute = 60_000;
@@ -7084,22 +7080,16 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
       const test = make({
         snapshots: [snapshot, snapshot],
         exchangeCandles: () => candles(end),
-        environment: { DECIBEL_ENTRY_CANDLE_FILTER_ENABLED: 'true' },
       });
       try {
         await test.orchestrator.evaluateOnce();
         const latest = test.orchestrator.getLatestSnapshot()!;
         expect(latest.marketStructure?.source, label).toBe(source);
         if (source === 'EXCHANGE') {
-          // No warm-up: the BBO history is empty, yet the filter already has its candles.
-          expect(latest.entryCandleBlockers?.BUY).toBeNull();
-          expect(latest.entryCandleBlockers?.SELL).toBe('ENTRY_REQUIRES_NEW_HIGH');
+          // No warm-up: the BBO history is empty, yet the closed candles and range are known.
+          expect(latest.marketStructure?.closedCandles).toHaveLength(2);
           expect(latest.priceRangeBps).not.toBeNull();
-        } else
-          expect(latest.entryCandleBlockers).toEqual({
-            BUY: 'ENTRY_CANDLE_EVIDENCE_REQUIRED',
-            SELL: 'ENTRY_CANDLE_EVIDENCE_REQUIRED',
-          });
+        } else expect(latest.marketStructure?.closedCandles).toBeNull();
       } finally {
         await test.orchestrator.close();
       }
@@ -7296,10 +7286,10 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
     expect(both.desiredAsk).not.toBeNull();
     const filtered = evaluateDecibelAuthenticatedPassiveRecyclingV1(base.input, {
       ...sizing,
-      entryCandleBlockers: { BUY: 'ENTRY_REQUIRES_NEW_LOW', SELL: null },
+      entryCandleBlockers: { BUY: 'ENTRY_AGAINST_TREND', SELL: null },
     });
     expect(filtered.desiredBid).toBeNull();
-    expect(filtered.bidEligibilityReason).toBe('ENTRY_REQUIRES_NEW_LOW');
+    expect(filtered.bidEligibilityReason).toBe('ENTRY_AGAINST_TREND');
     expect(filtered.desiredAsk).not.toBeNull();
   });
 
@@ -15572,7 +15562,7 @@ describe('Authenticated inventory coverage and TP preservation', () => {
     const exitSide = sign > 0 ? 'SELL' : 'BUY';
     const evaluation = evaluateDecibelAuthenticatedPassiveRecyclingV1(covered, {
       ...sizing,
-      entryCandleBlockers: { BUY: 'ENTRY_REQUIRES_NEW_LOW', SELL: 'ENTRY_REQUIRES_NEW_HIGH' },
+      entryCandleBlockers: { BUY: 'ENTRY_AGAINST_TREND', SELL: 'ENTRY_AGAINST_TREND' },
     });
     expect(evaluation.actions.find((a) => a.side === exitSide)?.action).not.toBe('WOULD_CANCEL');
     expect(

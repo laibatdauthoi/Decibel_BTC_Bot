@@ -13,7 +13,7 @@ import {
 
 describe('decibel runtime condition v1', () => {
   it.each([
-    ['ENTRY_REQUIRES_NEW_LOW', 'WAITING'],
+    ['ENTRY_AGAINST_TREND', 'WAITING'],
     ['NO_NEW_QUOTE_HEADROOM', 'WAITING'],
     ['OPERATOR_PAUSED', 'WAITING'],
     ['DUST_BELOW_MIN_SIZE', 'WAITING'],
@@ -49,8 +49,8 @@ describe('decibel runtime condition v1', () => {
       code: 'KEEP:NOOP_RECREATE_AFTER_CANCEL',
       detail: 'ORDER_KEY=k',
     });
-    expect(normalizeDecibelConditionCodeV1('ENTRY_REQUIRES_NEW_LOW')).toEqual({
-      code: 'ENTRY_REQUIRES_NEW_LOW',
+    expect(normalizeDecibelConditionCodeV1('ENTRY_AGAINST_TREND')).toEqual({
+      code: 'ENTRY_AGAINST_TREND',
       detail: null,
     });
     expect(normalizeDecibelConditionCodeV1('fetch failed')).toEqual({
@@ -82,7 +82,7 @@ describe('decibel runtime condition v1', () => {
   });
 
   it('keeps the two entry-only lists in one place', () => {
-    expect(isDecibelEntryOnlyReasonV1('ENTRY_REQUIRES_NEW_LOW')).toBe(true);
+    expect(isDecibelEntryOnlyReasonV1('ENTRY_AGAINST_TREND')).toBe(true);
     expect(isDecibelEntryOnlyReasonV1('NO_NEW_QUOTE_HEADROOM')).toBe(true);
     // Capacity evidence stays fail-closed for an executable reduction (decision layer).
     expect(isDecibelEntryOnlyReasonV1('CAPACITY_POST_FILL_MARGIN_UNSAFE')).toBe(false);

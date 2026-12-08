@@ -13,18 +13,18 @@ describe('runtime snapshot owner v1', () => {
   it('keeps the newer rebuilt snapshot but takes the cycle fields of an older cycle snapshot', () => {
     // The runner rebuilt its snapshot at 2,000 with blockers from an old cycle.
     const current = snapshot(2_000, {
-      entryCandleBlockers: { BUY: 'ENTRY_REQUIRES_NEW_LOW', SELL: null },
+      entryCandleBlockers: { BUY: 'ENTRY_AGAINST_TREND', SELL: null },
       priceRangeBps: 30,
     });
     // The orchestrator's cycle snapshot observed at 1,500 has the current candle verdict.
     const cycle = snapshot(1_500, {
-      entryCandleBlockers: { BUY: null, SELL: 'ENTRY_REQUIRES_NEW_HIGH' },
+      entryCandleBlockers: { BUY: null, SELL: 'ENTRY_AGAINST_TREND' },
       priceRangeBps: 12,
       executionGasBlocker: null,
     });
     const published = publishDecibelRuntimeSnapshotV1(current, cycle, 1, 1)!;
     expect(published.input.now).toBe(2_000);
-    expect(published.entryCandleBlockers).toEqual({ BUY: null, SELL: 'ENTRY_REQUIRES_NEW_HIGH' });
+    expect(published.entryCandleBlockers).toEqual({ BUY: null, SELL: 'ENTRY_AGAINST_TREND' });
     expect(published.priceRangeBps).toBe(12);
     expect(published.executionGasBlocker).toBeNull();
   });

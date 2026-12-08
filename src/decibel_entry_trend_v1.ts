@@ -40,15 +40,3 @@ export function getDecibelEntryTrendBlockersV1(
     SELL: moveBps > 0 ? 'ENTRY_AGAINST_TREND' : null,
   });
 }
-
-/** The first blocker per side; null when neither set blocks it (or both are absent). */
-export function mergeDecibelEntrySideBlockersV1(
-  first: decibel_entry_side_blockers_v1 | null | undefined,
-  second: decibel_entry_side_blockers_v1 | null | undefined,
-): decibel_entry_side_blockers_v1 | null {
-  if (!first && !second) return null;
-  return Object.freeze({
-    BUY: first?.BUY ?? second?.BUY ?? null,
-    SELL: first?.SELL ?? second?.SELL ?? null,
-  });
-}

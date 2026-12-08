@@ -19,7 +19,6 @@ import {
 import { deriveDecibelExitCoverageWorkflowV1 } from './decibel_exit_coverage_workflow_v1.js';
 import {
   calculateDecibelMidpointRangeBpsV1,
-  getDecibelEntryCandleBlockerV1,
   getDecibelEntryQuoteLimitsV1,
   getDecibelEntryVolatilityPauseReasonV1,
   getDecibelEntryVolatilitySizeFractionV1,
@@ -29,7 +28,6 @@ import {
 import {
   getDecibelEntryTrendBlockersV1,
   getDecibelTrendMoveBpsV1,
-  mergeDecibelEntrySideBlockersV1,
 } from './decibel_entry_trend_v1.js';
 import {
   assessDecibelProtectiveRecoveryV1,
@@ -3283,20 +3281,12 @@ export class decibel_production_live_orchestrator_v1 {
       entryCandleBlockers:
         snapshot.input.actualInventoryBase !== 0
           ? null
-          : mergeDecibelEntrySideBlockersV1(
-              getDecibelEntryTrendBlockersV1(
-                getDecibelTrendMoveBpsV1(
-                  this.TrendCandles,
-                  (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
-                  now,
-                ),
+          : getDecibelEntryTrendBlockersV1(
+              getDecibelTrendMoveBpsV1(
+                this.TrendCandles,
+                (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
+                now,
               ),
-              this.Config.entryCandleFilterEnabled
-                ? {
-                    BUY: getDecibelEntryCandleBlockerV1('BUY', structure.closedCandles),
-                    SELL: getDecibelEntryCandleBlockerV1('SELL', structure.closedCandles),
-                  }
-                : null,
             ),
       marketStructure: structure,
     };

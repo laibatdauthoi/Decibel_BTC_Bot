@@ -5,7 +5,7 @@
  *   npm run decibel:backtest -- [--file path] [--from 2026-11-05] [--to 2026-11-14]
  *     [--set adverse.safeBand.maxBps=20,25,30] [--set dca.triggerBps=25,40]
  *     [--entry 30] [--target 200] [--max-loss 1.5] [--maker-fee 1.5] [--taker-fee 4.5]
- *     [--no-filter] [--no-dca] [--no-adverse] [--json]
+ *     [--no-dca] [--no-adverse] [--json]
  *     [--trend <minutes>:<bps>] [--vol-size <reference bps>:<minimum fraction>] [--no-vol-size] [--no-trend]
  *
  * Every `--set` adds a dimension; all combinations are run.
@@ -87,9 +87,6 @@ function parseBacktestArgumentsV1(argv: readonly string[]): parsed_arguments_v1 
         break;
       case '--taker-fee':
         config = { ...config, takerFeeBps: number(flag, next()) };
-        break;
-      case '--no-filter':
-        config = { ...config, entryCandleFilter: false };
         break;
       case '--no-dca':
         config = { ...config, dcaEnabled: false };

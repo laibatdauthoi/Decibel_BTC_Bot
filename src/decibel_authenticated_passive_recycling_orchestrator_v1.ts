@@ -498,7 +498,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     positionGrowthBlocker?: string | null;
     /** Set while the 5-minute range is too wide: no new opening order on either side. */
     entryPauseReason?: string | null;
-    /** While flat: per-side reason a new entry may not open now (entry candle filter). */
+    /** While flat: per-side reason a new entry may not open now (entry trend filter). */
     entryCandleBlockers?: Readonly<{ BUY: string | null; SELL: string | null }> | null;
     availableMarginUsd: number;
     maximumEffectiveLeverage: number;

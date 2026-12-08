@@ -417,7 +417,7 @@ export function evaluateTradingDecision(
       tpReasons[side] = volatilityPause;
       return null;
     }
-    // Entry candle filter (from flat only; additions have their own DCA rule).
+    // Entry trend filter (from flat only; additions have their own DCA rule).
     const candleBlocker =
       source && source.actualInventoryBase === 0 ? snapshot.entryCandleBlockers?.[side] : null;
     if (!reducing && candleBlocker) {

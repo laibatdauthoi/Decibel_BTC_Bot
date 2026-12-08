@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   getDecibelEntryTrendBlockersV1,
   getDecibelTrendMoveBpsV1,
-  mergeDecibelEntrySideBlockersV1,
 } from '../src/decibel_entry_trend_v1.js';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
 import {
@@ -46,20 +45,6 @@ describe('Entry trend filter', () => {
     expect(getDecibelEntryTrendBlockersV1(200)).toEqual({ BUY: null, SELL: 'ENTRY_AGAINST_TREND' });
     expect(getDecibelEntryTrendBlockersV1(-150)).toBeNull();
     expect(getDecibelEntryTrendBlockersV1(null)).toBeNull();
-  });
-
-  it('keeps the trend blocker first and the candle filter for the other side', () => {
-    expect(
-      mergeDecibelEntrySideBlockersV1(
-        { BUY: 'ENTRY_AGAINST_TREND', SELL: null },
-        { BUY: 'ENTRY_REQUIRES_NEW_LOW', SELL: 'ENTRY_REQUIRES_NEW_HIGH' },
-      ),
-    ).toEqual({ BUY: 'ENTRY_AGAINST_TREND', SELL: 'ENTRY_REQUIRES_NEW_HIGH' });
-    expect(mergeDecibelEntrySideBlockersV1({ BUY: null, SELL: null }, null)).toEqual({
-      BUY: null,
-      SELL: null,
-    });
-    expect(mergeDecibelEntrySideBlockersV1(null, undefined)).toBeNull();
   });
 
   it('is a normal entry wait for the dashboard, not a fault', () => {

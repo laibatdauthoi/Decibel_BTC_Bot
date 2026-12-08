@@ -12,7 +12,7 @@ import { getDecibelEntryVolatilityPauseReasonV1 } from './decibel_volatility_tar
 import type { decibel_production_live_snapshot_v1 } from './decibel_production_live_types_v1.js';
 
 export type decibel_strategy_rule_name_v1 =
-  | 'ENTRY_CANDLE_FILTER'
+  | 'ENTRY_TREND_FILTER'
   | 'VOLATILITY_PAUSE'
   | 'GAS_RESERVE'
   | 'DCA'
@@ -54,12 +54,12 @@ const safely = <T>(read: () => T, fallback: T): T => {
 function describeEntryFilter(
   snapshot: decibel_production_live_snapshot_v1,
 ): decibel_strategy_rule_status_v1 {
-  const rule = 'ENTRY_CANDLE_FILTER' as const;
+  const rule = 'ENTRY_TREND_FILTER' as const;
   if (snapshot.input.actualInventoryBase !== 0)
     return { rule, state: 'IDLE', reason: 'POSITION_OPEN' };
   const blockers = snapshot.entryCandleBlockers;
   if (blockers === undefined || blockers === null)
-    return { rule, state: 'IDLE', reason: 'FILTER_OFF' };
+    return { rule, state: 'PASS', reason: 'BOTH_SIDES' };
   if (blockers.BUY === null || blockers.SELL === null)
     return {
       rule,
@@ -73,7 +73,7 @@ function describeEntryFilter(
     };
   return {
     rule,
-    state: blockers.BUY === 'ENTRY_CANDLE_EVIDENCE_REQUIRED' ? 'WAIT' : 'BLOCK',
+    state: 'BLOCK',
     reason: `BUY: ${blockers.BUY} / SELL: ${blockers.SELL}`,
   };
 }

@@ -27,9 +27,11 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
 
 ## 2. Entry (from flat)
 
-1. **Candle filter.** A long only after the last closed 5-minute candle made a lower low than
-   the candle before; a short only after a higher high (`ENTRY_REQUIRES_NEW_LOW/HIGH`,
-   `ENTRY_CANDLE_EVIDENCE_REQUIRED` without candles).
+1. **No candle filter** (removed 2026-12-08). Entries used to wait for the last closed 5-minute
+   candle to make a lower low (long) or higher high (short). Backtest on recorded BBO
+   16/09-08/12 (about $850k volume): without it the net loss per volume fell from 1.65 to
+   1.48 bps with about 45% more volume, better in 4 of 5 periods. Entries at range extremes,
+   Bollinger bands, after a confirmed bounce or with the trend were all worse (1.6-2.0 bps).
 2. **Volatility pause.** No new entry or DCA while R > 40 bps (`ENTRY_VOLATILITY_PAUSE`).
    Below the pause, a flat entry shrinks by 15 / R once R > 15 bps, down to half its size
    (`entry.volatilitySizing`, reason `VOLATILITY_ADAPTED`; 2026-11-22). Backtest 05-21/11: net
@@ -133,7 +135,6 @@ The adverse-TP candle rule is always on (its flag was removed with the legacy ru
 
 | Flag                                  | Effect when off                            |
 | ------------------------------------- | ------------------------------------------ |
-| `DECIBEL_ENTRY_CANDLE_FILTER_ENABLED` | Entries from flat skip the candle filter   |
 | `DECIBEL_CATASTROPHE_STOP_ENABLED`    | No venue catastrophe stop                  |
 
 ## 9. Strategy status (telemetry only)
@@ -146,7 +147,7 @@ areas are Settings and the top-right indicator) and never feeds back into decisi
 
 **Status and errors** (since 2026-11-16): `decibel_runtime_condition_v1.ts` classifies each reason as FAULT,
 DEGRADED, RECONCILING or WAITING. Only a FAULT (or confirmation stuck for more than 60 s) is an error on the
-dashboard; strategy waits such as `ENTRY_REQUIRES_NEW_LOW` show as WAITING with their reason.
+dashboard; strategy waits such as `ENTRY_AGAINST_TREND` show as WAITING with their reason.
 
 ## 10. Backtest
 
@@ -159,7 +160,7 @@ npm run decibel:backtest -- --from 2026-11-05 --set adverse.candleCloses=2,3 --s
 ```
 
 - Options: `--file`, `--from`, `--to`, `--set <policy.path>=v1,v2` (repeatable, all combinations),
-  `--entry`, `--target`, `--max-loss`, `--maker-fee`, `--taker-fee`, `--no-filter`, `--no-dca`,
+  `--entry`, `--target`, `--max-loss`, `--maker-fee`, `--taker-fee`, `--no-dca`,
   `--no-adverse`, `--json`.
 - Fill model: a resting BUY at P fills once the best bid trades below P, a SELL once the best
   ask trades above P. Max Loss and data gaps over 5 minutes (a restart) close at the touch

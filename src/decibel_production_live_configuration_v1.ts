@@ -49,8 +49,6 @@ const ProductionLiveEnvironmentSchema = z.object({
   DECIBEL_PRODUCTION_MIN_ACTIVE_ORDER_LIFETIME_MS: z.coerce.number().int().min(0).default(30_000),
   /** Wide venue-side catastrophe stop for offline protection (decibel_catastrophe_stop_v1). */
   DECIBEL_CATASTROPHE_STOP_ENABLED: z.enum(['true', 'false']).default('true'),
-  /** New entries must fade the last closed 5-minute candle (decibel_volatility_targets_v1). */
-  DECIBEL_ENTRY_CANDLE_FILTER_ENABLED: z.enum(['true', 'false']).default('true'),
 });
 
 export type decibel_production_live_configuration_v1 = Readonly<{
@@ -80,7 +78,6 @@ export type decibel_production_live_configuration_v1 = Readonly<{
   repriceMinimumTicks: number;
   minimumActiveOrderLifetimeMs: number;
   catastropheStopEnabled: boolean;
-  entryCandleFilterEnabled: boolean;
 }>;
 
 export function parseDecibelProductionLiveConfigurationV1(
@@ -120,6 +117,5 @@ export function parseDecibelProductionLiveConfigurationV1(
     repriceMinimumTicks: parsed.DECIBEL_PRODUCTION_REPRICE_MINIMUM_TICKS,
     minimumActiveOrderLifetimeMs: parsed.DECIBEL_PRODUCTION_MIN_ACTIVE_ORDER_LIFETIME_MS,
     catastropheStopEnabled: parsed.DECIBEL_CATASTROPHE_STOP_ENABLED === 'true',
-    entryCandleFilterEnabled: parsed.DECIBEL_ENTRY_CANDLE_FILTER_ENABLED === 'true',
   });
 }

@@ -4,7 +4,7 @@
  *
  * It replays the production strategy rules with a parameter set shaped like
  * DECIBEL_STRATEGY_POLICY_V1, so parameter variants can be compared on the same data.
- * The candle extraction, the entry candle filter, the adverse candle counter, the DCA
+ * The candle extraction, the adverse candle counter, the DCA
  * momentum gate and the 5-minute range reuse the production functions.
  *
  * Fill model (conservative, BBO only): a resting maker BUY at P fills once the best bid
@@ -19,7 +19,6 @@ import {
   calculateDecibelMidpointRangeBpsV1,
   countDecibelAdverseCandleClosesV1,
   getDecibelClosedCandlesV1,
-  getDecibelEntryCandleBlockerV1,
 } from './decibel_volatility_targets_v1.js';
 
 export type decibel_backtest_policy_v1 = typeof DECIBEL_STRATEGY_POLICY_V1;
@@ -39,7 +38,6 @@ export type decibel_backtest_config_v1 = Readonly<{
   maxDataGapMs: number;
   tickSize: number;
   lotSize: number;
-  entryCandleFilter: boolean;
   dcaEnabled: boolean;
   adverseRuleEnabled: boolean;
   /**
@@ -74,7 +72,6 @@ export const DECIBEL_BACKTEST_DEFAULT_CONFIG_V1: decibel_backtest_config_v1 = Ob
   maxDataGapMs: 300_000,
   tickSize: 0.1,
   lotSize: 0.00001,
-  entryCandleFilter: true,
   dcaEnabled: true,
   adverseRuleEnabled: true,
   // Production entry trend filter since 2026-11-24; `--no-trend` turns it off.
@@ -398,9 +395,7 @@ export function runDecibelStrategyBacktestV1(
         const reason = !paused
           ? against
             ? 'ENTRY_AGAINST_TREND'
-            : config.entryCandleFilter
-              ? getDecibelEntryCandleBlockerV1(side, candles)
-              : null
+            : null
           : 'ENTRY_VOLATILITY_PAUSE';
         const capacity = config.entrySizeFromRiskCapacity
           ? restingEntrySizeUsd < config.minimumEntryUsd

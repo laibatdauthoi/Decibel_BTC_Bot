@@ -9,10 +9,9 @@ import {
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
 
 const start = 1_800_000_000_000;
-// Plain rules: no candle filter, DCA or adverse steps unless a test turns them on.
+// Plain rules: no DCA or adverse steps unless a test turns them on.
 const config = {
   ...DECIBEL_BACKTEST_DEFAULT_CONFIG_V1,
-  entryCandleFilter: false,
   dcaEnabled: false,
   adverseRuleEnabled: false,
 };
