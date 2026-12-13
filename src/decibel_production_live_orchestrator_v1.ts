@@ -1220,6 +1220,8 @@ export class decibel_production_live_orchestrator_v1 {
         entryBasis: basis?.length === 1 ? basis[0]!.entryPrice : null,
         markPrice,
         maxLossUsd: snapshot.sessionConfiguration?.maxLossUsd,
+        sessionRealizedPnlAfterFeesUsd:
+          snapshot.sessionConfiguration?.exitAccounting?.realizedPnlAfterFeesUsd ?? null,
         tickSize: snapshot.input.metadata.tickSize,
         existing: snapshot.catastropheStop,
         foreignTpSlCount: snapshot.input.activeTpSlCount,

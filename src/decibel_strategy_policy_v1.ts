@@ -95,7 +95,7 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
     minimumAdditionFraction: 1 / 3,
   }),
   catastropheStop: Object.freeze({
-    /** Trigger at 1.2 x Max Loss of the notional, clamped to 2-10% from the entry. */
+    /** Trigger at 1.2 x the Max Loss left in the session, clamped to 2-10% from the entry. */
     minimumDistance: 0.02,
     maximumDistance: 0.1,
     maxLossFactor: 1.2,

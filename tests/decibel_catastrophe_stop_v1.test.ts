@@ -39,6 +39,38 @@ describe('catastrophe stop plan', () => {
     expect(planDecibelCatastropheStopV1({ ...long, maxLossUsd: 50 }).triggerPrice).toBe(63_000);
   });
 
+  it('uses only the Max Loss the session has left', () => {
+    // 2026-12-05: 0.00368 BTC long at 44736.8, Max Loss 5, session already at -2.37.
+    const crash = {
+      ...long,
+      positionBase: 0.00368,
+      entryBasis: 44_736.8,
+      markPrice: 44_700,
+      maxLossUsd: 5,
+    };
+    // Before: 1.2 x 5 / 164.6 = 3.64% -> trigger 43107.
+    expect(planDecibelCatastropheStopV1(crash).triggerPrice).toBeCloseTo(
+      44_736.8 * (1 - 6 / 164.63),
+      -1,
+    );
+    // Now: 1.2 x 2.63 / 164.6 = 1.9% -> clamped to the 2% minimum.
+    expect(
+      planDecibelCatastropheStopV1({ ...crash, sessionRealizedPnlAfterFeesUsd: -2.37 })
+        .triggerPrice,
+    ).toBeCloseTo(44_736.8 * 0.98, 0);
+    // A session in profit keeps the full Max Loss; no evidence keeps the old distance.
+    expect(
+      planDecibelCatastropheStopV1({ ...crash, sessionRealizedPnlAfterFeesUsd: 3 }).triggerPrice,
+    ).toBe(planDecibelCatastropheStopV1(crash).triggerPrice);
+    expect(
+      planDecibelCatastropheStopV1({ ...crash, sessionRealizedPnlAfterFeesUsd: null }).triggerPrice,
+    ).toBe(planDecibelCatastropheStopV1(crash).triggerPrice);
+    // Max Loss already used up: the minimum distance, never tighter.
+    expect(
+      planDecibelCatastropheStopV1({ ...crash, sessionRealizedPnlAfterFeesUsd: -9 }).triggerPrice,
+    ).toBeCloseTo(44_736.8 * 0.98, 0);
+  });
+
   it('mirrors for a short and stays on the adverse side of a market already past the entry', () => {
     const short = planDecibelCatastropheStopV1({
       ...long,

@@ -18,7 +18,7 @@ export const DECIBEL_CATASTROPHE_STOP_MINIMUM_DISTANCE_V1 =
   DECIBEL_STRATEGY_POLICY_V1.catastropheStop.minimumDistance;
 export const DECIBEL_CATASTROPHE_STOP_MAXIMUM_DISTANCE_V1 =
   DECIBEL_STRATEGY_POLICY_V1.catastropheStop.maximumDistance;
-/** The trigger loss is this multiple of the session Max Loss. */
+/** The trigger loss is this multiple of the session Max Loss still left. */
 export const DECIBEL_CATASTROPHE_STOP_MAX_LOSS_FACTOR_V1 =
   DECIBEL_STRATEGY_POLICY_V1.catastropheStop.maxLossFactor;
 /** Limit price beyond the trigger, as a fraction of the trigger. */
@@ -74,6 +74,13 @@ export function planDecibelCatastropheStopV1(
     entryBasis: number | null | undefined;
     markPrice: number;
     maxLossUsd: number | null | undefined;
+    /**
+     * Session realized PnL after fees before this position's unrealized PnL. A session already
+     * in loss has less Max Loss left, so the stop moves closer (still clamped to the minimum
+     * distance). Before 2026-12-13 the stop ignored it: on 2026-12-05 a session at -2.37 USD
+     * with Max Loss 5 USD placed its stop 1.2 x 5 USD away and ended at -8.32 USD.
+     */
+    sessionRealizedPnlAfterFeesUsd?: number | null;
     tickSize: number;
     existing: decibel_catastrophe_stop_state_v1 | null;
     /** Position TP/SL orders that are not the bot's full-size stop. */
@@ -98,11 +105,17 @@ export function planDecibelCatastropheStopV1(
   if (!finitePositive(input.maxLossUsd)) return none('CATASTROPHE_STOP_MAX_LOSS_REQUIRED');
   if (!finitePositive(tickSize)) return none('CATASTROPHE_STOP_TICK_SIZE_REQUIRED');
   const notional = Math.abs(positionBase) * entryBasis;
+  const realized = input.sessionRealizedPnlAfterFeesUsd;
+  const remainingMaxLossUsd = Math.max(
+    0,
+    input.maxLossUsd +
+      (typeof realized === 'number' && Number.isFinite(realized) ? Math.min(0, realized) : 0),
+  );
   const distance = Math.min(
     DECIBEL_CATASTROPHE_STOP_MAXIMUM_DISTANCE_V1,
     Math.max(
       DECIBEL_CATASTROPHE_STOP_MINIMUM_DISTANCE_V1,
-      (DECIBEL_CATASTROPHE_STOP_MAX_LOSS_FACTOR_V1 * input.maxLossUsd) / notional,
+      (DECIBEL_CATASTROPHE_STOP_MAX_LOSS_FACTOR_V1 * remainingMaxLossUsd) / notional,
     ),
   );
   const buffer = DECIBEL_CATASTROPHE_STOP_MARKET_BUFFER_V1;
