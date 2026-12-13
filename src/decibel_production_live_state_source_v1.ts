@@ -70,10 +70,23 @@ import {
   createDecibelAuthenticatedHttpWorkerClientV1,
   DECIBEL_AUTHENTICATED_HTTP_WORKER_TRANSPORT_ID_V1,
 } from './decibel_authenticated_http_worker_client_v1.js';
+import {
+  createDecibelHistoryPageCacheV1,
+  createDecibelTtlCacheV1,
+  readDecibelRowTimeV1,
+} from './decibel_read_cache_v1.js';
 
 export const DECIBEL_PRODUCTION_LIVE_STATE_SOURCE_V1 =
   'DECIBEL_PRODUCTION_LIVE_STATE_SOURCE_V1' as const;
 export const DECIBEL_MAX_HISTORY_RANGE_MS = 15_552_000_000 as const;
+/** One page of the per-cycle snapshot history reads (venue maximum). */
+export const DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1 = 200;
+/** A full, settled snapshot history page is re-read from the venue this often. */
+export const DECIBEL_SNAPSHOT_HISTORY_REFRESH_MS_V1 = 5 * 60 * 1000;
+/** Rows older than this are settled: the indexer adds no row before them. */
+export const DECIBEL_SNAPSHOT_HISTORY_SETTLE_MS_V1 = 10 * 60 * 1000;
+/** Market metadata (tick, lot, mode, leverage) is re-read this often. */
+export const DECIBEL_MARKET_METADATA_TTL_MS_V1 = 60 * 1000;
 /** The rolled window stays this far inside the venue's 180-day history limit. */
 export const DECIBEL_HISTORY_ROLL_MARGIN_MS_V1 = 60 * 60 * 1000;
 /** Orders are read this much further back than fills, so a fill near the window edge still
@@ -929,6 +942,15 @@ export function makeSDKReader(
     });
     return { sdk, AuthenticatedHttp };
   })();
+  // Network use (2026-12-13): see decibel_read_cache_v1.ts.
+  const HistoryPages = createDecibelHistoryPageCacheV1({
+    pageSize: DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1,
+    refreshMs: DECIBEL_SNAPSHOT_HISTORY_REFRESH_MS_V1,
+    settleMs: DECIBEL_SNAPSHOT_HISTORY_SETTLE_MS_V1,
+  });
+  const MarketMetadata = createDecibelTtlCacheV1<BTC_market_metadata>(
+    DECIBEL_MARKET_METADATA_TTL_MS_V1,
+  );
   const initialized = (async () => {
     const { sdk, AuthenticatedHttp } = await authenticatedInitialized;
     await loadDecibelSdkRuntimeV1();
@@ -1053,20 +1075,29 @@ export function makeSDKReader(
       endTimestamp: number,
       signal?: AbortSignal,
     ) => {
-      const result = await (
-        await initialized
-      ).Reader.userOrderHistory.getByAddr({
-        subAddr: subaccount,
-        limit: 200,
-        offset: 0,
-        startTimestamp,
+      signal?.throwIfAborted();
+      const items = await HistoryPages.read(
+        `ORDER|${subaccount}|${startTimestamp}`,
+        readDecibelRowTimeV1('unix_ms'),
+        async () => {
+          const result = await (
+            await initialized
+          ).Reader.userOrderHistory.getByAddr({
+            subAddr: subaccount,
+            limit: DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1,
+            offset: 0,
+            startTimestamp,
+            endTimestamp,
+            sortDir: 'ASC',
+            fetchOptions: { signal },
+          });
+          if ((result.total_count ?? result.items.length) > result.items.length)
+            throw new Error('PRODUCTION_LIVE_SOURCE_ORDER_HISTORY_TRUNCATED');
+          return result.items;
+        },
         endTimestamp,
-        sortDir: 'ASC',
-        fetchOptions: { signal },
-      });
-      if ((result.total_count ?? result.items.length) > result.items.length)
-        throw new Error('PRODUCTION_LIVE_SOURCE_ORDER_HISTORY_TRUNCATED');
-      return result.items;
+      );
+      return [...items];
     },
     readTradeHistory: async (
       subaccount: string,
@@ -1074,20 +1105,29 @@ export function makeSDKReader(
       endTimestamp: number,
       signal?: AbortSignal,
     ) => {
-      const result = await (
-        await initialized
-      ).Reader.userTradeHistory.getByAddr({
-        subAddr: subaccount,
-        limit: 200,
-        offset: 0,
-        startTimestamp,
+      signal?.throwIfAborted();
+      const items = await HistoryPages.read(
+        `TRADE|${subaccount}|${startTimestamp}`,
+        readDecibelRowTimeV1('transaction_unix_ms'),
+        async () => {
+          const result = await (
+            await initialized
+          ).Reader.userTradeHistory.getByAddr({
+            subAddr: subaccount,
+            limit: DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1,
+            offset: 0,
+            startTimestamp,
+            endTimestamp,
+            sortDir: 'ASC',
+            fetchOptions: { signal },
+          });
+          if ((result.total_count ?? result.items.length) > result.items.length)
+            throw new Error('PRODUCTION_LIVE_SOURCE_TRADE_HISTORY_TRUNCATED');
+          return result.items;
+        },
         endTimestamp,
-        sortDir: 'ASC',
-        fetchOptions: { signal },
-      });
-      if ((result.total_count ?? result.items.length) > result.items.length)
-        throw new Error('PRODUCTION_LIVE_SOURCE_TRADE_HISTORY_TRUNCATED');
-      return result.items;
+      );
+      return [...items];
     },
     readOrderHistoryExhaustive: async (
       subaccount: string,
@@ -1156,7 +1196,7 @@ export function makeSDKReader(
       assertDecibelHTTPReadAllowedV1();
       const { MarketClient } = await initialized;
       signal?.throwIfAborted();
-      return MarketClient.getBTCMarketMetadata(signal);
+      return MarketMetadata.read(() => MarketClient.getBTCMarketMetadata(signal));
     },
     readCandles1m: async (startMs: number, endMs: number, signal?: AbortSignal) => {
       assertDecibelHTTPReadAllowedV1();
