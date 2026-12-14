@@ -72,6 +72,23 @@ const capacity = {
   },
 };
 describe('Dynamic entry allocation and independent hard risk', () => {
+  it('caps the preferred entry at 21 x the session Max Loss', () => {
+    const base = { targetTradingVolumeUsd: 8888, capitalToUseUsd: 20, collateralFraction: 0.5 };
+    // Target 8888 x 3/20 = 1333 USD; Max Loss 5 caps it at 105 USD, Max Loss 10 at 210 USD.
+    expect(calculateDecibelPreferredEntrySizeUsdV1({ ...base, maxLossUsd: 5 })).toBe(105);
+    expect(calculateDecibelPreferredEntrySizeUsdV1({ ...base, maxLossUsd: 10 })).toBe(210);
+    // Below the cap the target rule is unchanged; the 10 USD floor still applies.
+    expect(
+      calculateDecibelPreferredEntrySizeUsdV1({
+        ...base,
+        targetTradingVolumeUsd: 200,
+        maxLossUsd: 5,
+      }),
+    ).toBe(30);
+    expect(calculateDecibelPreferredEntrySizeUsdV1({ ...base, maxLossUsd: 0.2 })).toBe(10);
+    expect(calculateDecibelPreferredEntrySizeUsdV1(base)).toBeCloseTo(1333.2, 6);
+  });
+
   it('reproduces the $5 capital / $0.20 loss fixture with an independent USD calculation', () => {
     const result = calculateDecibelRiskCapacityV1({
       ...capacity,
@@ -210,7 +227,7 @@ describe('Dynamic entry allocation and independent hard risk', () => {
       }).quantity,
     ).toBe(0.00018);
   });
-  it('projects the same venue-rounded Entry Size for Settings independently of Max Loss', () => {
+  it('projects the venue-rounded Entry Size for Settings, capped by 21 x Max Loss', () => {
     const now = Date.now();
     const snapshot = {
       availableMarginUsd: 8,
@@ -255,11 +272,19 @@ describe('Dynamic entry allocation and independent hard risk', () => {
       venueMaximumNotionalUsd: 160,
       maximumAggregateCollateralFraction: 0.5,
     };
-    expect(projectDecibelNextSessionEntrySizeUsdV1(input)).toBeCloseTo(44.8);
+    // Max Loss 0.2: 21 x 0.2 = 4.2 USD, raised to the 10 USD floor (9.6 after lot rounding).
+    expect(projectDecibelNextSessionEntrySizeUsdV1(input)).toBeCloseTo(9.6);
+    // Max Loss 2: 42 USD cap under the 45 USD target size. Max Loss 3: the target size.
     expect(
       projectDecibelNextSessionEntrySizeUsdV1({
         ...input,
         settings: { ...settings, maxLossUsd: 2 },
+      }),
+    ).toBeCloseTo(41.6);
+    expect(
+      projectDecibelNextSessionEntrySizeUsdV1({
+        ...input,
+        settings: { ...settings, maxLossUsd: 3 },
       }),
     ).toBeCloseTo(44.8);
     expect(projectDecibelNextSessionEntrySizeUsdV1({ ...input, accountReady: false })).toBeNull();

@@ -16,6 +16,8 @@ export function calculateDecibelPreferredEntrySizeUsdV1(
     targetTradingVolumeUsd: number;
     capitalToUseUsd: number;
     collateralFraction: number;
+    /** Session Max Loss; caps the entry at Max Loss x `entry.maximumMaxLossMultiple`. */
+    maxLossUsd?: number;
   }>,
 ): number {
   if (
@@ -28,13 +30,16 @@ export function calculateDecibelPreferredEntrySizeUsdV1(
     input.collateralFraction > 0.5
   )
     throw new Error('ENTRY_SIZE_INPUT_INVALID');
-  return Math.max(
-    10,
+  const preferred =
     input.targetTradingVolumeUsd > 0
       ? (input.targetTradingVolumeUsd * DECIBEL_ENTRY_SIZE_TARGET_NUMERATOR_V1) /
-          DECIBEL_ENTRY_SIZE_TARGET_DENOMINATOR_V1
-      : (input.capitalToUseUsd * input.collateralFraction) / 4,
-  );
+        DECIBEL_ENTRY_SIZE_TARGET_DENOMINATOR_V1
+      : (input.capitalToUseUsd * input.collateralFraction) / 4;
+  const maxLossCap =
+    input.maxLossUsd !== undefined && Number.isFinite(input.maxLossUsd) && input.maxLossUsd > 0
+      ? input.maxLossUsd * DECIBEL_STRATEGY_POLICY_V1.entry.maximumMaxLossMultiple
+      : Infinity;
+  return Math.max(10, Math.min(preferred, maxLossCap));
 }
 
 /** Pure sizing. `riskCapacityUsd` (the session stress-loss capacity derived from Max Loss)

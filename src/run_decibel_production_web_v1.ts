@@ -938,6 +938,7 @@ export async function runDecibelProductionWebV1(
             targetTradingVolumeUsd: session.configSnapshot.targetMakerVolumeUsd,
             capitalToUseUsd: session.configSnapshot.capitalToUseUsd,
             collateralFraction: configuration.maximumAggregateCollateralFraction,
+            maxLossUsd: session.configSnapshot.maxLossUsd,
           }),
           entryCycleBlocker:
             deriveDecibelEntryCycleV1(

@@ -85,6 +85,7 @@ export function projectDecibelNextSessionEntrySizeUsdV1(
         targetTradingVolumeUsd: input.settings.targetMakerVolumeUsd,
         capitalToUseUsd: input.settings.capitalToUseUsd,
         collateralFraction: input.maximumAggregateCollateralFraction,
+        maxLossUsd: input.settings.maxLossUsd,
       }),
       price: snapshot.input.book.bestBid,
       minimumSize: snapshot.input.metadata.minimumSize,

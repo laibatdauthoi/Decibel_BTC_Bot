@@ -23,6 +23,15 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
     /** Preferred entry = target x 3/20 (raised from 1/20 on 2026-11-13). */
     sizeTargetNumerator: 3,
     sizeTargetDenominator: 20,
+    /**
+     * The preferred entry is at most this multiple of the session Max Loss, so one position
+     * survives about a 4% move before the session ends. Added 2026-12-13: the risk capacity
+     * (Max Loss / 1.53%) let Max Loss 5 USD size 300 USD positions, and a single 1.5-3.6% move
+     * ended 3 of 25 live sessions at 2-3k USD volume, before their target. Backtest (85 days,
+     * Max Loss 5, target 5k): 300 USD entries hit Max Loss in 3.6% of sessions, 100 USD in
+     * none, at the same loss per volume (about -2.9 bps).
+     */
+    maximumMaxLossMultiple: 21,
     /** After a TP fill the next entry rests at least this far from the exit (anti-chase). */
     reentryDistance: Object.freeze({ factor: 0.5, minBps: 5, maxBps: 25 }),
     /** The re-entry distance only applies this long after the exit fill. 2026-11-14: an
