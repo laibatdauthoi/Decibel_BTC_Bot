@@ -61,6 +61,17 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
      * about the same number of trips; 3-4 h with 120-180 bps all beat no filter, 5-6 h and
      * 30 min were inconsistent. */
     trendFilter: Object.freeze({ lookbackMs: 4 * 60 * 60_000, maxMoveBps: 150 }),
+    /** No flat entry into order book pressure (decibel_entry_depth_v1): no BUY while the top-5
+     * depth imbalance averaged over lookbackMs is below -maxAgainstImbalance, no SELL while it
+     * is above +maxAgainstImbalance. Live trial from 2026-12-14, not backtested (the recorded
+     * BBO has no depth). In a 20-minute mainnet sample the 30-second average stayed between
+     * -0.22 and +0.35 (5th-95th percentile), so 0.25 blocks each side roughly 10% of the time;
+     * 0.5 would never block. maxAgainstImbalance 1 turns the filter off. */
+    depthFilter: Object.freeze({
+      lookbackMs: 30_000,
+      minimumSamples: 3,
+      maxAgainstImbalance: 0.25,
+    }),
     /** A flat entry rests at least clamp(factor x 5-minute range, min, max) bps behind the
      * touch: a volatility-scaled half-spread (Avellaneda-Stoikov style) instead of quoting
      * at the best bid/ask. 2026-11-15 backtest (05-10, 10-14, 14-15/11): 0.3 lowered the

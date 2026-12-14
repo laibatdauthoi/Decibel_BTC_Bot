@@ -264,6 +264,7 @@ export interface DecibelProductionLiveStateSourceV1 {
       depth?: NonNullable<decibel_authenticated_passive_recycling_input_v1['book']['depth']>;
       bestBid: number;
       bestAsk: number;
+      topBookImbalance?: number;
       wsConnectionState?: 'CONNECTED';
       wsSubscriptionState?: 'SUBSCRIBED';
       lastWsMessageAgeMs?: number;

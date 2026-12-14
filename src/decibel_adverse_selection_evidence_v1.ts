@@ -37,6 +37,8 @@ export type decibel_raw_ws_bbo_observation_v1 = Readonly<{
   venueTimestamp?: number;
   bestBid: number;
   bestAsk: number;
+  /** Top-5 depth imbalance at the observation (-1 .. +1), recorded since 2026-12-14. */
+  topBookImbalance?: number;
   regime: decibel_market_regime_name_v1;
   source: 'DECIBEL_WS_BBO';
 }>;
@@ -63,7 +65,11 @@ function isValidObservation(value: unknown): value is decibel_raw_ws_bbo_observa
     row.bestAsk > row.bestBid &&
     ['QUIET', 'NORMAL', 'FAST', 'ONE_SIDED', 'THIN'].includes(row.regime ?? '') &&
     row.source === 'DECIBEL_WS_BBO' &&
-    (row.venueTimestamp === undefined || Number.isSafeInteger(row.venueTimestamp))
+    (row.venueTimestamp === undefined || Number.isSafeInteger(row.venueTimestamp)) &&
+    (row.topBookImbalance === undefined ||
+      (typeof row.topBookImbalance === 'number' &&
+        row.topBookImbalance >= -1 &&
+        row.topBookImbalance <= 1))
   );
 }
 

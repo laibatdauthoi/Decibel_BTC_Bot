@@ -4733,6 +4733,34 @@ describe('Decibel production live orchestrator V1', () => {
     },
   );
 
+  it.each([
+    ['ask-heavy', -0.8, 'BUY'],
+    ['bid-heavy', 0.8, 'SELL'],
+    ['balanced', 0.2, null],
+  ] as const)(
+    'plans no flat entry into a %s order book averaged over 30 seconds',
+    async (_label, imbalance, blockedSide) => {
+      const now = 1_800_000_000_000;
+      const base = makeSnapshot();
+      const at = (time: number) =>
+        makeSnapshot({
+          sourceStateHash: `book-${time}`,
+          input: {
+            ...base.input,
+            now: time,
+            book: { ...base.input.book, observedAt: time, topBookImbalance: imbalance },
+          },
+        });
+      const times = Array.from({ length: 10 }, (_value, index) => now + index * 2_000);
+      const test = make({ snapshots: times.map(at) });
+      for (let cycle = 0; cycle < 4; cycle += 1) await test.orchestrator.evaluateOnce();
+      const blockers = test.orchestrator.getLatestSnapshot()?.entryCandleBlockers ?? null;
+      for (const side of ['BUY', 'SELL'] as const)
+        expect(blockers?.[side] ?? null).toBe(side === blockedSide ? 'ENTRY_AGAINST_BOOK' : null);
+      await test.orchestrator.close();
+    },
+  );
+
   it('keeps 1000 fresh admission cycles live with an exact action or blocking gate', async () => {
     const snapshots = Array.from({ length: 2_000 }, (_value, index) =>
       makeSnapshot({

@@ -2856,6 +2856,8 @@ export class decibel_production_live_state_source_v1 implements DecibelProductio
       venueTimestamp: number;
       bestBid: number;
       bestAsk: number;
+      /** Top-5 depth imbalance, -1 ask-heavy .. +1 bid-heavy, when the stream supplies it. */
+      topBookImbalance?: number;
       depth?: NonNullable<decibel_authenticated_passive_recycling_input_v1['book']['depth']>;
       wsConnectionState: 'CONNECTED';
       wsSubscriptionState: 'SUBSCRIBED';
@@ -2902,6 +2904,9 @@ export class decibel_production_live_state_source_v1 implements DecibelProductio
       venueTimestamp: book.unix_ms,
       bestBid: book.best_bid,
       bestAsk: book.best_ask,
+      ...(book.top_book_imbalance === undefined
+        ? {}
+        : { topBookImbalance: book.top_book_imbalance }),
       wsConnectionState: diagnostics.wsConnectionState,
       wsSubscriptionState: diagnostics.wsSubscriptionState,
       lastWsMessageAgeMs: diagnostics.lastWsMessageAgeMs,

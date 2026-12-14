@@ -30,6 +30,11 @@ import {
   getDecibelTrendMoveBpsV1,
 } from './decibel_entry_trend_v1.js';
 import {
+  getDecibelAverageDepthImbalanceV1,
+  getDecibelEntryDepthBlockersV1,
+  mergeDecibelEntrySideBlockersV1,
+} from './decibel_entry_depth_v1.js';
+import {
   assessDecibelProtectiveRecoveryV1,
   assertDecibelRecoveryIntentV1,
   getDecibelVerifiedCurrentPlaceOwnerV1,
@@ -3283,11 +3288,16 @@ export class decibel_production_live_orchestrator_v1 {
       entryCandleBlockers:
         snapshot.input.actualInventoryBase !== 0
           ? null
-          : getDecibelEntryTrendBlockersV1(
-              getDecibelTrendMoveBpsV1(
-                this.TrendCandles,
-                (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
-                now,
+          : mergeDecibelEntrySideBlockersV1(
+              getDecibelEntryTrendBlockersV1(
+                getDecibelTrendMoveBpsV1(
+                  this.TrendCandles,
+                  (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
+                  now,
+                ),
+              ),
+              getDecibelEntryDepthBlockersV1(
+                getDecibelAverageDepthImbalanceV1(this.MidpointHistory, now),
               ),
             ),
       marketStructure: structure,

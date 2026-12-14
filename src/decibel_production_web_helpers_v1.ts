@@ -462,6 +462,9 @@ export async function refreshDecibelProductionMarketDataV1(
       ...(market.venueTimestamp === undefined ? {} : { venueTimestamp: market.venueTimestamp }),
       bestBid: market.bestBid,
       bestAsk: market.bestAsk,
+      ...(market.topBookImbalance === undefined
+        ? {}
+        : { topBookImbalance: market.topBookImbalance }),
       regime: classifyDecibelOperationalMarketRegimeV1(regimeRows, 0).regime,
       source: 'DECIBEL_WS_BBO',
     });
