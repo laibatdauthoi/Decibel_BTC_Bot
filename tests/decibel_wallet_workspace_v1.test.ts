@@ -288,6 +288,12 @@ describe('Launcher workspace step', () => {
         dependencies,
       ),
     ).rejects.toThrow('SEPARATE_INSTANCE_SUBACCOUNT_REQUIRED');
+    await expect(
+      prepareDecibelWalletWorkspaceV1(
+        { DECIBEL_SEPARATE_SUBACCOUNT_INSTANCE: 'true', DECIBEL_SUBACCOUNT_ADDRESS: '0x…' },
+        dependencies,
+      ),
+    ).rejects.toThrow('SEPARATE_INSTANCE_SUBACCOUNT_ADDRESS_INVALID');
   });
 
   it('keeps the legacy files in use while a session is active', async () => {

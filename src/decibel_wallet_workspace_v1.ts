@@ -410,6 +410,8 @@ export async function prepareDecibelWalletWorkspaceV1(
   const separate = isDecibelSeparateSubaccountInstanceV1(environment);
   if (separate && !environment.DECIBEL_SUBACCOUNT_ADDRESS?.trim())
     throw new Error('SEPARATE_INSTANCE_SUBACCOUNT_REQUIRED');
+  if (separate && !/^0x[0-9a-fA-F]{1,64}$/.test(environment.DECIBEL_SUBACCOUNT_ADDRESS!.trim()))
+    throw new Error('SEPARATE_INSTANCE_SUBACCOUNT_ADDRESS_INVALID:EXPECTED_0x_PLUS_64_HEX');
   const selected =
     separate || environment.DECIBEL_SUBACCOUNT_SELECTION === 'off'
       ? null
