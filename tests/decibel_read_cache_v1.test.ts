@@ -46,17 +46,61 @@ describe('decibel history page cache v1', () => {
     expect(T.fetches()).toBe(2);
   });
 
-  it('never caches a page that is not full, since new rows can still join it', async () => {
-    const T = setup();
-    const page = [{ t: 1 * MINUTE }, { t: 2 * MINUTE }];
-    await T.Cache.read('K', rowTime, T.fetchPage(page), T.now());
-    await T.Cache.read('K', rowTime, T.fetchPage(page), T.now());
-    expect(T.fetches()).toBe(2);
+  /** A venue with append-only rows that records the start of every read. */
+  function venue(pageSize: number, rows: { t: number; id: number }[]) {
+    const T = setup(pageSize);
+    const starts: (number | undefined)[] = [];
+    const whole = () => rows.slice(0, pageSize);
+    const read = () =>
+      T.Cache.read(
+        'K',
+        rowTime,
+        (from) => {
+          starts.push(from);
+          return Promise.resolve(rows.filter((row) => row.t >= (from ?? 0)).slice(0, pageSize));
+        },
+        T.now(),
+      );
+    return { ...T, rows, starts, whole, read };
+  }
+
+  it('reads only the tail of a page that is not full and returns the same rows', async () => {
+    const V = venue(6, [
+      { t: 1 * MINUTE, id: 1 },
+      { t: 2 * MINUTE, id: 2 },
+      { t: 2 * MINUTE, id: 3 },
+      { t: 95 * MINUTE, id: 4 },
+    ]);
+    expect(await V.read()).toEqual(V.whole());
+    expect(await V.read()).toEqual(V.whole());
+    V.rows.push({ t: V.now(), id: 5 });
+    expect(await V.read()).toEqual(V.whole());
+    expect(V.starts).toEqual([undefined, 2 * MINUTE, 2 * MINUTE]);
+    // The page fills up beyond its limit: still the same first rows as a whole read.
+    V.rows.push({ t: V.now(), id: 6 }, { t: V.now(), id: 7 });
+    expect(await V.read()).toEqual(V.whole());
   });
 
-  it('never caches a page whose newest row is not settled yet', async () => {
+  it('re-reads the whole page after the refresh time, however often the tail was read', async () => {
+    const V = venue(6, [{ t: 1 * MINUTE, id: 1 }]);
+    await V.read();
+    V.advance(4 * MINUTE);
+    await V.read();
+    V.advance(1 * MINUTE);
+    await V.read();
+    expect(V.starts).toEqual([undefined, 1 * MINUTE, undefined]);
+  });
+
+  it('keeps no row that is not settled yet', async () => {
+    const V = venue(3, [{ t: 91 * MINUTE, id: 1 }]);
+    await V.read();
+    await V.read();
+    expect(V.starts).toEqual([undefined, undefined]);
+  });
+
+  it('never caches rows that are out of order', async () => {
     const T = setup();
-    const page = [{ t: 1 * MINUTE }, { t: 2 * MINUTE }, { t: T.now() - 9 * MINUTE }];
+    const page = [{ t: 2 * MINUTE }, { t: 1 * MINUTE }, { t: 3 * MINUTE }];
     await T.Cache.read('K', rowTime, T.fetchPage(page), T.now());
     await T.Cache.read('K', rowTime, T.fetchPage(page), T.now());
     expect(T.fetches()).toBe(2);

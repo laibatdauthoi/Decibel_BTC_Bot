@@ -81,8 +81,8 @@ export const DECIBEL_PRODUCTION_LIVE_STATE_SOURCE_V1 =
 export const DECIBEL_MAX_HISTORY_RANGE_MS = 15_552_000_000 as const;
 /** One page of the per-cycle snapshot history reads (venue maximum). */
 export const DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1 = 200;
-/** A full, settled snapshot history page is re-read from the venue this often. */
-export const DECIBEL_SNAPSHOT_HISTORY_REFRESH_MS_V1 = 5 * 60 * 1000;
+/** The settled part of a snapshot history page is re-read from the venue this often. */
+export const DECIBEL_SNAPSHOT_HISTORY_REFRESH_MS_V1 = 30 * 60 * 1000;
 /** Rows older than this are settled: the indexer adds no row before them. */
 export const DECIBEL_SNAPSHOT_HISTORY_SETTLE_MS_V1 = 10 * 60 * 1000;
 /** Market metadata (tick, lot, mode, leverage) is re-read this often. */
@@ -1079,14 +1079,14 @@ export function makeSDKReader(
       const items = await HistoryPages.read(
         `ORDER|${subaccount}|${startTimestamp}`,
         readDecibelRowTimeV1('unix_ms'),
-        async () => {
+        async (fromTimestamp = startTimestamp) => {
           const result = await (
             await initialized
           ).Reader.userOrderHistory.getByAddr({
             subAddr: subaccount,
             limit: DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1,
             offset: 0,
-            startTimestamp,
+            startTimestamp: fromTimestamp,
             endTimestamp,
             sortDir: 'ASC',
             fetchOptions: { signal },
@@ -1109,14 +1109,14 @@ export function makeSDKReader(
       const items = await HistoryPages.read(
         `TRADE|${subaccount}|${startTimestamp}`,
         readDecibelRowTimeV1('transaction_unix_ms'),
-        async () => {
+        async (fromTimestamp = startTimestamp) => {
           const result = await (
             await initialized
           ).Reader.userTradeHistory.getByAddr({
             subAddr: subaccount,
             limit: DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1,
             offset: 0,
-            startTimestamp,
+            startTimestamp: fromTimestamp,
             endTimestamp,
             sortDir: 'ASC',
             fetchOptions: { signal },

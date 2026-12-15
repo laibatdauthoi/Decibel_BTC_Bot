@@ -7,8 +7,12 @@
  * fixed baseline with one 200-row page. Once that page is full and its newest row is settled
  * (older than the settle time, so the indexer cannot add a row before it), the venue returns
  * the same rows on every read. The cache serves that page and re-reads it from the venue
- * after `refreshMs`, so behavior is unchanged. A page that is not full is never served from
- * the cache, because new rows can still join it.
+ * after `refreshMs`, so behavior is unchanged.
+ *
+ * A page that is not full (a young account, 2026-12-15: about 270 MB an hour) still gains rows.
+ * Its settled rows are kept and only the tail is read, starting at the newest settled time.
+ * That works because history rows are append-only: an order's status change is a new row with
+ * its own time. The whole page is still re-read after `refreshMs`.
  *
  * TTL cache: serves the last value for `ttlMs`; errors are not cached.
  */
@@ -24,12 +28,19 @@ export type decibel_history_page_cache_v1 = Readonly<{
   read<T>(
     key: string,
     rowTime: (row: unknown) => number,
-    fetchPage: () => Promise<readonly T[]>,
+    /** Reads one page, from the window start or from `fromTimestamp` (inclusive). */
+    fetchPage: (fromTimestamp?: number) => Promise<readonly T[]>,
     endTimestamp: number,
   ): Promise<readonly T[]>;
 }>;
 
-type history_entry = Readonly<{ rows: readonly unknown[]; fetchedAt: number; newest: number }>;
+/** `full`: the whole page is settled. Otherwise `rows` are the rows older than `newest`. */
+type history_entry = Readonly<{
+  rows: readonly unknown[];
+  fetchedAt: number;
+  newest: number;
+  full: boolean;
+}>;
 
 export function createDecibelHistoryPageCacheV1(
   options: decibel_history_page_cache_options_v1,
@@ -40,29 +51,55 @@ export function createDecibelHistoryPageCacheV1(
     async read<T>(
       key: string,
       rowTime: (row: unknown) => number,
-      fetchPage: () => Promise<readonly T[]>,
+      fetchPage: (fromTimestamp?: number) => Promise<readonly T[]>,
       endTimestamp: number,
     ): Promise<readonly T[]> {
       const cached = Entries.get(key);
       // A window that ends before the cached page's newest row would return fewer rows.
-      if (
+      const usable =
         cached !== undefined &&
         now() - cached.fetchedAt < options.refreshMs &&
         endTimestamp >= cached.newest
-      )
-        return cached.rows as readonly T[];
-      const rows = await fetchPage();
-      const fetchedAt = now();
-      const newest = rows.length === 0 ? Number.NaN : rowTime(rows[rows.length - 1]);
-      const cacheable =
-        rows.length >= options.pageSize &&
-        Number.isFinite(newest) &&
-        newest <= fetchedAt - options.settleMs;
-      if (cacheable) Entries.set(key, Object.freeze({ rows, fetchedAt, newest }));
+          ? cached
+          : undefined;
+      if (usable?.full === true) return usable.rows as readonly T[];
+      const fetched = await (usable === undefined ? fetchPage() : fetchPage(usable.newest));
+      const rows =
+        usable === undefined
+          ? fetched
+          : [...(usable.rows as readonly T[]), ...fetched].slice(0, options.pageSize);
+      const receivedAt = now();
+      // A merged page keeps the time of its last whole read, so `refreshMs` stays a hard limit.
+      const fetchedAt = usable?.fetchedAt ?? receivedAt;
+      const entry = settle(rows, rowTime, fetchedAt, receivedAt - options.settleMs);
+      if (entry !== undefined) Entries.set(key, entry);
       else Entries.delete(key);
       return rows;
     },
   });
+
+  function settle(
+    rows: readonly unknown[],
+    rowTime: (row: unknown) => number,
+    fetchedAt: number,
+    settledUntil: number,
+  ): history_entry | undefined {
+    const times = rows.map(rowTime);
+    const ordered = times.every(
+      (time, index) => Number.isFinite(time) && (index === 0 || time >= times[index - 1]!),
+    );
+    if (!ordered) return undefined;
+    const newest = times.filter((time) => time <= settledUntil).at(-1);
+    if (newest === undefined) return undefined;
+    const full = rows.length >= options.pageSize && newest === times.at(-1);
+    // Rows at the boundary time itself come back with the tail, so none is lost or doubled.
+    return Object.freeze({
+      rows: full ? rows : rows.filter((_row, index) => times[index]! < newest),
+      fetchedAt,
+      newest,
+      full,
+    });
+  }
 }
 
 /** Reads a numeric time field of a venue row; NaN (never cacheable) when it is missing. */
