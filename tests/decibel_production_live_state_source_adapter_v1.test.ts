@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { wrapDecibelProductionLiveStateSourceV1 } from '../src/decibel_production_live_state_source_adapter_v1.js';
+import { readFileSync } from 'node:fs';
+import {
+  bindDecibelExchangeCandleReadersV1,
+  wrapDecibelProductionLiveStateSourceV1,
+} from '../src/decibel_production_live_state_source_adapter_v1.js';
 import type { DecibelProductionLiveStateSourceV1 } from '../src/decibel_production_live_types_v1.js';
 
 const base = (): DecibelProductionLiveStateSourceV1 => ({
@@ -8,15 +12,26 @@ const base = (): DecibelProductionLiveStateSourceV1 => ({
 });
 
 describe('production live state source adapter v1', () => {
-  it('forwards the venue candle reader the candle rules depend on', async () => {
-    const candles = [{ start: 60_000, open: 1, high: 2, low: 0.5, close: 1.5 }];
-    const readExchangeCandles1m = vi.fn().mockResolvedValue(candles);
-    const wrapped = wrapDecibelProductionLiveStateSourceV1(
-      { ...base(), readExchangeCandles1m },
-      () => undefined,
-    );
-    await expect(wrapped.readExchangeCandles1m!(0, 120_000)).resolves.toBe(candles);
-    expect(readExchangeCandles1m).toHaveBeenCalledWith(0, 120_000);
+  it.each(['readExchangeCandles1m', 'readExchangeCandles5m'] as const)(
+    'forwards %s, which the candle rules and the trend filter depend on',
+    async (reader) => {
+      const candles = [{ start: 60_000, open: 1, high: 2, low: 0.5, close: 1.5 }];
+      const read = vi.fn().mockResolvedValue(candles);
+      const wrapped = wrapDecibelProductionLiveStateSourceV1(
+        { ...base(), ...bindDecibelExchangeCandleReadersV1({ [reader]: read }) },
+        () => undefined,
+      );
+      await expect(wrapped[reader]!(0, 120_000)).resolves.toBe(candles);
+      expect(read).toHaveBeenCalledWith(0, 120_000);
+    },
+  );
+
+  it('keeps the production runner on the shared candle binding', () => {
+    // The runner rebuilds the source field by field; a hand-written list dropped the 5-minute
+    // reader and silently switched the trend filter off.
+    const runner = readFileSync('src/run_decibel_production_web_v1.ts', 'utf8');
+    expect(runner).toContain('...bindDecibelExchangeCandleReadersV1(Source)');
+    expect(runner).not.toMatch(/readExchangeCandles[15]m:/);
   });
 
   it('leaves the reader absent when the source has none', () => {

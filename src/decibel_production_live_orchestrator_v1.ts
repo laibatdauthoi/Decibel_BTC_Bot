@@ -295,6 +295,7 @@ export class decibel_production_live_orchestrator_v1 {
   private ExchangeCandlesCheckedAt = Number.NEGATIVE_INFINITY;
   private TrendCandles: readonly decibel_exchange_candle_v1[] = [];
   private TrendCandlesCheckedAt = Number.NEGATIVE_INFINITY;
+  private TrendCandlesMissingReported = false;
 
   /** Re-read both candle sets, each at most once per its interval. */
   private async refreshCandles(): Promise<void> {
@@ -325,6 +326,11 @@ export class decibel_production_live_orchestrator_v1 {
         DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter.lookbackMs + 10 * 60_000,
         this.TrendCandles,
       );
+      // Without history the filter lets every entry through, so say so instead of staying quiet.
+      const missing = this.TrendCandles.length === 0;
+      if (missing && !this.TrendCandlesMissingReported && this.EnforceMarketRegimeReadiness)
+        console.error('DECIBEL_ENTRY_TREND_FILTER=INACTIVE REASON=VENUE_5M_CANDLES_MISSING');
+      this.TrendCandlesMissingReported = missing;
     }
   }
 

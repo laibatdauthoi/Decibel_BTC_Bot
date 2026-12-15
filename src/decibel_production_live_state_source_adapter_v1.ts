@@ -3,6 +3,27 @@ import type {
   decibel_production_live_snapshot_v1,
 } from './decibel_production_live_types_v1.js';
 
+/**
+ * The venue candle readers of a source, bound, for every place that rebuilds a source object
+ * field by field. Forgetting one fails silently: the 5-minute reader was missing in production
+ * from 2026-11-24 to 2026-12-15, so the 4-hour trend filter never blocked an entry.
+ */
+export function bindDecibelExchangeCandleReadersV1(
+  Source: Pick<
+    DecibelProductionLiveStateSourceV1,
+    'readExchangeCandles1m' | 'readExchangeCandles5m'
+  >,
+): Pick<DecibelProductionLiveStateSourceV1, 'readExchangeCandles1m' | 'readExchangeCandles5m'> {
+  return {
+    ...(Source.readExchangeCandles1m === undefined
+      ? {}
+      : { readExchangeCandles1m: Source.readExchangeCandles1m.bind(Source) }),
+    ...(Source.readExchangeCandles5m === undefined
+      ? {}
+      : { readExchangeCandles5m: Source.readExchangeCandles5m.bind(Source) }),
+  };
+}
+
 export function wrapDecibelProductionLiveStateSourceV1(
   Source: DecibelProductionLiveStateSourceV1,
   observeSnapshot: (snapshot: decibel_production_live_snapshot_v1) => void,
@@ -82,18 +103,7 @@ export function wrapDecibelProductionLiveStateSourceV1(
           verifyTimedOutIntent: (...arguments_: timeout_arguments) =>
             Source.verifyTimedOutIntent!(...arguments_),
         }),
-    ...(Source.readExchangeCandles1m === undefined
-      ? {}
-      : {
-          readExchangeCandles1m: (startMs: number, endMs: number) =>
-            Source.readExchangeCandles1m!(startMs, endMs),
-        }),
-    ...(Source.readExchangeCandles5m === undefined
-      ? {}
-      : {
-          readExchangeCandles5m: (startMs: number, endMs: number) =>
-            Source.readExchangeCandles5m!(startMs, endMs),
-        }),
+    ...bindDecibelExchangeCandleReadersV1(Source),
     ...(Source.close === undefined ? {} : { close: () => Source.close!() }),
   });
 }

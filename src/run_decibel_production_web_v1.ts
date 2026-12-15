@@ -133,7 +133,10 @@ import type {
 import { hydrateDecibelProductionRawWsBboStoreV1 } from './decibel_adverse_selection_evidence_v1.js';
 import { createDecibelProductionLiveStateSourceV1 } from './decibel_production_live_state_source_v1.js';
 import { validateDecibelProductionEconomicEvidenceV1 } from './decibel_production_live_state_source_v1.js';
-import { wrapDecibelProductionLiveStateSourceV1 } from './decibel_production_live_state_source_adapter_v1.js';
+import {
+  bindDecibelExchangeCandleReadersV1,
+  wrapDecibelProductionLiveStateSourceV1,
+} from './decibel_production_live_state_source_adapter_v1.js';
 import {
   getDecibelProductionEconomicPostSuccessDelayV1,
   resolveDecibelProductionEconomicColdStartV1,
@@ -1087,11 +1090,8 @@ export async function runDecibelProductionWebV1(
       ...(Source.verifyTimedOutIntent === undefined
         ? {}
         : { verifyTimedOutIntent: Source.verifyTimedOutIntent.bind(Source) }),
-      // Venue candles for the candle rules (missing before 2026-11-14: production always
-      // fell back to the BBO history).
-      ...(Source.readExchangeCandles1m === undefined
-        ? {}
-        : { readExchangeCandles1m: Source.readExchangeCandles1m.bind(Source) }),
+      // Venue candles for the candle rules and the 4-hour trend filter.
+      ...bindDecibelExchangeCandleReadersV1(Source),
     });
     const RuntimeSource = wrapDecibelProductionLiveStateSourceV1(
       RuntimeSourceBase,
