@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildDecibelSessionCookieV1,
+  getDecibelDashboardCookieNameV1,
   decibel_dashboard_auth_v1,
   deriveDecibelEd25519AuthKeyV1,
   handleDecibelAuthRequestV1,
@@ -208,5 +209,24 @@ describe('Auth routes', () => {
       authenticated: false,
     });
     expect((await call('POST', '/api/auth/verify', { address: 'x' }))?.status).toBe(401);
+  });
+
+  it('gives a second bot on another port its own cookie name', () => {
+    expect(getDecibelDashboardCookieNameV1({})).toBe('decibel_session');
+    expect(getDecibelDashboardCookieNameV1({ DECIBEL_PRODUCTION_WEB_PORT: '4173' })).toBe(
+      'decibel_session',
+    );
+    expect(getDecibelDashboardCookieNameV1({ DECIBEL_PRODUCTION_WEB_PORT: '4174' })).toBe(
+      'decibel_session_4174',
+    );
+    const token = 'b'.repeat(64);
+    const cookie = buildDecibelSessionCookieV1(token, {
+      secure: false,
+      cookieName: 'decibel_session_4174',
+    });
+    expect(cookie.startsWith(`decibel_session_4174=${token};`)).toBe(true);
+    const header = `decibel_session=${'a'.repeat(64)}; decibel_session_4174=${token}`;
+    expect(readDecibelSessionCookieV1(header, 'decibel_session_4174')).toBe(token);
+    expect(readDecibelSessionCookieV1(header)).toBe('a'.repeat(64));
   });
 });

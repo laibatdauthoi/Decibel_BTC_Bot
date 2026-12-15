@@ -24,6 +24,8 @@ import {
 } from './decibel_wallet_workspace_v1.js';
 
 export const DECIBEL_DASHBOARD_COOKIE_V1 = 'decibel_session';
+/** Default of DECIBEL_PRODUCTION_WEB_PORT. */
+export const DECIBEL_DEFAULT_WEB_PORT_V1 = 4173;
 const CHALLENGE_TTL_MS_V1 = 5 * 60 * 1000;
 const SESSION_TTL_MS_V1 = 7 * 24 * 60 * 60 * 1000;
 const MAX_PENDING_CHALLENGES_V1 = 100;
@@ -116,6 +118,8 @@ export type decibel_dashboard_auth_dependencies_v1 = Readonly<{
   isWhitelisted: (address: string) => boolean;
   readAuthKey: (address: string) => Promise<string>;
   sessionsPath: string;
+  /** Cookie name; a second bot on another port of the same host needs its own. */
+  cookieName?: string;
   now?: () => number;
 }>;
 
@@ -126,9 +130,11 @@ export class decibel_dashboard_auth_v1 {
   >();
   private readonly Sessions = new Map<string, { address: string; expiresAt: number }>();
   private readonly now: () => number;
+  public readonly cookieName: string;
 
   public constructor(private readonly dependencies: decibel_dashboard_auth_dependencies_v1) {
     this.now = dependencies.now ?? Date.now;
+    this.cookieName = dependencies.cookieName ?? DECIBEL_DASHBOARD_COOKIE_V1;
     if (existsSync(dependencies.sessionsPath)) {
       try {
         const file = SessionFileSchema.parse(
@@ -198,7 +204,7 @@ export class decibel_dashboard_auth_v1 {
 
   /** Owner address of a valid session cookie, else null. */
   public authenticate(cookieHeader: string | undefined): string | null {
-    const token = readDecibelSessionCookieV1(cookieHeader);
+    const token = readDecibelSessionCookieV1(cookieHeader, this.cookieName);
     if (token === null) return null;
     const hash = this.hash(token);
     for (const [storedHash, session] of this.Sessions) {
@@ -211,7 +217,7 @@ export class decibel_dashboard_auth_v1 {
   }
 
   public logout(cookieHeader: string | undefined): void {
-    const token = readDecibelSessionCookieV1(cookieHeader);
+    const token = readDecibelSessionCookieV1(cookieHeader, this.cookieName);
     if (token === null) return;
     if (this.Sessions.delete(this.hash(token))) this.persist();
   }
@@ -232,10 +238,24 @@ export class decibel_dashboard_auth_v1 {
   }
 }
 
-export function readDecibelSessionCookieV1(cookieHeader: string | undefined): string | null {
+/**
+ * Browsers share cookies across ports of one host, so a second bot (another port) gets its own
+ * cookie name; the default port keeps the original name and its signed-in sessions.
+ */
+export function getDecibelDashboardCookieNameV1(environment: NodeJS.ProcessEnv): string {
+  const port = environment.DECIBEL_PRODUCTION_WEB_PORT?.trim();
+  return port && /^[0-9]+$/.test(port) && Number(port) !== DECIBEL_DEFAULT_WEB_PORT_V1
+    ? `${DECIBEL_DASHBOARD_COOKIE_V1}_${Number(port)}`
+    : DECIBEL_DASHBOARD_COOKIE_V1;
+}
+
+export function readDecibelSessionCookieV1(
+  cookieHeader: string | undefined,
+  cookieName: string = DECIBEL_DASHBOARD_COOKIE_V1,
+): string | null {
   for (const part of cookieHeader?.split(';') ?? []) {
     const [name, ...rest] = part.trim().split('=');
-    if (name === DECIBEL_DASHBOARD_COOKIE_V1) {
+    if (name === cookieName) {
       const value = rest.join('=');
       return /^[0-9a-f]{64}$/.test(value) ? value : null;
     }
@@ -245,10 +265,10 @@ export function readDecibelSessionCookieV1(cookieHeader: string | undefined): st
 
 export function buildDecibelSessionCookieV1(
   token: string | null,
-  options: Readonly<{ secure: boolean; maxAgeSeconds?: number }>,
+  options: Readonly<{ secure: boolean; maxAgeSeconds?: number; cookieName?: string }>,
 ): string {
   const parts = [
-    `${DECIBEL_DASHBOARD_COOKIE_V1}=${token ?? ''}`,
+    `${options.cookieName ?? DECIBEL_DASHBOARD_COOKIE_V1}=${token ?? ''}`,
     'HttpOnly',
     'SameSite=Strict',
     'Path=/',
@@ -304,7 +324,10 @@ export async function handleDecibelAuthRequestV1(
       return {
         status: 200,
         body: { authenticated: true, address: session.address, expiresAt: session.expiresAt },
-        setCookie: buildDecibelSessionCookieV1(session.token, { secure: input.secureCookie }),
+        setCookie: buildDecibelSessionCookieV1(session.token, {
+          secure: input.secureCookie,
+          cookieName: auth.cookieName,
+        }),
       };
     } catch (error) {
       return { status: 401, body: { error: code(error, 'AUTH_VERIFY_FAILED') } };
@@ -315,7 +338,10 @@ export async function handleDecibelAuthRequestV1(
     return {
       status: 200,
       body: { authenticated: false },
-      setCookie: buildDecibelSessionCookieV1(null, { secure: input.secureCookie }),
+      setCookie: buildDecibelSessionCookieV1(null, {
+        secure: input.secureCookie,
+        cookieName: auth.cookieName,
+      }),
     };
   }
   return { status: 404, body: { error: 'NOT_FOUND' } };
@@ -344,6 +370,10 @@ export function createDecibelDashboardAuthFromEnvironmentV1(
         address,
         nodeApiKey: environment.DECIBEL_NODE_API_KEY,
       }),
-    sessionsPath: join(resolveDecibelWalletPathsV1(owner).root, 'dashboard_sessions_v1.json'),
+    sessionsPath: join(
+      environment.DECIBEL_INSTANCE_DATA_ROOT?.trim() || resolveDecibelWalletPathsV1(owner).root,
+      'dashboard_sessions_v1.json',
+    ),
+    cookieName: getDecibelDashboardCookieNameV1(environment),
   });
 }

@@ -12,7 +12,9 @@ import {
   prepareDecibelWalletWorkspaceV1,
   readDecibelSubaccountOwnerV1,
   resolveDecibelToolPathV1,
+  resolveDecibelSubaccountInstancePathsV1,
   resolveDecibelWalletPathsV1,
+  writeDecibelSelectedSubaccountV1,
   type decibel_legacy_paths_v1,
 } from '../src/decibel_wallet_workspace_v1.js';
 import {
@@ -227,6 +229,65 @@ describe('Launcher workspace step', () => {
       DECIBEL_PRODUCTION_FORENSICS_PATH: paths.forensics,
       DECIBEL_PRODUCTION_ECONOMIC_EVIDENCE_PATH: paths.economicEvidence,
     });
+  });
+
+  it('runs a second bot for another subaccount from its own directory', async () => {
+    const { legacy, dataRoot, backupRoot, whitelistPath, legacyManifestPath, selectionPath } =
+      setup('ENDED');
+    const second = `0x${'34'.repeat(32)}`;
+    writeDecibelSelectedSubaccountV1(
+      { subaccount: SUBACCOUNT, owner: OWNER, selectedAt: 1 },
+      selectionPath,
+    );
+    const dependencies = {
+      fullnodeUrl: 'https://node.example/v1',
+      readOwner: () => Promise.resolve(OWNER),
+      whitelistPath,
+      dataRoot,
+      legacy,
+      backupRoot,
+      legacyManifestPath,
+      selectionPath,
+      now: () => 5,
+    };
+    const workspace = await prepareDecibelWalletWorkspaceV1(
+      { DECIBEL_SEPARATE_SUBACCOUNT_INSTANCE: 'true', DECIBEL_SUBACCOUNT_ADDRESS: second },
+      dependencies,
+    );
+    const paths = resolveDecibelSubaccountInstancePathsV1(OWNER, second, dataRoot);
+    expect(paths.root).toBe(join(dataRoot, OWNER, 'subaccounts', second));
+    // The menu selection belongs to the main bot; legacy files stay untouched.
+    expect(workspace.migration.status).toBe('NOT_NEEDED');
+    expect(existsSync(legacy.executionJournal)).toBe(true);
+    expect(workspace.pathEnvironment).toEqual({
+      DECIBEL_SUBACCOUNT_ADDRESS: second,
+      DECIBEL_OWNER_ADDRESS: OWNER,
+      DECIBEL_EXECUTION_JOURNAL_PATH: paths.executionJournal,
+      DECIBEL_PRODUCTION_SESSION_STORE_PATH: paths.sessionStore,
+      DECIBEL_OPERATOR_SETTINGS_PATH: paths.operatorSettings,
+      DECIBEL_PRODUCTION_RESTART_SAFETY_PATH: paths.restartSafety,
+      DECIBEL_PRODUCTION_FORENSICS_PATH: paths.forensics,
+      DECIBEL_PRODUCTION_ECONOMIC_EVIDENCE_PATH: paths.economicEvidence,
+      DECIBEL_ACTIVITY_BASELINE_PATH: paths.activityBaseline,
+      DECIBEL_SUBACCOUNT_SELECTION: 'off',
+      DECIBEL_INSTANCE_DATA_ROOT: paths.root,
+    });
+    expect(JSON.parse(readFileSync(paths.activityBaseline, 'utf8'))).toEqual({
+      version: 1,
+      historyStartTimestamp: 5,
+    });
+    await expect(
+      prepareDecibelWalletWorkspaceV1(
+        { DECIBEL_SEPARATE_SUBACCOUNT_INSTANCE: 'true', DECIBEL_SUBACCOUNT_ADDRESS: SUBACCOUNT },
+        dependencies,
+      ),
+    ).rejects.toThrow('SEPARATE_INSTANCE_SUBACCOUNT_IN_USE_BY_MAIN_BOT');
+    await expect(
+      prepareDecibelWalletWorkspaceV1(
+        { DECIBEL_SEPARATE_SUBACCOUNT_INSTANCE: 'true' },
+        dependencies,
+      ),
+    ).rejects.toThrow('SEPARATE_INSTANCE_SUBACCOUNT_REQUIRED');
   });
 
   it('keeps the legacy files in use while a session is active', async () => {

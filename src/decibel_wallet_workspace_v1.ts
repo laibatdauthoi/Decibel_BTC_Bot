@@ -100,6 +100,27 @@ export function resolveDecibelWalletPathsV1(
 }
 
 /**
+ * Second bot for another subaccount of the same wallet (added 2026-12-15). With
+ * DECIBEL_SEPARATE_SUBACCOUNT_INSTANCE=true the launcher runs DECIBEL_SUBACCOUNT_ADDRESS out of
+ * `data/wallets/<owner>/subaccounts/<subaccount>/`, so its sessions, journal and settings never
+ * mix with the bot that runs from the wallet root. It needs its own DECIBEL_PRODUCTION_WEB_PORT.
+ */
+export function isDecibelSeparateSubaccountInstanceV1(environment: NodeJS.ProcessEnv): boolean {
+  return environment.DECIBEL_SEPARATE_SUBACCOUNT_INSTANCE?.trim() === 'true';
+}
+
+export function resolveDecibelSubaccountInstancePathsV1(
+  ownerAddress: string,
+  subaccountAddress: string,
+  dataRoot: string = DECIBEL_WALLET_DATA_ROOT_V1,
+): decibel_wallet_paths_v1 {
+  return resolveDecibelWalletPathsV1(
+    subaccountAddress,
+    join(dataRoot, normalizeDecibelAddressV1(ownerAddress), 'subaccounts'),
+  );
+}
+
+/**
  * Environment for the runtime child: per-wallet paths fill only the variables the operator
  * did not set explicitly, so a custom path in `.env` still wins.
  */
@@ -386,8 +407,11 @@ export async function prepareDecibelWalletWorkspaceV1(
   }>,
 ): Promise<decibel_wallet_workspace_v1> {
   assertNoLegacyPathOverridesV1(environment, dependencies.legacy ?? DECIBEL_LEGACY_PATHS_V1);
+  const separate = isDecibelSeparateSubaccountInstanceV1(environment);
+  if (separate && !environment.DECIBEL_SUBACCOUNT_ADDRESS?.trim())
+    throw new Error('SEPARATE_INSTANCE_SUBACCOUNT_REQUIRED');
   const selected =
-    environment.DECIBEL_SUBACCOUNT_SELECTION === 'off'
+    separate || environment.DECIBEL_SUBACCOUNT_SELECTION === 'off'
       ? null
       : readDecibelSelectedSubaccountV1(dependencies.selectionPath);
   const whitelist = loadDecibelWalletWhitelistV1(
@@ -403,6 +427,12 @@ export async function prepareDecibelWalletWorkspaceV1(
       if (subaccount) break;
     }
   if (!subaccount) throw new Error('WALLET_SUBACCOUNT_REQUIRED');
+  // Two bots on one subaccount would see each other's orders as foreign activity and both stop.
+  if (separate) {
+    const main = readDecibelSelectedSubaccountV1(dependencies.selectionPath);
+    if (main !== null && main.subaccount === normalizeDecibelAddressV1(subaccount))
+      throw new Error('SEPARATE_INSTANCE_SUBACCOUNT_IN_USE_BY_MAIN_BOT');
+  }
   const readOwner = dependencies.readOwner ?? readDecibelSubaccountOwnerV1;
   const attempts = dependencies.attempts ?? 3;
   let ownerAddress: string | null = null;
@@ -424,11 +454,14 @@ export async function prepareDecibelWalletWorkspaceV1(
   }
   if (ownerAddress === null) throw new Error('WALLET_OWNER_UNRESOLVED', { cause: lastError });
   assertDecibelWalletWhitelistedV1(whitelist, ownerAddress);
-  const paths = resolveDecibelWalletPathsV1(ownerAddress, dependencies.dataRoot);
+  const paths = separate
+    ? resolveDecibelSubaccountInstancePathsV1(ownerAddress, subaccount, dependencies.dataRoot)
+    : resolveDecibelWalletPathsV1(ownerAddress, dependencies.dataRoot);
   const legacy = dependencies.legacy ?? DECIBEL_LEGACY_PATHS_V1;
   const isLegacyWallet =
+    !separate &&
     readDecibelLegacySubaccountV1(dependencies.legacyManifestPath) ===
-    normalizeDecibelAddressV1(subaccount);
+      normalizeDecibelAddressV1(subaccount);
   const migration: decibel_legacy_migration_result_v1 = isLegacyWallet
     ? migrateDecibelLegacyDataV1(paths, {
         legacy,
@@ -465,6 +498,11 @@ export async function prepareDecibelWalletWorkspaceV1(
       DECIBEL_SUBACCOUNT_ADDRESS: normalizeDecibelAddressV1(subaccount),
       ...Object.fromEntries(keys.map((key) => [key, built[key]!])),
       ...(legacyOwner ? {} : { DECIBEL_ACTIVITY_BASELINE_PATH: paths.activityBaseline }),
+      // A separate instance never switches subaccount from its wallet menu: the selection file
+      // belongs to the main bot.
+      ...(separate
+        ? { DECIBEL_SUBACCOUNT_SELECTION: 'off', DECIBEL_INSTANCE_DATA_ROOT: paths.root }
+        : {}),
     }),
     migration,
   });
