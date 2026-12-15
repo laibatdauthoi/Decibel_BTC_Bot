@@ -101,6 +101,17 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
      * the TP goes to break-even, then it moves stepMultiple x R closer for every further
      * stepMultiple x R against. enabled = 0 restores the candle rule in the backtest only. */
     rSteps: Object.freeze({ enabled: 1, breakEvenMultiple: 4, stepMultiple: 2 }),
+    /** A position held this long is closed by its maker TP: the TP moves to the maker price
+     * and follows the market, at most once per repriceIntervalMs and only for a move of at
+     * least minimumStepBps. Never a taker order. 2026-12-15 backtest (16/09-15/12, 210 USD
+     * entries, Max Loss 10): loss per volume unchanged (-2.88 vs -2.91 bps), volume per day
+     * 9.8k -> 24.5k, trips held over 30 minutes 460 -> 130, 5th percentile of a 5k volume
+     * block -5.31 -> -3.74 USD; 3-15 minutes behave alike. afterMs 0 turns it off. */
+    timeExit: Object.freeze({
+      afterMs: 5 * 60_000,
+      repriceIntervalMs: 15_000,
+      minimumStepBps: 1,
+    }),
     /** The rescue TP rests this far from the maker price. */
     rescueOffset: Object.freeze({ factor: 0.5, minBps: 5, maxBps: 20 }),
   }),

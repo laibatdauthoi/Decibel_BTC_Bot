@@ -159,9 +159,26 @@ export function planDecibelPatientTPV1(
     input.book.bestAsk <= input.book.bestBid
   )
     return result(null, 'TP_ADVERSE_FRESH_MAKER_EVIDENCE_REQUIRED');
+  // Time exit (2026-12-15): once the position is held for timeExit.afterMs, its TP follows
+  // the maker price. Without the venue time of the opening fill the rule stays off.
+  const timeExit = DECIBEL_STRATEGY_POLICY_V1.adverse.timeExit;
+  const heldMs = input.now - (epoch?.openedAt ?? Number.NaN);
+  const timeExitDue = timeExit.afterMs > 0 && heldMs >= timeExit.afterMs;
+  const stepAgeMs = progress ? input.now - progress.observedAt : Number.POSITIVE_INFINITY;
+  // The market passed the committed price before the replacement was placed, and the normal
+  // TP rests again: that step can no longer be completed as a maker order.
+  const committedStepPassed =
+    timeExitDue &&
+    resting !== null &&
+    progress !== null &&
+    stepAgeMs >= timeExit.repriceIntervalMs &&
+    (side === 'BUY'
+      ? progress.targetPrice >= input.book.bestAsk
+      : progress.targetPrice <= input.book.bestBid);
   // A prepared cancellation carries the exact approved replacement through
   // unknown ACK, terminal finality and restart. It is not a new adverse step.
   if (
+    !committedStepPassed &&
     progress &&
     progress.quantity >= Math.abs(input.actualInventoryBase) &&
     (!resting || Math.round(resting.price / tick) === Math.round(progress.previousPrice / tick))
@@ -256,6 +273,16 @@ export function planDecibelPatientTPV1(
       minimumStepTicks,
     );
   };
+  if (timeExitDue) {
+    const stepTicks = direction * (Math.round(maker / tick) - Math.round(resting.price / tick));
+    const minimumStepTicks = Math.max(
+      2,
+      Math.ceil((maker * timeExit.minimumStepBps) / 10_000 / tick),
+    );
+    if (stepTicks < minimumStepTicks || stepAgeMs < timeExit.repriceIntervalMs)
+      return result(null, 'TP_TIME_EXIT_AWAITING_NEXT_STEP', band);
+    return authorize(stepTicks, minimumStepTicks);
+  }
   // After a DCA addition the TP still rests where it was set for the old average (the
   // coverage upsize keeps its price). Move it to the normal TP of the current average;
   // this is not an adverse step, so the candle timer keeps its reference (live 2026-11-14

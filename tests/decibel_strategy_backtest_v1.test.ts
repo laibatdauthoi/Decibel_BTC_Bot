@@ -87,6 +87,30 @@ describe('decibel strategy backtest v1', () => {
     expect(result.dcaAdditions).toBe(1);
   });
 
+  it('closes a position held for 5 minutes with a maker TP at the touch', () => {
+    const rows = [
+      ...flatBook(start, 3, 100_000),
+      { at: start + 3_000, bid: 99_999.9, ask: 100_000 }, // the BUY at 100,000 fills
+      ...flatBook(start + 4_000, 6 * 60, 99_990),
+      { at: start + 4_000 + 6 * 60_000, bid: 99_995, ask: 99_995.1 },
+    ];
+    const run = (afterMs: number) =>
+      runDecibelStrategyBacktestV1(rows, {
+        ...config,
+        adverseRuleEnabled: true,
+        policy: overrideDecibelBacktestPolicyV1(
+          DECIBEL_STRATEGY_POLICY_V1,
+          'adverse.timeExit.afterMs',
+          afterMs,
+        ),
+      });
+    const result = run(DECIBEL_STRATEGY_POLICY_V1.adverse.timeExit.afterMs);
+    expect(result.trips.map((trip) => trip.exit)).toEqual(['TIME_EXIT_TP']);
+    expect(result.takerVolumeUsd).toBe(0);
+    expect(result.trips[0]!.netBps).toBeCloseTo(-4, 0);
+    expect(run(0).trips).toHaveLength(0);
+  });
+
   it('scales bps by the range and overrides policy fields by path', () => {
     expect(scaleDecibelBacktestBpsV1(null, { factor: 1.2, minBps: 10, maxBps: 25 })).toBe(10);
     expect(scaleDecibelBacktestBpsV1(15, { factor: 1.2, minBps: 10, maxBps: 25 })).toBe(18);

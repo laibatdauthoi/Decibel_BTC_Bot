@@ -76,6 +76,17 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
   of never moving the TP and half the holding time, at a lower cost per volume than the
   earlier candle rule. Max Loss stays the hard stop.
 
+### Time exit (since 2026-12-15)
+
+- Once a position is held for **5 minutes** (venue time of its opening fill) its TP moves to the
+  maker price (best ask for a long, best bid for a short) and follows the market, at most once
+  every 15 seconds and only for a step of at least 1 bps. It takes over from the R steps.
+- It stays a reduce-only PostOnly order inside the session loss budget, never a taker order, so
+  it can realize a small loss but pays only the maker fee.
+- Backtest 16 Sep-15 Dec (210 USD entries, Max Loss 10): loss per volume unchanged (about
+  2.9 bps), volume per day 2.5x, trips held over 30 minutes down from 460 to about 130.
+- `adverse.timeExit.afterMs = 0` turns it off (backtest: `--set adverse.timeExit.afterMs=0`).
+
 ## 4. DCA
 
 Disabled since 2026-11-15 (`dca.maximumAdditions = 0`, reason `DCA_DISABLED`): in trending

@@ -91,7 +91,7 @@ export type decibel_backtest_trip_v1 = Readonly<{
   netPnlUsd: number;
   netBps: number;
   additions: number;
-  exit: 'TP' | 'BREAK_EVEN_TP' | 'RESCUE_TP' | 'MAX_LOSS' | 'DATA_GAP';
+  exit: 'TP' | 'BREAK_EVEN_TP' | 'RESCUE_TP' | 'TIME_EXIT_TP' | 'MAX_LOSS' | 'DATA_GAP';
 }>;
 
 export type decibel_backtest_result_v1 = Readonly<{
@@ -111,6 +111,7 @@ export type decibel_backtest_result_v1 = Readonly<{
   dcaAdditions: number;
   breakEvenSteps: number;
   rescueSteps: number;
+  timeExitSteps: number;
   /** Decision cycles in which each rule kept a flat book from quoting a side. */
   entryBlocks: Readonly<Record<string, number>>;
 }>;
@@ -122,7 +123,7 @@ type position_v1 = {
   openedAt: number;
   additions: number;
   tpPrice: number;
-  tpStage: 'NORMAL' | 'BREAK_EVEN' | 'RESCUE';
+  tpStage: 'NORMAL' | 'BREAK_EVEN' | 'RESCUE' | 'TIME_EXIT';
   /** Initial entry-to-TP distance (price), the R of the R-step rule. */
   initialR: number;
   lastStepAt: number | null;
@@ -180,6 +181,7 @@ export function runDecibelStrategyBacktestV1(
   let dcaAdditions = 0;
   let breakEvenSteps = 0;
   let rescueSteps = 0;
+  let timeExitSteps = 0;
   let cycles = 0;
 
   let position: position_v1 | null = null;
@@ -330,7 +332,9 @@ export function runDecibelStrategyBacktestV1(
             ? 'TP'
             : pos0.tpStage === 'BREAK_EVEN'
               ? 'BREAK_EVEN_TP'
-              : 'RESCUE_TP',
+              : pos0.tpStage === 'TIME_EXIT'
+                ? 'TIME_EXIT_TP'
+                : 'RESCUE_TP',
         );
         if (sessionVolume >= config.targetVolumeUsd) {
           sessionsTargetReached += 1;
@@ -444,11 +448,27 @@ export function runDecibelStrategyBacktestV1(
       continue;
     }
 
-    // Adverse TP repricing: the candle rule.
+    // Adverse TP repricing: the time exit, then the R steps or the candle rule.
     const direction = pos.direction;
     const makerPrice = direction > 0 ? row.ask : row.bid;
     const steps = P.adverse.rSteps;
-    if (config.adverseRuleEnabled && steps.enabled > 0 && pos.initialR > 0) {
+    const timeExit = P.adverse.timeExit;
+    if (
+      config.adverseRuleEnabled &&
+      timeExit.afterMs > 0 &&
+      now - pos.openedAt >= timeExit.afterMs
+    ) {
+      const stepBps = (direction * (pos.tpPrice - makerPrice) * 10_000) / makerPrice;
+      if (
+        stepBps >= timeExit.minimumStepBps &&
+        now - (pos.lastStepAt ?? Number.NEGATIVE_INFINITY) >= timeExit.repriceIntervalMs
+      ) {
+        pos.tpPrice = makerPrice;
+        pos.tpStage = 'TIME_EXIT';
+        pos.lastStepAt = now;
+        timeExitSteps += 1;
+      }
+    } else if (config.adverseRuleEnabled && steps.enabled > 0 && pos.initialR > 0) {
       // R-step rule: break-even after breakEvenMultiple x R against, then one step of
       // stepMultiple x R closer per further stepMultiple x R against. Never moves away.
       const R = pos.initialR;
@@ -558,6 +578,7 @@ export function runDecibelStrategyBacktestV1(
     dcaAdditions,
     breakEvenSteps,
     rescueSteps,
+    timeExitSteps,
     entryBlocks: Object.freeze({ ...entryBlocks }),
   });
 }

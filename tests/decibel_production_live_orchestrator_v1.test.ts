@@ -10672,9 +10672,9 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
     };
   };
 
-  // A position opened about 16 minutes ago, 10.7 bps adverse (basis 75700), with candle
+  // A position opened 4 minutes ago (before the 5-minute time exit), 10.7 bps adverse (basis 75700), with candle
   // evidence that satisfies the adverse candle rule. `basis` overrides the entry basis.
-  const ADAPTIVE_TP_OPENED_AGO_MS = 16 * 60_000;
+  const ADAPTIVE_TP_OPENED_AGO_MS = 4 * 60_000;
   const adaptiveTPFixture = (
     sign = -1,
     now = 60000,
@@ -10940,6 +10940,133 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
       expect(planDecibelPatientTPV1(movePatientMarket(base, mirror(75720)), side).reason).toBe(
         'TP_ADVERSE_WITHIN_R_STEPS',
       );
+    },
+  );
+
+  // Held past the 5-minute time exit, 20 USD against: far below the first R step (4 x 18.6).
+  const timeExitFixture = (sign: number, heldMs = 5 * 60_000) =>
+    movePatientMarket(
+      adaptiveTPFixture(sign, 1_800_000_000_000, heldMs - 1000),
+      sign < 0 ? 75720 : 151426.8 - 75720,
+    );
+
+  it.each([1, -1])('time exit: after 5 minutes the TP follows the maker price (%s)', (sign) => {
+    const side = sign < 0 ? 'BUY' : 'SELL';
+    const makerOf = (snapshot: decibel_production_live_snapshot_v1) =>
+      side === 'BUY' ? snapshot.input.book.bestBid : snapshot.input.book.bestAsk;
+    expect(planDecibelPatientTPV1(timeExitFixture(sign, 5 * 60_000 - 1), side).reason).toBe(
+      'TP_ADVERSE_WITHIN_R_STEPS',
+    );
+    const due = timeExitFixture(sign);
+    const plan = planDecibelPatientTPV1(due, side);
+    expect(plan.reason).toBe('REPRICE:TP_ADVERSE_EXIT_REPRICE');
+    expect(plan.targetPrice).toBeCloseTo(makerOf(due), 6);
+    // Passive, inside the loss budget, and never at or through the other side of the book.
+    expect(assessDecibelAdaptiveTPV1(due, side, plan.targetPrice!).allowed).toBe(true);
+    expect(
+      assessDecibelAdaptiveTPV1(
+        due,
+        side,
+        side === 'BUY' ? due.input.book.bestAsk : due.input.book.bestBid,
+      ).allowed,
+    ).toBe(false);
+    const overBudget = {
+      ...due,
+      sessionConfiguration: { ...due.sessionConfiguration!, maxLossUsd: 0.001, pnlUsd: 0 },
+    };
+    expect(assessDecibelAdaptiveTPV1(overBudget, side, plan.targetPrice!).allowed).toBe(false);
+    // After the cancel, the approved maker price is what gets placed.
+    const cancelled = {
+      ...due,
+      tpAdverseProgress: plan.authorization,
+      input: { ...due.input, openOrders: [] },
+    };
+    expect(constructDecibelAdaptiveTPPriceV1(cancelled, side, 0.00047, makerOf(due)).price).toBe(
+      plan.targetPrice,
+    );
+    expect(assessDecibelTPActionV1(cancelled, side, 0.00047, plan.targetPrice!)).toBeNull();
+    // Without the venue time of the opening fill the rule stays off.
+    const ledger = due.input.actualFillLedger;
+    const untimed = {
+      ...due,
+      input: {
+        ...due.input,
+        actualFillLedger: {
+          ...ledger,
+          fills: ledger.fills.map((fill) => ({ ...fill, venueTimestamp: null })),
+        },
+      },
+    };
+    expect(planDecibelPatientTPV1(untimed, side).reason).toBe('TP_ADVERSE_WITHIN_R_STEPS');
+  });
+
+  it.each([1, -1])('time exit: follows at most every 15 s and by at least 1 bps (%s)', (sign) => {
+    const side = sign < 0 ? 'BUY' : 'SELL';
+    const direction = sign < 0 ? 1 : -1;
+    const due = timeExitFixture(sign);
+    const first = planDecibelPatientTPV1(due, side);
+    const restingAt = (ageMs: number, price = first.targetPrice!) => ({
+      ...due,
+      tpAdverseProgress: { ...first.authorization!, observedAt: due.input.now - ageMs },
+      input: { ...due.input, openOrders: [{ ...due.input.openOrders[0]!, price }] },
+    });
+    const moved = (usd: number, ageMs: number) =>
+      planDecibelPatientTPV1(
+        movePatientMarket(restingAt(ageMs), first.targetPrice! + direction * usd),
+        side,
+      );
+    expect(moved(20, 13_000).reason).toBe('TP_TIME_EXIT_AWAITING_NEXT_STEP');
+    expect(moved(5, 60_000).reason).toBe('TP_TIME_EXIT_AWAITING_NEXT_STEP');
+    expect(moved(20, 14_000).targetPrice).toBeCloseTo(first.targetPrice! + direction * 20, 6);
+    // Back toward profit: the TP never moves away from the market.
+    expect(moved(-5, 60_000).targetPrice).toBeNull();
+  });
+
+  it('time exit: drops a committed step the market passed, once the normal TP rests again', () => {
+    const due = timeExitFixture(-1);
+    const first = planDecibelPatientTPV1(due, 'BUY');
+    const passed = (ageMs: number) =>
+      movePatientMarket(
+        {
+          ...due,
+          tpAdverseProgress: { ...first.authorization!, observedAt: due.input.now - ageMs },
+        },
+        first.targetPrice! - 15,
+      );
+    expect(planDecibelPatientTPV1(passed(1_000), 'BUY').reason).toBe(
+      'TP_ADVERSE_COMMITTED_PARTIAL_STEP',
+    );
+    expect(planDecibelPatientTPV1(passed(20_000), 'BUY')).toMatchObject({
+      reason: 'REPRICE:TP_ADVERSE_EXIT_REPRICE',
+      targetPrice: first.targetPrice! - 15,
+    });
+  });
+
+  it.each([1, -1])(
+    'time exit: the orchestrator cancels the old TP to reprice it (%s)',
+    async (sign) => {
+      const snapshot = adaptiveTPFixture(sign, 60000, 6 * 60_000);
+      const side = sign < 0 ? 'BUY' : 'SELL';
+      // The maker price itself, where the R steps would only go part of the way.
+      expect(planDecibelPatientTPV1(snapshot, side).targetPrice).toBeCloseTo(
+        side === 'BUY' ? snapshot.input.book.bestBid : snapshot.input.book.bestAsk,
+        6,
+      );
+      const test = make({
+        readSnapshot: () => snapshot,
+        reconciliationState: 'ORDER_OPEN',
+        exchangeCandles: adverseCandles(snapshot),
+        environment: { DECIBEL_EXECUTOR_DRY_RUN: 'false' },
+      });
+      ownIncidentTP(test, snapshot);
+      try {
+        let result = await test.orchestrator.evaluateOnce();
+        if (result.action === 'RECONCILE_ONLY') result = await test.orchestrator.evaluateOnce();
+        expect(result.action, JSON.stringify(result.blocker)).toBe('ACKNOWLEDGED');
+        expect(test.submitted()).toEqual([{ action: 'CANCEL', side }]);
+      } finally {
+        await test.orchestrator.close();
+      }
     },
   );
 
