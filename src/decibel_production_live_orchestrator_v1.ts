@@ -1642,6 +1642,15 @@ export class decibel_production_live_orchestrator_v1 {
         );
     }
 
+    // A pending quote replacement never delays a close: the session unwind or the risk reduction
+    // places its own order. Until 2026-12-16 a rejected TP replacement blocked both.
+    if (
+      this.FrozenReprice !== null &&
+      (evaluation.operatingState === 'SESSION_UNWIND' ||
+        (evaluation.operatingState === 'RISK_REDUCTION' &&
+          this.FrozenReprice.action.reason !== 'REPRICE:CANONICAL_RISK_REDUCTION'))
+    )
+      this.FrozenReprice = null;
     if (this.FrozenReprice !== null && action?.action !== 'WOULD_CANCEL') {
       this.DecisionGate = 'evaluateOnceInternal.frozenReplacement';
       const frozen = this.FrozenReprice;

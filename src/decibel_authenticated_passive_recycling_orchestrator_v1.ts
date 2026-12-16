@@ -1835,7 +1835,12 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
                     .filter((order) => order.venueOrderId !== currentOrder.venueOrderId)
                     .reduce((sum, order) => sum + order.quantity, 0),
               ),
-              (sizing?.maximumNotionalUsd ?? Infinity) / price,
+              // The sizing callback already bounds a reduction by the position and the venue
+              // order limit. The plain limit can be position x ask; divided by a TP above the
+              // ask it loses one lot, and the admission rejects the residual (live 2026-12-16).
+              sizing?.constrainQuoteQuantity === undefined
+                ? (sizing?.maximumNotionalUsd ?? Infinity) / price
+                : Infinity,
               sizing?.constrainQuoteQuantity?.({
                 side,
                 price,

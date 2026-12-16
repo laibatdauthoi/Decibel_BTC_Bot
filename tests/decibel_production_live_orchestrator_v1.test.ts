@@ -4971,6 +4971,58 @@ describe('Decibel production live orchestrator V1', () => {
     await test.orchestrator.close();
   });
 
+  it.each([1, -1])('closes on End Session while a TP replacement is pending (%s)', async (sign) => {
+    const positioned = makeSnapshot({
+      input: { ...makeSnapshot().input, actualInventoryBase: sign * 0.002 },
+      minimumNotionalUsd: 10,
+      maximumNotionalUsd: 50,
+      maximumAbsPositionBase: 0.01,
+    });
+    const test = make({ snapshots: [positioned, positioned] });
+    const side = sign > 0 ? ('SELL' as const) : ('BUY' as const);
+    const price = sign > 0 ? 102 : 98;
+    const current = {
+      venueOrderId: 'cancelled-tp',
+      clientOrderId: `d1s${'a'.repeat(29)}`,
+      strategyConfigId: positioned.input.strategyConfigId,
+      market: positioned.input.market,
+      side,
+      price,
+      quantity: 0.001,
+      reduceOnly: true,
+      orderType: 'LIMIT' as const,
+      timeInForce: 'PostOnly' as const,
+      postOnly: true,
+    };
+    test.orchestrator['FrozenReprice'] = {
+      decisionId: 'reprice-pending',
+      commitSnapshotId: positioned.sourceStateHash,
+      committedAt: positioned.input.now,
+      cancelledAt: positioned.input.now,
+      positionBase: sign * 0.002,
+      action: {
+        action: 'WOULD_REPLACE',
+        side,
+        current,
+        desired: { ...current, quantity: 0.00199, generation: 1 },
+        reason: 'EXIT_COVERAGE_UPSIZE',
+      },
+    };
+    test.orchestrator.requestSessionUnwind();
+    try {
+      const result = await test.orchestrator.evaluateOnce();
+      expect(test.journal.getIntent(result.intentId ?? '')).toMatchObject({
+        side,
+        quantity: 0.002,
+        reduceOnly: true,
+        executionRole: 'SESSION_UNWIND_IOC',
+      });
+      expect(test.orchestrator['FrozenReprice']).toBeNull();
+    } finally {
+      await test.orchestrator.close();
+    }
+  });
+
   it('does not mistake an ordinary flat paused runtime for completed unwind', async () => {
     const Flat = makeSnapshot();
     const test = make({ snapshots: [Flat, Flat] });
@@ -14395,6 +14447,40 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
           TP_REPRICE_REASON: 'KEEP:TP_NO_MATERIAL_EXECUTION_BENEFIT',
         });
         expect(test.calls()).toBe(0);
+      } finally {
+        await test.orchestrator.close();
+      }
+    },
+  );
+
+  it.each([1, -1])(
+    'upsizes the TP to the whole position when the entry limit is below it (%s)',
+    async (sign) => {
+      const base = dcaCoverageSnapshot(sign);
+      // The order limit fell below the position after losses (live 2026-12-16, 0.00421 BTC).
+      const snapshot = {
+        ...base,
+        maximumNotionalUsd: 60,
+        maximumReductionNotionalUsd: 0.00089 * base.input.book.bestAsk,
+      };
+      const test = make({ snapshots: [snapshot] });
+      try {
+        const repair = test.orchestrator['evaluateWithFlatPairCohort'](snapshot, {
+          minimumNotionalUsd: 10,
+          maximumNotionalUsd: 60,
+          availableMarginUsd: 8,
+          maximumEffectiveLeverage: 40,
+          maximumAbsPositionBase: 0.00145,
+          halfSpreadBps: 5,
+          makerFeeBps: 1.5,
+          estimatedGasCostUsd: 0.0004153248,
+          adverseSelectionBufferBps: 3.5,
+          safetyMarginBps: 1,
+        }).actions.find((action) => action.reason === 'EXIT_COVERAGE_UPSIZE');
+        expect(repair?.desired).toMatchObject({
+          price: base.input.openOrders[0]!.price,
+          quantity: 0.00089,
+        });
       } finally {
         await test.orchestrator.close();
       }
