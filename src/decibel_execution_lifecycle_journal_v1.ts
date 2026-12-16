@@ -285,6 +285,37 @@ export class decibel_execution_lifecycle_journal_v1 {
     return Object.freeze(adopt.immediate());
   }
 
+  /**
+   * Records the venue order id of a PLACE that became terminal before the id was known (the
+   * submission timed out and the order filled at once). The caller holds an authenticated fill
+   * carrying both ids. Returns false unless exactly one such PLACE exists in the session.
+   */
+  bindPlaceVenueOrderId(
+    input: Readonly<{
+      sessionId: string;
+      clientOrderId: string;
+      side: 'BUY' | 'SELL';
+      venueOrderId: string;
+    }>,
+  ): boolean {
+    return this.Database.transaction(() => {
+      const rows = this.Database.prepare(
+        `SELECT intent_id intentId FROM execution_intents
+         WHERE json_extract(body_json,'$.sessionId')=?
+           AND json_extract(body_json,'$.action')='PLACE'
+           AND json_extract(body_json,'$.clientOrderId')=?
+           AND json_extract(body_json,'$.side')=?
+           AND venue_order_id IS NULL`,
+      ).all(input.sessionId, input.clientOrderId, input.side) as { intentId: string }[];
+      if (rows.length !== 1) return false;
+      this.Database.prepare('UPDATE execution_intents SET venue_order_id=? WHERE intent_id=?').run(
+        input.venueOrderId,
+        rows[0]!.intentId,
+      );
+      return true;
+    })();
+  }
+
   findPlaceByExactIdentity(
     venueOrderId: string,
     clientOrderId: string,

@@ -27,6 +27,7 @@ import {
   getDecibelSessionTargetTerminalReasonV1,
   isDecibelTargetUnwindReasonV1,
 } from '../src/decibel_session_accounting_v1.js';
+import { deriveDecibelEntryCycleV1 } from '../src/decibel_entry_cycle_v1.js';
 import {
   buildStrategyFillLedger,
   aggregateDecibelTradeHistoryFragmentsV1,
@@ -121,6 +122,90 @@ async function createFixture(target = 50) {
     stop,
   };
 }
+
+describe('Fills of an order whose venue id was never recorded', () => {
+  const instantFill = async () => {
+    const f = await createFixture();
+    // Submission timed out, then the order was found filled: APPLIED without a venue id.
+    const clientOrderId = `d1s${'b'.repeat(29)}`;
+    const close = buildDecibelExecutionIntentV1({
+      sessionId: f.session.sessionId,
+      cycleSequence: 2,
+      action: 'PLACE',
+      market: 'BTC/USD',
+      side: 'SELL',
+      price: 100_000,
+      quantity: 0.0005,
+      tickSize: 0.1,
+      lotSize: 0.00001,
+      clientOrderId,
+      knownVenueOrderId: null,
+      sourceStateHash: 'source-close',
+      strategyDecisionHash: 'decision-close',
+      createdAt: 1_100,
+      reduceOnly: true,
+      executionRole: 'INVENTORY_REDUCING_MAKER',
+    });
+    f.Journal.prepare(close);
+    f.Journal.transition(close.intentId, 'SUBMIT_UNKNOWN', 1_101);
+    f.Journal.transition(close.intentId, 'APPLIED', 1_102);
+    const orders = createDecibelActualFillLedgerV1([
+      ...f.empty.orders,
+      {
+        venueOrderId: 'venue-close',
+        localIntentId: close.intentId,
+        localExecutionRequestId: clientOrderId,
+        marketAddress: market,
+        side: 'SELL',
+        requestedQuantity: 0.0005,
+      },
+    ]);
+    const opened = applyDecibelActualFillTruthV1(orders, f.fill('open', 50));
+    const ledger = applyDecibelActualFillTruthV1(opened, {
+      ...f.fill('close', 50),
+      venueOrderId: 'venue-close',
+      localExecutionRequestId: clientOrderId,
+      side: 'SELL',
+    });
+    return { ...f, close, ledger };
+  };
+
+  it('records them by the client order id and frees new entries', async () => {
+    const f = await instantFill();
+    for (let replay = 0; replay < 2; replay++) {
+      const metrics = synchronizeDecibelSessionAccountingV1(
+        f.Journal,
+        f.ledger,
+        f.session.sessionId,
+        100_000,
+      );
+      expect(metrics.fillCount).toBe(2);
+      expect(metrics.totalExecutedVolumeUsd).toBe(100);
+    }
+    expect(f.Journal.get(f.close.intentId)?.venueOrderId).toBe('venue-close');
+    expect(
+      deriveDecibelEntryCycleV1(f.Journal.getSessionEntryCycleFills(f.session.sessionId), 0)
+        .blocker,
+    ).toBeNull();
+  });
+
+  it('never binds another side, another session or an order that already has an id', async () => {
+    const f = await instantFill();
+    const bind = (overrides: object) =>
+      f.Journal.bindPlaceVenueOrderId({
+        sessionId: f.session.sessionId,
+        clientOrderId: f.close.clientOrderId,
+        side: 'SELL',
+        venueOrderId: 'venue-close',
+        ...overrides,
+      });
+    expect(bind({ side: 'BUY' })).toBe(false);
+    expect(bind({ sessionId: 'other-session' })).toBe(false);
+    expect(bind({ clientOrderId: f.intent.clientOrderId, side: 'BUY' })).toBe(false);
+    expect(bind({})).toBe(true);
+    expect(bind({ venueOrderId: 'another' })).toBe(false);
+  });
+});
 
 describe('Session Max Loss unwind', () => {
   const makeLoop = () => {

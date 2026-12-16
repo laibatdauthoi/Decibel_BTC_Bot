@@ -59,12 +59,27 @@ export function synchronizeDecibelSessionAccountingV1(
 ) {
   const batch: Parameters<decibel_execution_lifecycle_journal_v1['applyFill']>[0][] = [];
   for (const fill of ledger.fills) {
-    const lineage = Journal.getOrderLineageByVenueOrderId(fill.venueOrderId).map((row) =>
-      Journal.getIntent(row.intentId),
-    );
-    const candidates = lineage.filter(
-      (body) => body?.action === 'PLACE' && body.clientOrderId === fill.localExecutionRequestId,
-    );
+    const readLineage = () =>
+      Journal.getOrderLineageByVenueOrderId(fill.venueOrderId).map((row) =>
+        Journal.getIntent(row.intentId),
+      );
+    const isPlacement = (body: ReturnType<typeof Journal.getIntent>) =>
+      body?.action === 'PLACE' && body.clientOrderId === fill.localExecutionRequestId;
+    let lineage = readLineage();
+    // An order that filled before its venue id was known (live 2026-12-16 08:04: a time-exit TP
+    // at the touch after a submission timeout) is found by its client id. Its fills were
+    // skipped before, which blocked every new entry until the session ended.
+    if (
+      !lineage.some(isPlacement) &&
+      Journal.bindPlaceVenueOrderId({
+        sessionId,
+        clientOrderId: fill.localExecutionRequestId,
+        side: fill.side,
+        venueOrderId: fill.venueOrderId,
+      })
+    )
+      lineage = readLineage();
+    const candidates = lineage.filter(isPlacement);
     if (candidates.length === 0 && lineage.some((body) => body?.sessionId === sessionId))
       throw new Error('SESSION_FILL_IDENTITY_CONFLICT');
     if (candidates.length > 1) throw new Error('SESSION_FILL_ATTRIBUTION_AMBIGUOUS');
