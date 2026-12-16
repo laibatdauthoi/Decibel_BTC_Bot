@@ -42,6 +42,10 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
    drop, no SELL after a rise). Without 4 hours of candles it does not block. Backtest 05-24/11:
    net loss per volume 3.18 -> 2.07 bps, better in both halves, about the same trip count;
    on new data (25/11-02/12) almost no difference (0.96 -> 0.87 bps).
+   **One-hour trend filter** (`entry.shortTrendFilter`, 2026-12-16): the same rule for a move above
+   50 bps over the last hour, because after a time exit the bot kept re-entering a decline that
+   was still below the 4-hour limit. Backtest 16/09-16/12: about 5% less loss per volume, about 5%
+   less volume, worst trip -8.91 -> -5.28 USD. The backtest flag `--no-short-trend` removes it.
 3. **Gas reserve.** No new entry or DCA while the gas wallet holds < 0.1 APT
    (`ENTRY_GAS_BALANCE_LOW`). Exits are never blocked.
 4. **Size.** Preferred entry = target × 3/20, raised to the venue minimum, floored to the lot,

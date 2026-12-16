@@ -231,7 +231,7 @@ const MEANINGS_V1: Readonly<Record<string, string>> = Object.freeze({
     'An order submission did not finish in time. Its outcome is reconciled before trading resumes.',
   EXECUTION_SINGLE_LIVE_ORDER_BLOCKED: 'Only one live order is allowed at this release stage.',
   ENTRY_GAS_BALANCE_LOW: `The APT gas wallet is below the protection reserve (${POLICY_V1.gas.entryReserveApt} APT). New entries are paused; top up APT on the signing account.`,
-  ENTRY_AGAINST_TREND: `Trend filter: the price moved more than ${POLICY_V1.entry.trendFilter.maxMoveBps} bps in the last ${POLICY_V1.entry.trendFilter.lookbackMs / 3_600_000} hours. No entry against that move; the other side and exits continue.`,
+  ENTRY_AGAINST_TREND: `Trend filter: the price moved more than ${POLICY_V1.entry.trendFilter.maxMoveBps} bps in the last ${POLICY_V1.entry.trendFilter.lookbackMs / 3_600_000} hours, or more than ${POLICY_V1.entry.shortTrendFilter.maxMoveBps} bps in the last hour. No entry against that move; the other side and exits continue.`,
   ENTRY_AGAINST_BOOK: `Order book filter: the top-5 depth leaned more than ${POLICY_V1.entry.depthFilter.maxAgainstImbalance * 100}% against this side over the last ${POLICY_V1.entry.depthFilter.lookbackMs / 1_000} seconds. No entry into that pressure; the other side and exits continue.`,
   ENTRY_VOLATILITY_PAUSE: `The 5-minute price range is above ${POLICY_V1.entry.volatilityPauseBps} bps. New entries and DCA are paused until it calms down; exits continue.`,
   NO_NEW_QUOTE_HEADROOM: 'No free margin for another entry. Resting orders and the TP continue.',

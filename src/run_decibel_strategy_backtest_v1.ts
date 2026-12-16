@@ -98,6 +98,9 @@ function parseBacktestArgumentsV1(argv: readonly string[]): parsed_arguments_v1 
         config = { ...config, trendFilter: { lookbackMs: minutes! * 60_000, maxMoveBps: bps! } };
         break;
       }
+      case '--no-short-trend':
+        config = { ...config, shortTrendFilter: null };
+        break;
       case '--vol-size': {
         // --vol-size 15:0.25 = shrink the entry by 15 / range above a 15 bps range, to 25 %.
         const [reference, minimum] = (next() ?? '').split(':').map(Number);

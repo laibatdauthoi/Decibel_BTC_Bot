@@ -61,6 +61,12 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
      * about the same number of trips; 3-4 h with 120-180 bps all beat no filter, 5-6 h and
      * 30 min were inconsistent. */
     trendFilter: Object.freeze({ lookbackMs: 4 * 60 * 60_000, maxMoveBps: 150 }),
+    /** The same rule over one hour (2026-12-16). With the time exit the bot cut a losing long
+     * and bought the same decline again (live 2026-12-16 13:00-14:01: 90-136 bps down in an
+     * hour, below the 4-hour limit). Backtest 16/09-16/12 with the time exit on: about 5% less
+     * loss per volume and 5% less volume, worst trip -8.91 -> -5.28 USD; 30-60 minutes with
+     * 20-80 bps all beat no filter. */
+    shortTrendFilter: Object.freeze({ lookbackMs: 60 * 60_000, maxMoveBps: 50 }),
     /** No flat entry into order book pressure (decibel_entry_depth_v1): no BUY while the top-5
      * depth imbalance averaged over lookbackMs is below -maxAgainstImbalance, no SELL while it
      * is above +maxAgainstImbalance. Live trial from 2026-12-14, not backtested (the recorded

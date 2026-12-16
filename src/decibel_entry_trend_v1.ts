@@ -4,7 +4,7 @@
  * Mean-reverting entries lose most on days when BTC runs one way for hours: each long bought
  * into a long decline is a large loss. No new entry is opened against a move larger than
  * `entry.trendFilter.maxMoveBps` over the last `entry.trendFilter.lookbackMs` (no BUY after a
- * drop, no SELL after a rise); the other side and every exit continue. Without enough candle
+ * drop, no SELL after a rise), nor against `entry.shortTrendFilter` (one hour); the other side and every exit continue. Without enough candle
  * history the filter does not block (it is a loss filter, not a safety control).
  */
 import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
@@ -27,6 +27,23 @@ export function getDecibelTrendMoveBpsV1(
   if (reference === undefined || reference.start > now - lookbackMs * 0.8) return null;
   if (!(reference.open > 0)) return null;
   return ((midpoint - reference.open) / reference.open) * 10_000;
+}
+
+/** Both trend filters (4 hours and 1 hour) applied to the same candles. */
+export function getDecibelEntryTrendSideBlockersV1(
+  candles: readonly decibel_exchange_candle_v1[],
+  midpoint: number,
+  now: number,
+): decibel_entry_side_blockers_v1 | null {
+  const { trendFilter, shortTrendFilter } = DECIBEL_STRATEGY_POLICY_V1.entry;
+  const [long, short] = [trendFilter, shortTrendFilter].map((filter) =>
+    getDecibelEntryTrendBlockersV1(
+      getDecibelTrendMoveBpsV1(candles, midpoint, now, filter.lookbackMs),
+      filter.maxMoveBps,
+    ),
+  );
+  if (!long || !short) return long ?? short ?? null;
+  return Object.freeze({ BUY: long.BUY ?? short.BUY, SELL: long.SELL ?? short.SELL });
 }
 
 /** Per-side blocker for a flat entry against the recent trend; null when neither side is. */

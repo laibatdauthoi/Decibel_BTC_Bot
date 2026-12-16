@@ -25,10 +25,7 @@ import {
   getDecibelReentryDistanceBpsV1,
   getDecibelReentryPriceLimitV1,
 } from './decibel_volatility_targets_v1.js';
-import {
-  getDecibelEntryTrendBlockersV1,
-  getDecibelTrendMoveBpsV1,
-} from './decibel_entry_trend_v1.js';
+import { getDecibelEntryTrendSideBlockersV1 } from './decibel_entry_trend_v1.js';
 import {
   getDecibelAverageDepthImbalanceV1,
   getDecibelEntryDepthBlockersV1,
@@ -3295,12 +3292,10 @@ export class decibel_production_live_orchestrator_v1 {
         snapshot.input.actualInventoryBase !== 0
           ? null
           : mergeDecibelEntrySideBlockersV1(
-              getDecibelEntryTrendBlockersV1(
-                getDecibelTrendMoveBpsV1(
-                  this.TrendCandles,
-                  (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
-                  now,
-                ),
+              getDecibelEntryTrendSideBlockersV1(
+                this.TrendCandles,
+                (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
+                now,
               ),
               getDecibelEntryDepthBlockersV1(
                 getDecibelAverageDepthImbalanceV1(this.MidpointHistory, now),

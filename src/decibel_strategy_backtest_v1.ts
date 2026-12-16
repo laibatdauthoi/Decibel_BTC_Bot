@@ -45,6 +45,8 @@ export type decibel_backtest_config_v1 = Readonly<{
    * over the last `lookbackMs` (no BUY after a drop, no SELL after a rise).
    */
   trendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
+  /** The same rule over a shorter lookback. */
+  shortTrendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
   /**
    * Research variant (off by default): the entry size shrinks by referenceRangeBps / range
    * (5-minute range) above the reference, down to `minimumFraction` of the entry size.
@@ -76,6 +78,7 @@ export const DECIBEL_BACKTEST_DEFAULT_CONFIG_V1: decibel_backtest_config_v1 = Ob
   adverseRuleEnabled: true,
   // Production entry trend filter since 2026-11-24; `--no-trend` turns it off.
   trendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter,
+  shortTrendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.shortTrendFilter,
   // Production sizing since 2026-11-22; `--no-vol-size` turns it off.
   volatilitySizing: DECIBEL_STRATEGY_POLICY_V1.entry.volatilitySizing,
   entrySizeFromRiskCapacity: false,
@@ -278,16 +281,28 @@ export function runDecibelStrategyBacktestV1(
       DECIBEL_CAPACITY_POLICY_V1.adverseSelectionBps) /
       10_000);
 
-  // Coarse midpoint history for the trend filter (one sample per 10 s).
-  const trendSamples: Array<{ at: number; midpoint: number }> = [];
-  const trendMoveBps = (now: number, midpoint: number): number | null => {
-    const filter = config.trendFilter;
-    if (filter === null) return null;
-    while (trendSamples.length > 0 && trendSamples[0]!.at < now - filter.lookbackMs)
-      trendSamples.shift();
-    const reference = trendSamples[0];
-    if (reference === undefined || now - reference.at < filter.lookbackMs * 0.8) return null;
-    return ((midpoint - reference.midpoint) / reference.midpoint) * 10_000;
+  // Coarse midpoint history per trend filter (one sample per 10 s).
+  const trends = [config.trendFilter, config.shortTrendFilter].flatMap((filter) =>
+    filter === null
+      ? []
+      : [
+          {
+            filter,
+            samples: [] as Array<{ at: number; midpoint: number }>,
+            move: null as number | null,
+          },
+        ],
+  );
+  const updateTrendMoves = (now: number, midpoint: number): void => {
+    for (const trend of trends) {
+      const { filter, samples: history } = trend;
+      while (history.length > 0 && history[0]!.at < now - filter.lookbackMs) history.shift();
+      const reference = history[0];
+      trend.move =
+        reference === undefined || now - reference.at < filter.lookbackMs * 0.8
+          ? null
+          : ((midpoint - reference.midpoint) / reference.midpoint) * 10_000;
+    }
   };
 
   startSession();
@@ -306,8 +321,9 @@ export function runDecibelStrategyBacktestV1(
     }
     previousAt = now;
     samples.push({ at: now, midpoint: (row.bid + row.ask) / 2 });
-    if (config.trendFilter !== null && (trendSamples.at(-1)?.at ?? -Infinity) <= now - 10_000)
-      trendSamples.push({ at: now, midpoint: (row.bid + row.ask) / 2 });
+    for (const trend of trends)
+      if ((trend.samples.at(-1)?.at ?? -Infinity) <= now - 10_000)
+        trend.samples.push({ at: now, midpoint: (row.bid + row.ask) / 2 });
     while (sampleStart < samples.length && samples[sampleStart]!.at < now - lookback)
       sampleStart += 1;
     if (sampleStart > 50_000) {
@@ -390,12 +406,12 @@ export function runDecibelStrategyBacktestV1(
         sizing === null || range === null || range <= sizing.referenceRangeBps
           ? sizeBase
           : sizeBase * Math.max(sizing.minimumFraction, sizing.referenceRangeBps / range);
-      const move = trendMoveBps(now, (row.bid + row.ask) / 2);
+      updateTrendMoves(now, (row.bid + row.ask) / 2);
       for (const side of ['BUY', 'SELL'] as const) {
-        const against =
-          move !== null &&
-          config.trendFilter !== null &&
-          (side === 'BUY' ? -move : move) > config.trendFilter.maxMoveBps;
+        const against = trends.some(
+          ({ move, filter }) =>
+            move !== null && (side === 'BUY' ? -move : move) > filter.maxMoveBps,
+        );
         const reason = !paused
           ? against
             ? 'ENTRY_AGAINST_TREND'

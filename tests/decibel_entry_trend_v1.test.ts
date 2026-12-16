@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getDecibelEntryTrendBlockersV1,
+  getDecibelEntryTrendSideBlockersV1,
   getDecibelTrendMoveBpsV1,
 } from '../src/decibel_entry_trend_v1.js';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
@@ -45,6 +46,35 @@ describe('Entry trend filter', () => {
     expect(getDecibelEntryTrendBlockersV1(200)).toEqual({ BUY: null, SELL: 'ENTRY_AGAINST_TREND' });
     expect(getDecibelEntryTrendBlockersV1(-150)).toBeNull();
     expect(getDecibelEntryTrendBlockersV1(null)).toBeNull();
+  });
+
+  it('also blocks the side against a 50 bps move over the last hour', () => {
+    expect(DECIBEL_STRATEGY_POLICY_V1.entry.shortTrendFilter).toEqual({
+      lookbackMs: 60 * 60_000,
+      maxMoveBps: 50,
+    });
+    // Flat for three hours, then the last hour's candles open at 100,000.
+    const flat = candles.map((candle) => ({ ...candle, open: 100_000 }));
+    expect(getDecibelEntryTrendSideBlockersV1(flat, 99_400, now)).toEqual({
+      BUY: 'ENTRY_AGAINST_TREND',
+      SELL: null,
+    });
+    expect(getDecibelEntryTrendSideBlockersV1(flat, 100_600, now)).toEqual({
+      BUY: null,
+      SELL: 'ENTRY_AGAINST_TREND',
+    });
+    expect(getDecibelEntryTrendSideBlockersV1(flat, 99_600, now)).toBeNull();
+    // One hour of candles is enough for the short filter.
+    expect(getDecibelEntryTrendSideBlockersV1(flat.slice(-12), 99_400, now)?.BUY).toBe(
+      'ENTRY_AGAINST_TREND',
+    );
+    expect(getDecibelEntryTrendSideBlockersV1([], 99_400, now)).toBeNull();
+    // Down 200 bps in 4 hours but up 60 bps in the last hour: neither side may enter.
+    const bounce = candles.map((candle, i) => ({ ...candle, open: i < 36 ? 102_000 : 99_300 }));
+    expect(getDecibelEntryTrendSideBlockersV1(bounce, 99_900, now)).toEqual({
+      BUY: 'ENTRY_AGAINST_TREND',
+      SELL: 'ENTRY_AGAINST_TREND',
+    });
   });
 
   it('is a normal entry wait for the dashboard, not a fault', () => {
