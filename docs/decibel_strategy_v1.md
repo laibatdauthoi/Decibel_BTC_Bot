@@ -78,13 +78,19 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
 
 ### Time exit (since 2026-12-15)
 
-- Once a position is held for **5 minutes** (venue time of its opening fill) its TP moves to the
+- Once a position is held for **5 minutes** (venue time of its opening fill) and the maker price
+  is at most **10 bps** against the entry, its TP moves to **break-even** (net ≥ −1 bps of
+  notional) and waits there for up to **5 more minutes** (since 2026-12-16).
+- After those 10 minutes, or as soon as the loss is larger than 10 bps, the TP moves to the
   maker price (best ask for a long, best bid for a short) and follows the market, at most once
-  every 15 seconds and only for a step of at least 1 bps. It takes over from the R steps.
+  every 15 seconds and only for a step of at least 1 bps. It never moves away again. The time
+  exit takes over from the R steps.
 - It stays a reduce-only PostOnly order inside the session loss budget, never a taker order, so
   it can realize a small loss but pays only the maker fee.
 - Backtest 16 Sep-15 Dec (210 USD entries, Max Loss 10): loss per volume unchanged (about
   2.9 bps), volume per day 2.5x, trips held over 30 minutes down from 460 to about 130.
+- The break-even wait is an operator choice: backtested at about -2.8 vs -2.9 bps with about 8% less
+  volume, which is within noise. `adverse.timeExit.breakEvenHoldMs = 0` removes only the wait.
 - `adverse.timeExit.afterMs = 0` turns it off (backtest: `--set adverse.timeExit.afterMs=0`).
 
 ## 4. DCA

@@ -10943,14 +10943,73 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
     },
   );
 
-  // Held past the 5-minute time exit, 20 USD against: far below the first R step (4 x 18.6).
-  const timeExitFixture = (sign: number, heldMs = 5 * 60_000) =>
+  // Held past the time exit and its break-even wait, 20 USD (2.6 bps) against: far below the
+  // first R step (4 x 18.6).
+  const timeExitFixture = (sign: number, heldMs = 10 * 60_000, maker = 75720) =>
     movePatientMarket(
       adaptiveTPFixture(sign, 1_800_000_000_000, heldMs - 1000),
-      sign < 0 ? 75720 : 151426.8 - 75720,
+      sign < 0 ? maker : 151426.8 - maker,
     );
 
-  it.each([1, -1])('time exit: after 5 minutes the TP follows the maker price (%s)', (sign) => {
+  it.each([1, -1])(
+    'time exit: waits at break-even near the entry until 10 minutes (%s)',
+    (sign) => {
+      const side = sign < 0 ? 'BUY' : 'SELL';
+      const direction = sign < 0 ? 1 : -1;
+      const makerOf = (snapshot: decibel_production_live_snapshot_v1) =>
+        side === 'BUY' ? snapshot.input.book.bestBid : snapshot.input.book.bestAsk;
+      // The normal TP rests 50 USD (6.6 bps) beyond the 75700 entry.
+      const at = (heldMs: number, maker = 75720) => {
+        const snapshot = timeExitFixture(sign, heldMs, maker);
+        const price = sign < 0 ? 75650 : 151426.8 - 75650;
+        return {
+          ...snapshot,
+          input: {
+            ...snapshot.input,
+            openOrders: [{ ...snapshot.input.openOrders[0]!, price }],
+          },
+        };
+      };
+      const near = at(5 * 60_000);
+      const first = planDecibelPatientTPV1(near, side);
+      const breakEven = getDecibelBreakEvenTPPriceV1(near, side)!;
+      expect(first.reason).toBe('REPRICE:TP_ADVERSE_EXIT_REPRICE');
+      expect(first.targetPrice).toBeCloseTo(breakEven, 6);
+      expect(direction * (makerOf(near) - breakEven)).toBeGreaterThan(0);
+      // Resting at break-even it waits, then follows the market after the wait ...
+      const waiting = (heldMs: number, maker = 75720) => {
+        const snapshot = timeExitFixture(sign, heldMs, maker);
+        return {
+          ...snapshot,
+          tpAdverseProgress: {
+            ...first.authorization!,
+            observedAt: snapshot.input.now - 60_000,
+          },
+          input: {
+            ...snapshot.input,
+            openOrders: [{ ...snapshot.input.openOrders[0]!, price: first.targetPrice! }],
+          },
+        };
+      };
+      expect(planDecibelPatientTPV1(waiting(10 * 60_000 - 1), side).reason).toBe(
+        'TP_TIME_EXIT_AWAITING_NEXT_STEP',
+      );
+      const late = waiting(10 * 60_000);
+      expect(planDecibelPatientTPV1(late, side).targetPrice).toBeCloseTo(makerOf(late), 6);
+      // ... or at once when the loss passes 10 bps (75.7 USD).
+      expect(planDecibelPatientTPV1(waiting(6 * 60_000, 75770), side).targetPrice).toBeNull();
+      const lost = waiting(6 * 60_000, 75780);
+      expect(planDecibelPatientTPV1(lost, side).targetPrice).toBeCloseTo(makerOf(lost), 6);
+      // The market already beyond break-even: rest at the maker price, never through it.
+      const better = at(5 * 60_000, 75670);
+      expect(
+        direction * (makerOf(better) - getDecibelBreakEvenTPPriceV1(better, side)!),
+      ).toBeLessThan(0);
+      expect(planDecibelPatientTPV1(better, side).targetPrice).toBeCloseTo(makerOf(better), 6);
+    },
+  );
+
+  it.each([1, -1])('time exit: after its wait the TP follows the maker price (%s)', (sign) => {
     const side = sign < 0 ? 'BUY' : 'SELL';
     const makerOf = (snapshot: decibel_production_live_snapshot_v1) =>
       side === 'BUY' ? snapshot.input.book.bestBid : snapshot.input.book.bestAsk;

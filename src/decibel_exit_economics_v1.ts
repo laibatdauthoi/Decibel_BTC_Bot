@@ -159,8 +159,9 @@ export function planDecibelPatientTPV1(
     input.book.bestAsk <= input.book.bestBid
   )
     return result(null, 'TP_ADVERSE_FRESH_MAKER_EVIDENCE_REQUIRED');
-  // Time exit (2026-12-15): once the position is held for timeExit.afterMs, its TP follows
-  // the maker price. Without the venue time of the opening fill the rule stays off.
+  // Time exit (2026-12-15): once the position is held for timeExit.afterMs, its TP waits at
+  // break-even while the loss is small, then follows the maker price. Without the venue time
+  // of the opening fill the rule stays off.
   const timeExit = DECIBEL_STRATEGY_POLICY_V1.adverse.timeExit;
   const heldMs = input.now - (epoch?.openedAt ?? Number.NaN);
   const timeExitDue = timeExit.afterMs > 0 && heldMs >= timeExit.afterMs;
@@ -274,7 +275,14 @@ export function planDecibelPatientTPV1(
     );
   };
   if (timeExitDue) {
-    const stepTicks = direction * (Math.round(maker / tick) - Math.round(resting.price / tick));
+    const lossBps = (direction * (maker - entryBasis) * 10_000) / entryBasis;
+    const holding =
+      heldMs < timeExit.afterMs + timeExit.breakEvenHoldMs &&
+      lossBps <= timeExit.breakEvenHoldMaxLossBps;
+    // Without break-even evidence, or with the market already past it, use the maker price.
+    const hold = holding ? getDecibelBreakEvenTPPriceV1(snapshot, side) : null;
+    const target = hold === null || direction * (hold - maker) > 0 ? maker : hold;
+    const stepTicks = direction * (Math.round(target / tick) - Math.round(resting.price / tick));
     const minimumStepTicks = Math.max(
       2,
       Math.ceil((maker * timeExit.minimumStepBps) / 10_000 / tick),

@@ -99,7 +99,11 @@ describe('decibel strategy backtest v1', () => {
         ...config,
         adverseRuleEnabled: true,
         policy: overrideDecibelBacktestPolicyV1(
-          DECIBEL_STRATEGY_POLICY_V1,
+          overrideDecibelBacktestPolicyV1(
+            DECIBEL_STRATEGY_POLICY_V1,
+            'adverse.timeExit.breakEvenHoldMs',
+            0,
+          ),
           'adverse.timeExit.afterMs',
           afterMs,
         ),
@@ -109,6 +113,24 @@ describe('decibel strategy backtest v1', () => {
     expect(result.takerVolumeUsd).toBe(0);
     expect(result.trips[0]!.netBps).toBeCloseTo(-4, 0);
     expect(run(0).trips).toHaveLength(0);
+  });
+
+  it('waits at break-even near the entry before the time exit follows the market', () => {
+    const run = (level: number) =>
+      runDecibelStrategyBacktestV1(
+        [
+          ...flatBook(start, 3, 100_000),
+          { at: start + 3_000, bid: 99_999.9, ask: 100_000 }, // the BUY at 100,000 fills
+          ...flatBook(start + 4_000, 6 * 60, level),
+          { at: start + 4_000 + 6 * 60_000, bid: level + 25, ask: level + 25.1 },
+        ],
+        { ...config, adverseRuleEnabled: true },
+      ).trips;
+    // 1 bps against: the TP waits at break-even (+2 bps gross, -1 bps net) and fills there.
+    expect(run(99_990)).toHaveLength(0);
+    expect(run(99_999).map((trip) => Math.round(trip.netBps))).toEqual([-1]);
+    // 20 bps against: no wait, it closes at the market.
+    expect(run(99_800).map((trip) => Math.round(trip.netBps))).toEqual([-23]);
   });
 
   it('scales bps by the range and overrides policy fields by path', () => {

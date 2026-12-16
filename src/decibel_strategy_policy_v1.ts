@@ -109,6 +109,11 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
      * block -5.31 -> -3.74 USD; 3-15 minutes behave alike. afterMs 0 turns it off. */
     timeExit: Object.freeze({
       afterMs: 5 * 60_000,
+      /** Near the entry the TP first waits at break-even for this long (2026-12-16), unless the
+       * maker price is more than breakEvenHoldMaxLossBps against the entry. Backtest: about -2.8 vs
+       * -2.88 bps and about 8% less volume; within noise, kept as an operator choice. 0 = off. */
+      breakEvenHoldMs: 5 * 60_000,
+      breakEvenHoldMaxLossBps: 10,
       repriceIntervalMs: 15_000,
       minimumStepBps: 1,
     }),

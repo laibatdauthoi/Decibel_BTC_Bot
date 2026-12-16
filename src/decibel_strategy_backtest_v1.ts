@@ -458,12 +458,23 @@ export function runDecibelStrategyBacktestV1(
       timeExit.afterMs > 0 &&
       now - pos.openedAt >= timeExit.afterMs
     ) {
-      const stepBps = (direction * (pos.tpPrice - makerPrice) * 10_000) / makerPrice;
+      const lossBps = (-direction * (makerPrice - pos.averagePrice) * 10_000) / pos.averagePrice;
+      const breakEven = roundToTick(
+        pos.averagePrice *
+          (1 + (direction * (2 * config.makerFeeBps - P.adverse.breakEvenToleranceBps)) / 10_000),
+        tick,
+        direction > 0 ? 'UP' : 'DOWN',
+      );
+      const holding =
+        now - pos.openedAt < timeExit.afterMs + timeExit.breakEvenHoldMs &&
+        lossBps <= timeExit.breakEvenHoldMaxLossBps;
+      const target = holding && direction * (breakEven - makerPrice) > 0 ? breakEven : makerPrice;
+      const stepBps = (direction * (pos.tpPrice - target) * 10_000) / makerPrice;
       if (
         stepBps >= timeExit.minimumStepBps &&
         now - (pos.lastStepAt ?? Number.NEGATIVE_INFINITY) >= timeExit.repriceIntervalMs
       ) {
-        pos.tpPrice = makerPrice;
+        pos.tpPrice = target;
         pos.tpStage = 'TIME_EXIT';
         pos.lastStepAt = now;
         timeExitSteps += 1;
