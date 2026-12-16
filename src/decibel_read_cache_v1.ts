@@ -17,6 +17,9 @@
  * TTL cache: serves the last value for `ttlMs`; errors are not cached.
  */
 
+/** Order reconciliation reads many different windows; only the latest ones are kept. */
+export const DECIBEL_HISTORY_CACHE_MAX_KEYS_V1 = 8;
+
 export type decibel_history_page_cache_options_v1 = Readonly<{
   pageSize: number;
   refreshMs: number;
@@ -72,8 +75,12 @@ export function createDecibelHistoryPageCacheV1(
       // A merged page keeps the time of its last whole read, so `refreshMs` stays a hard limit.
       const fetchedAt = usable?.fetchedAt ?? receivedAt;
       const entry = settle(rows, rowTime, fetchedAt, receivedAt - options.settleMs);
+      Entries.delete(key);
       if (entry !== undefined) Entries.set(key, entry);
-      else Entries.delete(key);
+      for (const oldest of Entries.keys()) {
+        if (Entries.size <= DECIBEL_HISTORY_CACHE_MAX_KEYS_V1) break;
+        Entries.delete(oldest);
+      }
       return rows;
     },
   });

@@ -91,6 +91,27 @@ describe('decibel history page cache v1', () => {
     expect(V.starts).toEqual([undefined, 1 * MINUTE, undefined]);
   });
 
+  it('reads only the tail of an unlimited history, across pages', async () => {
+    const V = venue(
+      Number.POSITIVE_INFINITY,
+      Array.from({ length: 500 }, (_, i) => ({ t: (i + 1) * 1000, id: i })),
+    );
+    expect(await V.read()).toEqual(V.rows);
+    V.rows.push({ t: V.now(), id: 500 });
+    expect(await V.read()).toEqual(V.rows);
+    expect(V.starts).toEqual([undefined, 500_000]);
+  });
+
+  it('keeps only the latest windows', async () => {
+    const T = setup();
+    const page = [{ t: 1 * MINUTE }, { t: 2 * MINUTE }, { t: 3 * MINUTE }];
+    for (let i = 0; i <= 8; i++) await T.Cache.read(`K${i}`, rowTime, T.fetchPage(page), T.now());
+    await T.Cache.read('K8', rowTime, T.fetchPage(page), T.now());
+    expect(T.fetches()).toBe(9);
+    await T.Cache.read('K0', rowTime, T.fetchPage(page), T.now());
+    expect(T.fetches()).toBe(10);
+  });
+
   it('keeps no row that is not settled yet', async () => {
     const V = venue(3, [{ t: 91 * MINUTE, id: 1 }]);
     await V.read();
