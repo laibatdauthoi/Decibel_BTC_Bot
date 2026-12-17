@@ -203,6 +203,11 @@ export const WalletMenu = () => {
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [open]);
+  // The bot spends gas all the time: re-read the balance whenever the menu opens. Until
+  // 2026-12-17 it showed the value from the page load (0.2 APT while the key held 0.096).
+  useEffect(() => {
+    if (open && connected !== null) void load(connected).catch(() => undefined);
+  }, [open, connected, load]);
   // Success and error notices fade; an info notice (switching) stays until the page reloads.
   useDismissNoticeV1(message, message === null ? null : noticeLifetimeMsV1(message.tone), () =>
     setMessage(null),
