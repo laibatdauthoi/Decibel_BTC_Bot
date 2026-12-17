@@ -11154,6 +11154,35 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
   });
 
   it.each([1, -1])(
+    'time exit: places at the current maker price when the market passed the step (%s)',
+    (sign) => {
+      const side = sign < 0 ? 'BUY' : 'SELL';
+      const direction = sign < 0 ? 1 : -1;
+      const due = timeExitFixture(sign);
+      const first = planDecibelPatientTPV1(due, side);
+      const cancelled = (usd: number) => {
+        const snapshot = movePatientMarket(
+          { ...due, tpAdverseProgress: first.authorization },
+          first.targetPrice! - direction * usd,
+        );
+        return { ...snapshot, input: { ...snapshot.input, openOrders: [] } };
+      };
+      const passed = cancelled(15);
+      const maker = first.targetPrice! - direction * 15;
+      expect(constructDecibelAdaptiveTPPriceV1(passed, side, 0.00047, maker).price).toBeCloseTo(
+        maker,
+        6,
+      );
+      expect(assessDecibelTPActionV1(passed, side, 0.00047, maker)).toBeNull();
+      // The market moved further against the position: the approved price is kept.
+      expect(planDecibelPatientTPV1(cancelled(-15), side).targetPrice).toBeCloseTo(
+        first.targetPrice!,
+        6,
+      );
+    },
+  );
+
+  it.each([1, -1])(
     'time exit: the orchestrator cancels the old TP to reprice it (%s)',
     async (sign) => {
       const snapshot = adaptiveTPFixture(sign, 60000, 6 * 60_000);

@@ -89,6 +89,8 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
   maker price (best ask for a long, best bid for a short) and follows the market, at most once
   every 15 seconds and only for a step of at least 1 bps. It never moves away again. The time
   exit takes over from the R steps.
+- If the market passed the approved price between the cancel and the new order, the TP is placed at
+  the current maker price, never back at the far normal TP (since 2026-12-17).
 - It stays a reduce-only PostOnly order inside the session loss budget, never a taker order, so
   it can realize a small loss but pays only the maker fee.
 - Backtest 16 Sep-15 Dec (210 USD entries, Max Loss 10): loss per volume unchanged (about

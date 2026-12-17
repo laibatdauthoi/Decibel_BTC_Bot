@@ -176,6 +176,26 @@ export function planDecibelPatientTPV1(
     (side === 'BUY'
       ? progress.targetPrice >= input.book.bestAsk
       : progress.targetPrice <= input.book.bestBid);
+  // The market passed the committed price and no TP rests: that price would cross the book, the
+  // venue rejects it and the normal far TP came back (live 2026-12-17, 4 cancels to move one
+  // TP). The current maker price closes at a better price than the approved one.
+  if (
+    timeExitDue &&
+    resting === null &&
+    orders.length === 0 &&
+    progress !== null &&
+    progress.quantity >= Math.abs(input.actualInventoryBase) &&
+    (side === 'BUY'
+      ? progress.targetPrice >= input.book.bestAsk
+      : progress.targetPrice <= input.book.bestBid)
+  )
+    return result(
+      maker,
+      'TP_ADVERSE_COMMITTED_PARTIAL_STEP',
+      progress.triggerBandPrice,
+      { ...progress, targetPrice: maker },
+      false,
+    );
   // A prepared cancellation carries the exact approved replacement through
   // unknown ACK, terminal finality and restart. It is not a new adverse step.
   if (
