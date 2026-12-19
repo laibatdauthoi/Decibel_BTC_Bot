@@ -109,6 +109,45 @@ describe('lifetime totals', () => {
     }
   });
 
+  it('counts each subaccount of one store on its own, across retention', () => {
+    const { directory, sessionPath, sessionDb, journalDb } = setup();
+    try {
+      sessionDb.exec('ALTER TABLE production_sessions_v1 ADD COLUMN subaccount_address TEXT');
+      sessionDb.exec("DELETE FROM production_sessions_v1 WHERE session_id IN ('live','legacy')");
+      sessionDb.exec("UPDATE production_sessions_v1 SET subaccount_address='0xmain'");
+      sessionDb.exec(
+        "UPDATE production_sessions_v1 SET subaccount_address='0xsub' WHERE session_id IN ('s-0','s-32')",
+      );
+      const check = () => {
+        const main = readDecibelOverviewLifetimeTotalsV1(sessionPath, '0xmain')!;
+        expect(main.sessionCount).toBe(31);
+        expect(main.closed.volumeUsd).toBeCloseTo(3_100, 9);
+        expect(main.otherSubaccountSessionIds).toContain('s-32');
+        expect(readDecibelOverviewSessionCountV1(sessionPath, '0xsub')).toBe(2);
+        expect(readDecibelOverviewSessionCountV1(sessionPath, '0xnew')).toBe(0);
+        expect(readDecibelOverviewSessionCountV1(sessionPath)).toBe(33);
+      };
+      check();
+      const plan = planDecibelDataRetentionV1(readDecibelRetentionInputsV1(sessionDb, journalDb));
+      expect(plan.deleteSessionIds).toContain('s-0');
+      applyDecibelRetentionPlanV1(sessionDb, journalDb, plan);
+      check();
+      // A metrics reset at the two newest sessions: the older ones stay stored, not counted.
+      sessionDb.exec('CREATE TABLE production_metrics_epoch_v1(id INTEGER PRIMARY KEY, reset_at)');
+      sessionDb.exec('INSERT INTO production_metrics_epoch_v1 VALUES(1,131)');
+      sessionDb.exec('DELETE FROM production_lifetime_archive_by_subaccount_v1');
+      expect(readDecibelOverviewSessionCountV1(sessionPath, '0xmain')).toBe(1);
+      expect(readDecibelOverviewSessionCountV1(sessionPath, '0xsub')).toBe(1);
+      expect(sessionDb.prepare('SELECT COUNT(*) n FROM production_sessions_v1').get()).toEqual({
+        n: 30,
+      });
+    } finally {
+      sessionDb.close();
+      journalDb.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("starts today's volume at the reset time", () => {
     const fills = [
       { fillId: 'a', quantity: 1, price: 10, observedAt: 1_000 },

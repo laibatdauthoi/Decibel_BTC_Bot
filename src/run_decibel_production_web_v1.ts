@@ -6,7 +6,10 @@ import {
   type decibel_strategy_status_v1,
 } from './decibel_strategy_status_v1.js';
 import { deriveDecibelEntryCycleV1 } from './decibel_entry_cycle_v1.js';
-import { runDecibelStartupRetentionV1 } from './decibel_data_retention_v1.js';
+import {
+  createDecibelIdleRetentionV1,
+  runDecibelRetentionV1,
+} from './decibel_data_retention_v1.js';
 import Database from 'better-sqlite3';
 import {
   DECIBEL_REPLACEMENT_FOLLOW_UP_IDLE_V1,
@@ -380,16 +383,20 @@ export async function runDecibelProductionWebV1(
     initialSettings,
   );
   SettingsStore.read();
-  // Keep the 30 most recent sessions and their decision snapshots (no VACUUM at startup).
-  runDecibelStartupRetentionV1(
-    () => ({
-      sessionDb: new Database(web.DECIBEL_PRODUCTION_SESSION_STORE_PATH),
-      journalDb: new Database(resolve(configuration.journalPath)),
-    }),
-    (line) => console.log(line),
-  );
+  // Keep the 30 most recent sessions and their decision snapshots (no VACUUM).
+  const applyRetention = (): void =>
+    runDecibelRetentionV1(
+      () => ({
+        sessionDb: new Database(web.DECIBEL_PRODUCTION_SESSION_STORE_PATH),
+        journalDb: new Database(resolve(configuration.journalPath)),
+      }),
+      (line) => console.log(line),
+    );
+  applyRetention();
+  const subaccountInUse = environment.DECIBEL_SUBACCOUNT_ADDRESS?.trim() || null;
   const SessionStore = new decibel_production_session_store_v1(
     web.DECIBEL_PRODUCTION_SESSION_STORE_PATH,
+    subaccountInUse,
   );
   const TelemetryJournal = new decibel_execution_lifecycle_journal_v1(
     resolve(configuration.journalPath),
@@ -1717,9 +1724,11 @@ export async function runDecibelProductionWebV1(
     telemetry = mapDecibelProductionWebTelemetryV1({
       overviewTotalSessionsExecuted: readDecibelOverviewSessionCountV1(
         web.DECIBEL_PRODUCTION_SESSION_STORE_PATH,
+        subaccountInUse,
       ),
       overviewLifetime: readDecibelOverviewLifetimeTotalsV1(
         web.DECIBEL_PRODUCTION_SESSION_STORE_PATH,
+        subaccountInUse,
       ),
       snapshot: RuntimeSupervisor.getExecutionSnapshot<decibel_production_live_snapshot_v1>(),
       history,
@@ -1784,9 +1793,11 @@ export async function runDecibelProductionWebV1(
   telemetry = mapDecibelProductionWebTelemetryV1({
     overviewTotalSessionsExecuted: readDecibelOverviewSessionCountV1(
       web.DECIBEL_PRODUCTION_SESSION_STORE_PATH,
+      subaccountInUse,
     ),
     overviewLifetime: readDecibelOverviewLifetimeTotalsV1(
       web.DECIBEL_PRODUCTION_SESSION_STORE_PATH,
+      subaccountInUse,
     ),
     snapshot: null,
     history: readHistory(),
@@ -2163,6 +2174,17 @@ export async function runDecibelProductionWebV1(
       )
         attemptStartupRecovery();
     });
+    RuntimeSupervisor.scheduleRecurring(
+      'data-retention',
+      60_000,
+      createDecibelIdleRetentionV1({
+        isIdle: () =>
+          SessionController.getState().activeSession === null &&
+          TelemetryJournal.nonTerminal().length === 0,
+        readNewestSessionId: () => SessionStore.list(1)[0]?.sessionId ?? null,
+        applyRetention,
+      }),
+    );
     RuntimeSupervisor.scheduleRecurring('event-loop-telemetry', 30_000, () => {
       console.log(
         `DECIBEL_PRODUCTION_EVENT_LOOP_LAG_MS P50=${(EventLoopDelay.percentile(50) / 1_000_000).toFixed(3)} P95=${(EventLoopDelay.percentile(95) / 1_000_000).toFixed(3)} MAX=${(EventLoopDelay.max / 1_000_000).toFixed(3)}`,

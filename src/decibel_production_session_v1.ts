@@ -128,7 +128,11 @@ function mapRow(row: Record<string, unknown>): decibel_production_session_record
 export class decibel_production_session_store_v1 {
   private readonly Database: Database.Database;
 
-  public constructor(path: string) {
+  /** New sessions record `subaccount`: one store serves every subaccount the bot switches to. */
+  public constructor(
+    path: string,
+    private readonly subaccount: string | null = null,
+  ) {
     const resolved = resolve(path);
     mkdirSync(dirname(resolved), { recursive: true });
     this.Database = new Database(resolved);
@@ -162,6 +166,8 @@ export class decibel_production_session_store_v1 {
       this.Database.exec(
         'ALTER TABLE production_sessions_v1 ADD COLUMN target_semantics_version INTEGER NOT NULL DEFAULT 1 CHECK(target_semantics_version IN (1,2))',
       );
+    if (!columns.some((column) => column.name === 'subaccount_address'))
+      this.Database.exec('ALTER TABLE production_sessions_v1 ADD COLUMN subaccount_address TEXT');
     if (!columns.some((column) => column.name === 'taker_volume_usd'))
       this.Database.exec('ALTER TABLE production_sessions_v1 ADD COLUMN taker_volume_usd REAL');
     if (!columns.some((column) => column.name === 'total_executed_volume_usd'))
@@ -224,9 +230,16 @@ export class decibel_production_session_store_v1 {
       this.Database.prepare(
         `INSERT INTO production_sessions_v1(
           session_id,created_at,started_at,ended_at,last_heartbeat_at,status,stop_reason,
-          config_revision,config_json,pnl_complete,target_semantics_version
-        ) VALUES(?,?,NULL,NULL,?,'STARTING',NULL,?,?,0,2)`,
-      ).run(sessionId, now, now, settings.revision, JSON.stringify(settings.values));
+          config_revision,config_json,pnl_complete,target_semantics_version,subaccount_address
+        ) VALUES(?,?,NULL,NULL,?,'STARTING',NULL,?,?,0,2,?)`,
+      ).run(
+        sessionId,
+        now,
+        now,
+        settings.revision,
+        JSON.stringify(settings.values),
+        this.subaccount,
+      );
     } catch (error) {
       if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message))
         throw new Error('SESSION_ALREADY_ACTIVE', { cause: error });

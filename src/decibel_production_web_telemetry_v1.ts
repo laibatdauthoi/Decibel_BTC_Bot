@@ -1303,8 +1303,11 @@ export function mapDecibelProductionWebTelemetryV1(
           ),
       ]),
   );
+  const otherSubaccountSessions = new Set<string | null>(
+    input.overviewLifetime?.otherSubaccountSessionIds,
+  );
   const utcVolume = calculateDecibelOverviewUTCVolumeV1(
-    input.history.accountingFills,
+    input.history.accountingFills.filter((fill) => !otherSubaccountSessions.has(fill.sessionId)),
     input.history.journalAvailable,
     input.generatedAt,
     input.overviewLifetime?.resetAt ?? null,

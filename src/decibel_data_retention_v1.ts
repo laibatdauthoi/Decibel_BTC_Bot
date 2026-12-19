@@ -134,8 +134,8 @@ export function applyDecibelRetentionPlanV1(
   return Object.freeze({ deletedSessions, deletedSnapshots });
 }
 
-/** Startup housekeeping: plan + apply without VACUUM. Never throws. */
-export function runDecibelStartupRetentionV1(
+/** Housekeeping: plan + apply without VACUUM. Never throws. */
+export function runDecibelRetentionV1(
   open: () => Readonly<{ sessionDb: Database.Database; journalDb: Database.Database }>,
   log: (line: string) => void,
 ): void {
@@ -158,4 +158,25 @@ export function runDecibelStartupRetentionV1(
     handles?.sessionDb.close();
     handles?.journalDb.close();
   }
+}
+
+/**
+ * Applies retention once after each ended session, so a bot that runs for days also keeps only
+ * the newest sessions. It runs while nothing trades: the deletion blocks the process briefly.
+ */
+export function createDecibelIdleRetentionV1(
+  dependencies: Readonly<{
+    isIdle: () => boolean;
+    readNewestSessionId: () => string | null;
+    applyRetention: () => void;
+  }>,
+): () => void {
+  let applied = dependencies.readNewestSessionId();
+  return () => {
+    if (!dependencies.isIdle()) return;
+    const newest = dependencies.readNewestSessionId();
+    if (newest === applied) return;
+    applied = newest;
+    dependencies.applyRetention();
+  };
 }

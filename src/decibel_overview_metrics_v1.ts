@@ -2,8 +2,11 @@
 
 /** UI-only read model; never opens or mutates the trading/session stores for writing.
  * Counts started sessions since the last metrics reset, archived ones included. */
-export function readDecibelOverviewSessionCountV1(path: string): number | null {
-  return readDecibelOverviewLifetimeTotalsV1(path)?.sessionCount ?? null;
+export function readDecibelOverviewSessionCountV1(
+  path: string,
+  subaccount: string | null = null,
+): number | null {
+  return readDecibelOverviewLifetimeTotalsV1(path, subaccount)?.sessionCount ?? null;
 }
 
 export function calculateDecibelOverviewUTCVolumeV1(

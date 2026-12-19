@@ -7,7 +7,8 @@ import {
   applyDecibelRetentionPlanV1,
   planDecibelDataRetentionV1,
   readDecibelRetentionInputsV1,
-  runDecibelStartupRetentionV1,
+  createDecibelIdleRetentionV1,
+  runDecibelRetentionV1,
   type decibel_retention_session_v1,
 } from '../src/decibel_data_retention_v1.js';
 
@@ -119,7 +120,7 @@ describe('data retention against SQLite', () => {
   it('startup retention logs and never throws on missing tables', () => {
     const directory = mkdtempSync(join(tmpdir(), 'retention-empty-'));
     const lines: string[] = [];
-    runDecibelStartupRetentionV1(
+    runDecibelRetentionV1(
       () => ({
         sessionDb: new Database(join(directory, 'sessions.sqlite')),
         journalDb: new Database(join(directory, 'journal.sqlite')),
@@ -129,12 +130,33 @@ describe('data retention against SQLite', () => {
     expect(lines).toEqual([
       'DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=0 DELETED_SESSIONS=0 DELETED_SNAPSHOTS=0',
     ]);
-    runDecibelStartupRetentionV1(
+    runDecibelRetentionV1(
       () => {
         throw new Error('OPEN_FAILED');
       },
       (line) => lines.push(line),
     );
     expect(lines.at(-1)).toBe('DECIBEL_DATA_RETENTION=SKIPPED DETAIL=OPEN_FAILED');
+  });
+
+  it('applies once after each ended session and never while one runs', () => {
+    let idle = true;
+    let newest = 'a';
+    let runs = 0;
+    const tick = createDecibelIdleRetentionV1({
+      isIdle: () => idle,
+      readNewestSessionId: () => newest,
+      applyRetention: () => (runs += 1),
+    });
+    tick();
+    expect(runs).toBe(0);
+    idle = false;
+    newest = 'b';
+    tick();
+    expect(runs).toBe(0);
+    idle = true;
+    tick();
+    tick();
+    expect(runs).toBe(1);
   });
 });
