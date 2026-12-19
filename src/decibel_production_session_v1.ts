@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import type { decibel_operator_settings_v1 } from './decibel_operator_settings_v1.js';
 import { DECIBEL_ACTIVE_SESSION_STATUSES_V1 } from './decibel_lifecycle_statuses_v1.js';
+import { readMetricsResetAtV1 } from './decibel_lifetime_totals_v1.js';
 
 export const DECIBEL_PRODUCTION_SESSION_V1 = 'DECIBEL_PRODUCTION_SESSION_V1' as const;
 export const DECIBEL_PRODUCTION_SESSION_HEARTBEAT_STALE_MS_V1 = 30_000;
@@ -271,6 +272,26 @@ export class decibel_production_session_store_v1 {
         this.Database.prepare(
           'SELECT * FROM production_sessions_v1 ORDER BY created_at DESC LIMIT ?',
         ).all(limit ?? -1) as Record<string, unknown>[]
+      ).map(mapRow),
+    );
+  }
+
+  /**
+   * Sessions the dashboard lists, newest first: the same ones the Overview totals count (the
+   * subaccount in use, since the last metrics reset). The other rows stay stored for analysis.
+   */
+  public listShown(): readonly decibel_production_session_record_v1[] {
+    return Object.freeze(
+      (
+        this.Database.prepare(
+          `SELECT * FROM production_sessions_v1
+           WHERE (? IS NULL OR subaccount_address IS NULL OR subaccount_address=?)
+             AND COALESCE(started_at,created_at)>=?
+           ORDER BY created_at DESC`,
+        ).all(this.subaccount, this.subaccount, readMetricsResetAtV1(this.Database) ?? 0) as Record<
+          string,
+          unknown
+        >[]
       ).map(mapRow),
     );
   }

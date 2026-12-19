@@ -12,6 +12,7 @@ import {
   combineDecibelLifetimeTotalsV1,
   readDecibelOverviewLifetimeTotalsV1,
 } from '../src/decibel_lifetime_totals_v1.js';
+import { decibel_production_session_store_v1 } from '../src/decibel_production_session_v1.js';
 import {
   calculateDecibelOverviewUTCVolumeV1,
   readDecibelOverviewSessionCountV1,
@@ -144,6 +145,50 @@ describe('lifetime totals', () => {
     } finally {
       sessionDb.close();
       journalDb.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('lists the sessions the totals count and keeps the others stored', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'shown-sessions-'));
+    const path = join(directory, 'sessions.sqlite');
+    const settings = {
+      revision: 1,
+      values: { capitalToUseUsd: 20, maxLossUsd: 5, targetMakerVolumeUsd: 100 },
+    } as Parameters<decibel_production_session_store_v1['create']>[0];
+    const Stores: decibel_production_session_store_v1[] = [];
+    const open = (subaccount: string | null) => {
+      const Store = new decibel_production_session_store_v1(path, subaccount);
+      Stores.push(Store);
+      return Store;
+    };
+    const run = (Store: decibel_production_session_store_v1, at: number) => {
+      const { sessionId } = Store.create(settings, at);
+      Store.transition(sessionId, ['STARTING'], 'RUNNING', at);
+      Store.transition(sessionId, ['RUNNING'], 'ENDED', at + 1, 'OPERATOR_END');
+      return sessionId;
+    };
+    try {
+      const Main = open('0xmain');
+      const Sub = open('0xsub');
+      run(Main, 100);
+      const kept = run(Main, 200);
+      const sub = run(Sub, 300);
+      const newest = run(Main, 400);
+      const ids = (Store: decibel_production_session_store_v1) =>
+        Store.listShown().map((session) => session.sessionId);
+      expect(ids(Main)).toHaveLength(3);
+      const Raw = new Database(path);
+      Raw.exec('CREATE TABLE production_metrics_epoch_v1(id INTEGER PRIMARY KEY, reset_at)');
+      Raw.exec('INSERT INTO production_metrics_epoch_v1 VALUES(1,200)');
+      Raw.close();
+      expect(ids(Main)).toEqual([newest, kept]);
+      expect(ids(Sub)).toEqual([sub]);
+      expect(ids(open('0xnew'))).toEqual([]);
+      expect(readDecibelOverviewSessionCountV1(path, '0xmain')).toBe(2);
+      expect(Main.list(null)).toHaveLength(4);
+    } finally {
+      for (const Store of Stores) Store.close();
       rmSync(directory, { recursive: true, force: true });
     }
   });

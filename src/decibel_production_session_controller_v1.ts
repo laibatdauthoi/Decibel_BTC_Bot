@@ -290,7 +290,7 @@ export class decibel_production_session_controller_v1 {
   }
 
   public getHistory(): readonly decibel_production_session_record_v1[] {
-    return this.Sessions.list(null);
+    return this.Sessions.listShown();
   }
 
   public start(expectedSettingsRevision: number): Promise<decibel_production_session_record_v1> {

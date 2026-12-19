@@ -79,7 +79,7 @@ function summarizeSessionRowsV1(
 const tableExists = (db: Database.Database, name: string) =>
   db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name) !== undefined;
 
-function readMetricsResetAtV1(db: Database.Database): number | null {
+export function readMetricsResetAtV1(db: Database.Database): number | null {
   if (!tableExists(db, DECIBEL_METRICS_EPOCH_TABLE_V1)) return null;
   const row = db
     .prepare(`SELECT reset_at resetAt FROM ${DECIBEL_METRICS_EPOCH_TABLE_V1} WHERE id=1`)
