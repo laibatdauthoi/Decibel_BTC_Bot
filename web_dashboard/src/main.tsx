@@ -28,6 +28,7 @@ import {
   mergeDecibelTelemetryActivityV1,
   type decibel_telemetry_activity_delta_v1,
 } from '../../src/decibel_telemetry_activity_delta_v1';
+import { BotSwitcher, botApiPathV1 } from './bot_switcher_v1';
 import { WalletMenu } from './wallet_panel_v1';
 import { AuthGate } from './auth_gate_v1';
 import type { trading_decision_display_v1 as trading_decision_v1 } from './presentation';
@@ -1099,7 +1100,7 @@ export const SettingsView = (
       new session_start_request_v1(
         {
           sendStart: async (revision) => {
-            const response = await fetch('/api/session/start', {
+            const response = await fetch(botApiPathV1('/api/session/start'), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ expectedSettingsRevision: revision }),
@@ -1108,7 +1109,7 @@ export const SettingsView = (
             return { ok: response.ok, body };
           },
           readSession: async () => {
-            const response = await fetch('/api/session');
+            const response = await fetch(botApiPathV1('/api/session'));
             if (!response.ok) throw new Error('SESSION_READ_FAILED');
             return (await response.json()) as SessionState;
           },
@@ -1223,7 +1224,7 @@ export const SettingsView = (
   useEffect(() => {
     if (isRunning || props.settings === null || !props.projectionReady) return;
     const Abort = new AbortController();
-    void fetch(`/api/operator-settings?${projectionQuery}`, { signal: Abort.signal })
+    void fetch(botApiPathV1(`/api/operator-settings?${projectionQuery}`), { signal: Abort.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('PROJECTION_UNAVAILABLE');
         const result = (await response.json()) as OperatorSettings;
@@ -1262,7 +1263,7 @@ export const SettingsView = (
   useEffect(() => {
     if (props.settings === null || !props.projectionReady) return;
     const Abort = new AbortController();
-    void fetch(`/api/operator-settings?${draftQuery}`, { signal: Abort.signal })
+    void fetch(botApiPathV1(`/api/operator-settings?${draftQuery}`), { signal: Abort.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('ENTRY_SIZE_UNAVAILABLE');
         const result = (await response.json()) as OperatorSettings;
@@ -1432,7 +1433,7 @@ export const SettingsView = (
     EndingSessionId.current = props.session.activeSession.sessionId;
     setEnding(true);
     setEndError(null);
-    void fetch('/api/session/end', {
+    void fetch(botApiPathV1('/api/session/end'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
@@ -1558,7 +1559,7 @@ export const SettingsView = (
                   targetMakerVolumeUsd:
                     volumeMode === 'UNTIL_LIMIT' ? -1 : Number(pending.targetVolume),
                 };
-                void fetch('/api/operator-settings', {
+                void fetch(botApiPathV1('/api/operator-settings'), {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ expectedRevision: props.settings?.revision, values }),
@@ -1707,7 +1708,7 @@ const App = () => {
       setSettings((previous) => selectSavedSettingsV1(previous, parseSavedSettingsV1(confirmed)));
       return;
     }
-    const response = await fetch('/api/operator-settings');
+    const response = await fetch(botApiPathV1('/api/operator-settings'));
     if (!response.ok) throw new Error('SETTINGS_READ_FAILED');
     const next = parseSavedSettingsV1(await response.json());
     setSettings((previous) => selectSavedSettingsV1(previous, next));
@@ -1716,8 +1717,8 @@ const App = () => {
   const refreshSession = async (): Promise<void> => {
     const version = ++SessionReadVersion.current;
     const [stateResponse, historyResponse] = await Promise.all([
-      fetch('/api/session'),
-      fetch('/api/session-history'),
+      fetch(botApiPathV1('/api/session')),
+      fetch(botApiPathV1('/api/session-history')),
     ]);
     if (!stateResponse.ok || !historyResponse.ok) throw new Error('SESSION_READ_FAILED');
     const nextSession = (await stateResponse.json()) as SessionState;
@@ -1757,7 +1758,7 @@ const App = () => {
     },
   });
   useEffect(() => {
-    const Source = new EventSource('/api/events');
+    const Source = new EventSource(botApiPathV1('/api/events'));
     EventStream.current = Source;
     Source.onopen = () => {
       setConnected(false);
@@ -1811,7 +1812,14 @@ const App = () => {
     return () => window.clearInterval(interval);
   }, []);
   if (telemetry === null)
-    return <main className="loading">DECIBEL / WAITING FOR LOCAL TELEMETRY</main>;
+    return (
+      <main className="loading">
+        <div>
+          DECIBEL / WAITING FOR LOCAL TELEMETRY
+          <BotSwitcher />
+        </div>
+      </main>
+    );
   const presentation = deriveDashboardPresentationV1({
     connected,
     degraded: telemetry.degraded,
@@ -1892,6 +1900,7 @@ const App = () => {
         <div className="top-state">
           <span>{telemetry.runtime.network}</span>
           <i className={presentation.status.toLowerCase()} />
+          <BotSwitcher />
           <WalletMenu />
         </div>
       </header>

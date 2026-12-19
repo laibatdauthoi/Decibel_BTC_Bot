@@ -3024,6 +3024,51 @@ body:has(.settings-view:not([hidden])) {
   position: relative;
 }
 
+.bot-switcher {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  border: 1px solid #5f625f;
+  white-space: nowrap;
+}
+
+.bot-switcher + .wallet-menu .wallet-control {
+  white-space: nowrap;
+}
+
+.loading .bot-switcher {
+  width: max-content;
+  margin: 18px auto 0;
+}
+
+.bot-switcher a,
+.bot-switcher span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 10px;
+  color: #a8a69f;
+  text-decoration: none;
+}
+
+.bot-switcher a.active,
+.bot-switcher a:hover {
+  background: var(--surface-light);
+  color: var(--surface-dark);
+}
+
+.bot-switcher i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5f625f;
+}
+
+.bot-switcher i.running {
+  background: var(--color-positive);
+}
+
 .wallet-control {
   height: 30px;
   border: 1px solid var(--surface-light);

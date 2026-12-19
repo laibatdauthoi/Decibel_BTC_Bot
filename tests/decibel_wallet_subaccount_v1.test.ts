@@ -203,6 +203,25 @@ describe('Wallet subaccount switch', () => {
 });
 
 describe('Wallet revoke', () => {
+  it('never touches a subaccount or the gas of another running bot', async () => {
+    const { deps, switchNow, withdrawAgentGas, keystore } = setup({ balance: 50_000_000 });
+    createDecibelAgentKeystoreV1(keystore, SECRET, () => material);
+    const shared = { ...deps, readOtherBotSubaccounts: () => [SECOND] };
+    const post = (path: string) =>
+      handleDecibelWalletRequestV1('POST', path, shared, {
+        body: { owner: OWNER, subaccount: SECOND },
+      });
+    const refused = { status: 409, body: { error: 'SUBACCOUNT_RUN_BY_OTHER_BOT' } };
+    expect(await post('/api/wallet/subaccount')).toEqual(refused);
+    expect(await post('/api/wallet/revoke')).toEqual(refused);
+    expect(await post('/api/wallet/withdraw-gas')).toEqual({
+      status: 409,
+      body: { error: 'STOP_OTHER_BOT_BEFORE_WITHDRAWING_GAS' },
+    });
+    expect(switchNow).not.toHaveBeenCalled();
+    expect(withdrawAgentGas).not.toHaveBeenCalled();
+  });
+
   const revoke = (deps: ReturnType<typeof setup>['deps'], subaccount: string) =>
     handleDecibelWalletRequestV1('POST', '/api/wallet/revoke', deps, {
       body: { owner: OWNER, subaccount },

@@ -1,3 +1,4 @@
+import { botApiPathV1 } from './bot_switcher_v1';
 import { SessionModal } from './session_modal_v1';
 import { useSessionSharePreviewV1 } from './share_preview_v1';
 import { useEffect, useState } from 'react';
@@ -145,7 +146,7 @@ export async function readSessionHistoryV1(
   fetcher: typeof fetch = fetch,
 ): Promise<activity_history_v1> {
   const response = await fetcher(
-    `/api/activity-history?sessionId=${encodeURIComponent(sessionId)}`,
+    botApiPathV1(`/api/activity-history?sessionId=${encodeURIComponent(sessionId)}`),
     { signal },
   );
   if (!response.ok)

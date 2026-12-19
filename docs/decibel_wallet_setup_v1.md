@@ -59,6 +59,20 @@ only BTC trading PnL, not price moves of the collateral itself.
 SameSite=Strict cookie for 7 days. Set `DECIBEL_DASHBOARD_COOKIE_SECURE=true` when served over HTTPS. If Petra
 is unavailable, set it back to `off` and restart; Ctrl+C in the terminal still ends a session.
 
+## Two bots, one dashboard
+
+Since 2026-12-19 one dashboard shows every running bot of the wallet. A second bot (`DECIBEL_SEPARATE_SUBACCOUNT_INSTANCE=true`
+with its own `DECIBEL_SUBACCOUNT_ADDRESS` and `DECIBEL_PRODUCTION_WEB_PORT`) still runs in its own terminal, but its page
+does not have to be opened: the top bar of either dashboard lists MAIN and SUB, and a green dot marks a running session.
+Overview, activity, settings, START, END and the wallet menu all act on the bot that is highlighted.
+
+- Each bot writes `data/wallets/<owner>/running_bots/<subaccount>.json` (port, process id, a random token) while it runs.
+  The dashboard forwards `/api/bots/<subaccount>/…` to that bot with its token; a stale token is refused.
+- The sign-in of the dashboard that is open covers both bots. If the bot that serves the page stops, open the other port.
+- The bots share the bot key and its gas. While both run, the wallet menu refuses to switch to, or revoke, the subaccount
+  of the other bot, and refuses to withdraw gas.
+- Both bots must run this version: restart them while flat.
+
 ## Several wallets
 
 One bot process serves the wallet that is connected; switching the subaccount restarts it in that

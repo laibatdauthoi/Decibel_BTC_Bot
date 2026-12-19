@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { botApiPathV1 } from './bot_switcher_v1';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import {
   noticeLifetimeMsV1,
@@ -50,6 +51,11 @@ const FRIENDLY_ERRORS_V1: Readonly<Record<string, string>> = {
   END_SESSION_BEFORE_WITHDRAWING_GAS: 'End the running session before withdrawing gas.',
   ORDERS_OPEN_BEFORE_WITHDRAWING_GAS:
     'Wait until the open orders are settled before withdrawing gas.',
+  SUBACCOUNT_RUN_BY_OTHER_BOT:
+    'Another bot is running on this subaccount. Choose it in the top bar, or stop it first.',
+  SUBACCOUNT_SWITCH_DISABLED: 'This bot is fixed to its subaccount.',
+  STOP_OTHER_BOT_BEFORE_WITHDRAWING_GAS:
+    'The other bot pays gas from the same wallet. Stop it before withdrawing.',
   NOTHING_TO_WITHDRAW: 'The bot wallet has no spare APT to withdraw.',
   NO_BOT_KEY: 'This wallet has no bot key yet.',
   WITHDRAW_AMOUNT_INVALID: 'The withdrawal amount is not valid.',
@@ -113,7 +119,7 @@ function withoutAddress(set: ReadonlySet<string>, address: string): ReadonlySet<
 }
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(botApiPathV1(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -124,7 +130,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function readSubaccounts(owner: string): Promise<wallet_subaccounts_v1> {
-  const response = await fetch(`/api/wallet/subaccounts?owner=${owner}`);
+  const response = await fetch(botApiPathV1(`/api/wallet/subaccounts?owner=${owner}`));
   const body = (await response.json()) as wallet_subaccounts_v1 & { error?: string };
   if (!response.ok) throw new Error(body.error ?? 'SUBACCOUNTS_UNAVAILABLE');
   return body;

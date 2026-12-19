@@ -8,6 +8,11 @@ import {
   handleDecibelAuthRequestV1,
   type decibel_dashboard_auth_v1,
 } from './decibel_dashboard_auth_v1.js';
+import {
+  DECIBEL_BOT_TOKEN_HEADER_V1,
+  parseDecibelBotPathV1,
+  type decibel_running_bots_v1,
+} from './decibel_running_bots_v1.js';
 import { readDecibelDelegationsV1 } from './decibel_agent_delegation_v1.js';
 import { checkDecibelBotAuthorizationV1 } from './decibel_executor_signer_v1.js';
 import type { decibel_actual_fill_ledger_v1 } from './decibel_actual_fill_truth_v1.js';
@@ -116,6 +121,8 @@ export type decibel_production_web_route_context_v1 = Readonly<{
   /** Wallet sign-in; null when DECIBEL_DASHBOARD_AUTH=off. */
   auth: decibel_dashboard_auth_v1 | null;
   secureCookie: boolean;
+  /** Other bots of this wallet, shown by the same dashboard; null when not available. */
+  runningBots: decibel_running_bots_v1 | null;
   /** Switch the runtime to the subaccount chosen in the wallet menu (relaunch when idle). */
   subaccountSwitch: Readonly<{
     canSwitch: () => 'OK' | 'SESSION_ACTIVE' | 'OPEN_ORDERS' | 'DISABLED';
@@ -221,13 +228,40 @@ export function handleDecibelProductionWebRequestV1(
     })().catch(() => writeJson(response, 400, { error: 'AUTH_REQUEST_INVALID' }));
     return;
   }
+  // Forwarded by another bot of this wallet, which has checked the wallet sign-in. A token of
+  // another process means a stale record: refuse, never act for the wrong bot.
+  const botToken = request.headers[DECIBEL_BOT_TOKEN_HEADER_V1];
   if (
+    botToken !== undefined &&
+    (typeof botToken !== 'string' || context.runningBots?.acceptsToken(botToken) !== true)
+  ) {
+    request.resume();
+    return writeJson(response, 403, { error: 'BOT_TOKEN_INVALID' });
+  }
+  if (
+    botToken === undefined &&
     context.auth !== null &&
     pathname.startsWith('/api/') &&
     context.auth.authenticate(request.headers.cookie) === null
   ) {
     request.resume();
     return writeJson(response, 401, { error: 'AUTH_REQUIRED' });
+  }
+  if (pathname === '/api/bots') {
+    if (request.method !== 'GET') return writeJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
+    const sessionActive = context.sessionController.getState().activeSession !== null;
+    void (context.runningBots?.list(sessionActive) ?? Promise.resolve([]))
+      .then((bots) => writeJson(response, 200, { bots }))
+      .catch(() => writeJson(response, 503, { error: 'BOTS_UNAVAILABLE' }));
+    return;
+  }
+  if (pathname.startsWith('/api/bots/')) {
+    const target = parseDecibelBotPathV1(request.url ?? '');
+    if (target === null || context.runningBots === null) {
+      request.resume();
+      return writeJson(response, 404, { error: 'NOT_FOUND' });
+    }
+    return context.runningBots.forward(target.subaccount, target.path, request, response);
   }
   if (pathname === '/api/activity-history') {
     if (request.method !== 'GET') return writeJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
@@ -487,6 +521,8 @@ export function handleDecibelProductionWebRequestV1(
           gasSponsored: Boolean(context.environment.DECIBEL_GAS_STATION_API_KEY?.trim()),
           canSwitch: context.subaccountSwitch.canSwitch,
           switchNow: context.subaccountSwitch.switchNow,
+          readOtherBotSubaccounts: () =>
+            (context.runningBots?.readOthers() ?? []).map((bot) => bot.subaccount),
           withdrawAgentGas: (agent, destination, amountOctas) =>
             withdrawDecibelAgentGasV1({
               network: MAINNET_CONFIG.network,

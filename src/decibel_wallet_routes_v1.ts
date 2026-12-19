@@ -63,6 +63,8 @@ export type decibel_wallet_route_dependencies_v1 = Readonly<{
   /** Whether the runtime may switch now, and the switch itself. */
   canSwitch: () => 'OK' | 'SESSION_ACTIVE' | 'OPEN_ORDERS' | 'DISABLED';
   switchNow: () => void;
+  /** Subaccounts that other running bots of this wallet trade; they share the bot key. */
+  readOtherBotSubaccounts?: () => readonly string[];
   /**
    * Sends `amountOctas` of the bot key's APT (all of it minus the transfer's gas when omitted)
    * to `destination`, which is always the owner.
@@ -231,6 +233,8 @@ export async function handleDecibelWalletRequestV1(
       if (state === 'OPEN_ORDERS')
         return { status: 409, body: { error: 'ORDERS_OPEN_BEFORE_REVOKING' } };
     }
+    if (dependencies.readOtherBotSubaccounts?.().includes(target.subaccount))
+      return { status: 409, body: { error: 'SUBACCOUNT_RUN_BY_OTHER_BOT' } };
     let agent: ReturnType<typeof readDecibelAgentKeystoreV1>;
     try {
       agent = readDecibelAgentKeystoreV1(keystorePathFor(target.owner, dependencies));
@@ -264,6 +268,9 @@ export async function handleDecibelWalletRequestV1(
     if ('status' in target) return target;
     if (target.subaccount === inUse)
       return { status: 200, body: { status: 'IN_USE', subaccount: target.subaccount } };
+    // Two bots on one subaccount would see each other's orders as foreign activity.
+    if (dependencies.readOtherBotSubaccounts?.().includes(target.subaccount))
+      return { status: 409, body: { error: 'SUBACCOUNT_RUN_BY_OTHER_BOT' } };
     const allowed = dependencies.canSwitch();
     if (allowed === 'SESSION_ACTIVE')
       return { status: 409, body: { error: 'END_SESSION_BEFORE_SWITCHING' } };
@@ -320,6 +327,8 @@ export async function handleDecibelWalletRequestV1(
       return { status: 409, body: { error: 'END_SESSION_BEFORE_WITHDRAWING_GAS' } };
     if (state === 'OPEN_ORDERS')
       return { status: 409, body: { error: 'ORDERS_OPEN_BEFORE_WITHDRAWING_GAS' } };
+    if ((dependencies.readOtherBotSubaccounts?.() ?? []).length > 0)
+      return { status: 409, body: { error: 'STOP_OTHER_BOT_BEFORE_WITHDRAWING_GAS' } };
     let agent: decibel_agent_key_material_v1;
     try {
       const path = keystorePathFor(owner, dependencies);

@@ -131,6 +131,7 @@ import type {
   decibel_production_live_snapshot_v1,
 } from './decibel_production_live_types_v1.js';
 import { hydrateDecibelProductionRawWsBboStoreV1 } from './decibel_adverse_selection_evidence_v1.js';
+import { createDecibelRunningBotsFromEnvironmentV1 } from './decibel_running_bots_v1.js';
 import { createDecibelProductionLiveStateSourceV1 } from './decibel_production_live_state_source_v1.js';
 import { validateDecibelProductionEconomicEvidenceV1 } from './decibel_production_live_state_source_v1.js';
 import {
@@ -1804,6 +1805,18 @@ export async function runDecibelProductionWebV1(
     environment,
     (await loadDecibelSdkRuntimeV1()).MAINNET_CONFIG.fullnodeUrl,
   );
+  const RunningBots = createDecibelRunningBotsFromEnvironmentV1(
+    environment,
+    web.DECIBEL_PRODUCTION_WEB_PORT,
+  );
+  /** Only the shared dashboard needs the record: a failed write never stops the bot. */
+  const updateRunningBotRecord = (action: 'register' | 'unregister'): void => {
+    try {
+      RunningBots?.[action]();
+    } catch {
+      console.error(`DECIBEL_RUNNING_BOT_RECORD=FAILED ACTION=${action}`);
+    }
+  };
   const Server = createServer((request, response) =>
     handleDecibelProductionWebRequestV1(
       {
@@ -1823,6 +1836,7 @@ export async function runDecibelProductionWebV1(
         getSnapshot: () => snapshot,
         getTelemetry: () => telemetry,
         auth: DashboardAuth,
+        runningBots: RunningBots,
         secureCookie: environment.DECIBEL_DASHBOARD_COOKIE_SECURE === 'true',
         subaccountSwitch: {
           canSwitch: () =>
@@ -2173,6 +2187,7 @@ export async function runDecibelProductionWebV1(
       web.DECIBEL_PRODUCTION_WEB_HOST,
       web.DECIBEL_PRODUCTION_WEB_PORT,
       () => {
+        updateRunningBotRecord('register');
         console.log(
           `DECIBEL_PRODUCTION_WEB=READY URL=http://${web.DECIBEL_PRODUCTION_WEB_HOST}:${web.DECIBEL_PRODUCTION_WEB_PORT} STARTUP_RECOVERY=${startupRecoveryResult}`,
         );
@@ -2181,6 +2196,7 @@ export async function runDecibelProductionWebV1(
     );
     await new Promise<void>((resolveClose) => Server.once('close', resolveClose));
   } finally {
+    updateRunningBotRecord('unregister');
     economicSchedulerStopped = true;
     authenticatedSchedulerStopped = true;
     RuntimeSupervisor.setPhase('STOPPING');
