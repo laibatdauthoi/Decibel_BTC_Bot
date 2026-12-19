@@ -4,8 +4,9 @@
  * Mean-reverting entries lose most on days when BTC runs one way for hours: each long bought
  * into a long decline is a large loss. No new entry is opened against a move larger than
  * `entry.trendFilter.maxMoveBps` over the last `entry.trendFilter.lookbackMs` (no BUY after a
- * drop, no SELL after a rise), nor against `entry.shortTrendFilter` (one hour); the other side and every exit continue. Without enough candle
- * history the filter does not block (it is a loss filter, not a safety control).
+ * drop, no SELL after a rise), nor against `entry.shortTrendFilter` (one hour); the other side
+ * and every exit continue. Without enough candle history the filter does not block (it is a
+ * loss filter, not a safety control).
  */
 import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
 import type { decibel_exchange_candle_v1 } from './decibel_exchange_candles_v1.js';

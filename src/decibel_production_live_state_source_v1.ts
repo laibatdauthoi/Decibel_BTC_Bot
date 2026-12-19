@@ -954,6 +954,40 @@ export function makeSDKReader(
     refreshMs: DECIBEL_SNAPSHOT_HISTORY_REFRESH_MS_V1,
     settleMs: DECIBEL_SNAPSHOT_HISTORY_SETTLE_MS_V1,
   });
+  const readExhaustiveHistory = <T>(
+    key: string,
+    timeField: string,
+    startTimestamp: number,
+    endTimestamp: number,
+    readPage: (
+      page: Readonly<{
+        limit: number;
+        offset: number;
+        startTimestamp: number;
+        endTimestamp: number;
+      }>,
+    ) => Promise<Readonly<{ items: readonly T[]; total_count?: number | undefined }>>,
+  ): Promise<readonly T[]> =>
+    ExhaustiveHistory.read(
+      key,
+      readDecibelRowTimeV1(timeField),
+      (fromTimestamp = startTimestamp) =>
+        readDecibelPaginatedHistoryV1({
+          readPage: async (offset, limit) => {
+            const result = await readPage({
+              limit,
+              offset,
+              startTimestamp: fromTimestamp,
+              endTimestamp,
+            });
+            return {
+              items: result.items,
+              ...(result.total_count === undefined ? {} : { totalCount: result.total_count }),
+            };
+          },
+        }),
+      endTimestamp,
+    );
   const MarketMetadata = createDecibelTtlCacheV1<BTC_market_metadata>(
     DECIBEL_MARKET_METADATA_TTL_MS_V1,
   );
@@ -1143,28 +1177,18 @@ export function makeSDKReader(
     ) => {
       const { Reader } = await initialized;
       signal?.throwIfAborted();
-      return ExhaustiveHistory.read(
+      return readExhaustiveHistory(
         `ORDER|${subaccount}|${startTimestamp}`,
-        readDecibelRowTimeV1('unix_ms'),
-        (fromTimestamp = startTimestamp) =>
-          readDecibelPaginatedHistoryV1({
-            readPage: async (offset, limit) => {
-              const result = await Reader.userOrderHistory.getByAddr({
-                subAddr: subaccount,
-                limit,
-                offset,
-                startTimestamp: fromTimestamp,
-                endTimestamp,
-                sortDir: 'ASC',
-                fetchOptions: { signal },
-              });
-              return {
-                items: result.items,
-                ...(result.total_count === undefined ? {} : { totalCount: result.total_count }),
-              };
-            },
-          }),
+        'unix_ms',
+        startTimestamp,
         endTimestamp,
+        (page) =>
+          Reader.userOrderHistory.getByAddr({
+            ...page,
+            subAddr: subaccount,
+            sortDir: 'ASC',
+            fetchOptions: { signal },
+          }),
       );
     },
     readTradeHistoryExhaustive: async (
@@ -1175,28 +1199,18 @@ export function makeSDKReader(
     ) => {
       const { Reader } = await initialized;
       signal?.throwIfAborted();
-      return ExhaustiveHistory.read(
+      return readExhaustiveHistory(
         `TRADE|${subaccount}|${startTimestamp}`,
-        readDecibelRowTimeV1('transaction_unix_ms'),
-        (fromTimestamp = startTimestamp) =>
-          readDecibelPaginatedHistoryV1({
-            readPage: async (offset, limit) => {
-              const result = await Reader.userTradeHistory.getByAddr({
-                subAddr: subaccount,
-                limit,
-                offset,
-                startTimestamp: fromTimestamp,
-                endTimestamp,
-                sortDir: 'ASC',
-                fetchOptions: { signal },
-              });
-              return {
-                items: result.items,
-                ...(result.total_count === undefined ? {} : { totalCount: result.total_count }),
-              };
-            },
-          }),
+        'transaction_unix_ms',
+        startTimestamp,
         endTimestamp,
+        (page) =>
+          Reader.userTradeHistory.getByAddr({
+            ...page,
+            subAddr: subaccount,
+            sortDir: 'ASC',
+            fetchOptions: { signal },
+          }),
       );
     },
     readActiveTwaps: async (subaccount: string, signal?: AbortSignal) =>

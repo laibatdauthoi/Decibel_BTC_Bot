@@ -166,28 +166,23 @@ export function planDecibelPatientTPV1(
   const heldMs = input.now - (epoch?.openedAt ?? Number.NaN);
   const timeExitDue = timeExit.afterMs > 0 && heldMs >= timeExit.afterMs;
   const stepAgeMs = progress ? input.now - progress.observedAt : Number.POSITIVE_INFINITY;
-  // The market passed the committed price before the replacement was placed, and the normal
-  // TP rests again: that step can no longer be completed as a maker order.
-  const committedStepPassed =
+  // The market passed the committed price: it can no longer rest as a maker order.
+  const committedPricePassed =
     timeExitDue &&
-    resting !== null &&
     progress !== null &&
-    stepAgeMs >= timeExit.repriceIntervalMs &&
     (side === 'BUY'
       ? progress.targetPrice >= input.book.bestAsk
       : progress.targetPrice <= input.book.bestBid);
-  // The market passed the committed price and no TP rests: that price would cross the book, the
-  // venue rejects it and the normal far TP came back (live 2026-12-17, 4 cancels to move one
-  // TP). The current maker price closes at a better price than the approved one.
+  // The normal TP rests again, so that step is abandoned once the next one is due.
+  const committedStepPassed =
+    committedPricePassed && resting !== null && stepAgeMs >= timeExit.repriceIntervalMs;
+  // No TP rests: the passed price would cross the book, the venue rejects it and the normal far
+  // TP came back (live 2026-12-17, 4 cancels to move one TP). The current maker price closes at
+  // a better price than the approved one.
   if (
-    timeExitDue &&
-    resting === null &&
+    committedPricePassed &&
     orders.length === 0 &&
-    progress !== null &&
-    progress.quantity >= Math.abs(input.actualInventoryBase) &&
-    (side === 'BUY'
-      ? progress.targetPrice >= input.book.bestAsk
-      : progress.targetPrice <= input.book.bestBid)
+    progress.quantity >= Math.abs(input.actualInventoryBase)
   )
     return result(
       maker,
