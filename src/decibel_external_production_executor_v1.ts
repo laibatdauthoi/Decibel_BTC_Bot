@@ -47,12 +47,13 @@ export function isDecibelPreSubmissionRejectionV1(error: unknown): boolean {
  * The Aptos SDK throws "Transaction 0x… failed with an error: …" only after it read the
  * transaction back as committed with success=false. An aborted transaction changes no order,
  * so this is a rejection too. Seen live on 2026-12-20, when the bot access had expired.
+ * AGENT_DELEGATION_* refuses the signer itself, before anything is signed or sent.
  */
 export function isDecibelDefiniteRejectionV1(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (
     isDecibelPreSubmissionRejectionV1(error) ||
-    /^Transaction 0x[0-9a-f]+ failed with an error:/i.test(message)
+    /^(?:Transaction 0x[0-9a-f]+ failed with an error:|AGENT_DELEGATION_[A-Z_]+$)/i.test(message)
   );
 }
 export const DECIBEL_PRODUCTION_CANCEL_TRANSPORT_TIMEOUT_MS_V1 = 20_000;

@@ -91,6 +91,7 @@ describe('Decibel external production executor V1', () => {
       'Transaction 0x3876e2 failed with an error: Move abort in 0x50ead2::dex_accounts: ENOT_SUBACCOUNT_OWNER_OR_LACKS_PERP_TRADING_PERMISSIONS(0x3)';
     expect(isDecibelDefiniteRejectionV1(new Error(aborted))).toBe(true);
     expect(isDecibelDefiniteRejectionV1(aborted)).toBe(true);
+    expect(isDecibelDefiniteRejectionV1(new Error('AGENT_DELEGATION_EXPIRED'))).toBe(true);
     expect(isDecibelDefiniteRejectionV1(new Error('Transaction 0x3876e2 timed out'))).toBe(false);
     expect(isDecibelDefiniteRejectionV1(new Error('socket hang up'))).toBe(false);
   });
