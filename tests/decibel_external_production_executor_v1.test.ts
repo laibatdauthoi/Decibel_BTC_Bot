@@ -10,6 +10,7 @@ import {
   readDecibelGasAccountEvidenceV1,
   createDecibelProductionExecutorV1,
   DECIBEL_PRODUCTION_MAX_GAS_AMOUNT_V1,
+  isDecibelDefiniteRejectionV1,
   isDecibelPreSubmissionRejectionV1,
   decibel_external_production_executor_v1,
   type DecibelProductionWriteClientV1,
@@ -85,6 +86,15 @@ function setup(input?: {
 }
 
 describe('Decibel external production executor V1', () => {
+  it('treats a transaction the chain aborted as a rejection', () => {
+    const aborted =
+      'Transaction 0x3876e2 failed with an error: Move abort in 0x50ead2::dex_accounts: ENOT_SUBACCOUNT_OWNER_OR_LACKS_PERP_TRADING_PERMISSIONS(0x3)';
+    expect(isDecibelDefiniteRejectionV1(new Error(aborted))).toBe(true);
+    expect(isDecibelDefiniteRejectionV1(aborted)).toBe(true);
+    expect(isDecibelDefiniteRejectionV1(new Error('Transaction 0x3876e2 timed out'))).toBe(false);
+    expect(isDecibelDefiniteRejectionV1(new Error('socket hang up'))).toBe(false);
+  });
+
   it('treats a fullnode validation refusal as a rejection, never an unknown outcome', async () => {
     const refused = new Error(
       'Request to [Fullnode]: POST https://api.mainnet.aptoslabs.com/v1/transactions failed with: {"message":"Invalid transaction: Type: Validation Code: INSUFFICIENT_BALANCE_FOR_TRANSACTION_FEE"}',

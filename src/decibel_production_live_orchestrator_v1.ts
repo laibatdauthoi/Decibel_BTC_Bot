@@ -1,3 +1,7 @@
+import {
+  getDecibelBotAccessEntryBlockerV1,
+  type decibel_agent_delegation_status_v1,
+} from './decibel_agent_delegation_v1.js';
 import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
 import { calculateDecibelEntrySizeV1 } from './decibel_entry_size_v1.js';
 import { assessDecibelSnapshotDCAV1 } from './decibel_dca_v1.js';
@@ -332,6 +336,13 @@ export class decibel_production_live_orchestrator_v1 {
   }
 
   private GasBalanceApt: number | null = null;
+
+  private BotAccess: decibel_agent_delegation_status_v1 | null = null;
+
+  /** Latest bot access read by the runtime; a failed read keeps the last one. */
+  public setBotAccess(access: decibel_agent_delegation_status_v1 | null): void {
+    this.BotAccess = access;
+  }
 
   private GasBalanceCheckedAt = Number.NEGATIVE_INFINITY;
 
@@ -2950,7 +2961,9 @@ export class decibel_production_live_orchestrator_v1 {
             : reconciliation === 'EXTERNALLY_NEUTRALIZED' ||
                 reconciliation === 'AUTHENTICATED_FLAT_CHECKPOINT_NEUTRALIZED'
               ? ('EXTERNALLY_NEUTRALIZED' as const)
-              : ('APPLIED' as const);
+              : reconciliation === 'TRANSACTION_FAILED'
+                ? ('FAILED_DROPPED' as const)
+                : ('APPLIED' as const);
       this.Journal.applyAuthoritativeReconciliation({
         intentId,
         reconciliationState: reconciliation,
@@ -2998,7 +3011,9 @@ export class decibel_production_live_orchestrator_v1 {
               ? 'TERMINAL_FILL_CONFIRMED'
               : reconciliation === 'PARTIAL_FILL'
                 ? 'PARTIAL_FILL_CONFIRMED'
-                : 'TERMINAL_CANCEL_CONFIRMED',
+                : reconciliation === 'TRANSACTION_FAILED'
+                  ? 'SUBMISSION_FAILED_ON_CHAIN'
+                  : 'TERMINAL_CANCEL_CONFIRMED',
           evidenceAgeMs: 0,
           nextAction: 'APPLY',
         },
@@ -3296,7 +3311,9 @@ export class decibel_production_live_orchestrator_v1 {
     return {
       ...snapshot,
       priceRangeBps: calculateDecibelMidpointRangeBpsV1(structure.samples, now),
-      executionGasBlocker: getDecibelGasEntryBlockerV1(this.GasBalanceApt),
+      executionGasBlocker:
+        getDecibelGasEntryBlockerV1(this.GasBalanceApt) ??
+        getDecibelBotAccessEntryBlockerV1(this.BotAccess, now),
       entryCandleBlockers:
         snapshot.input.actualInventoryBase !== 0
           ? null

@@ -13,6 +13,11 @@ export const DECIBEL_AGENT_DELEGATION_DAYS_V1 = 30;
 /** Gas top-up suggested for a new agent: 0.5 APT. */
 export const DECIBEL_AGENT_GAS_TOPUP_OCTAS_V1 = 50_000_000;
 const EXPIRING_SOON_MS_V1 = 3 * 24 * 60 * 60 * 1000;
+/** A new session needs this much access left: recent sessions ran for up to 8 hours. */
+export const DECIBEL_BOT_ACCESS_SESSION_MINIMUM_MS_V1 = 12 * 60 * 60 * 1000;
+/** No new entry when less access is left: the bot must still be able to close the position. */
+export const DECIBEL_BOT_ACCESS_ENTRY_PAUSE_MS_V1 = 60 * 60 * 1000;
+export const DECIBEL_BOT_ACCESS_REFRESH_MS_V1 = 5 * 60 * 1000;
 
 const DelegationsSchema = z.array(
   z.object({
@@ -81,6 +86,18 @@ export function assessDecibelAgentDelegationV1(
   if (match.expiresAtMs !== null && match.expiresAtMs - now <= EXPIRING_SOON_MS_V1)
     return { status: 'EXPIRING_SOON', ...base };
   return { status: 'ACTIVE', ...base };
+}
+
+/** Entry pause before the access ends (or once it is gone); null access means not read yet. */
+export function getDecibelBotAccessEntryBlockerV1(
+  access: decibel_agent_delegation_status_v1 | null,
+  now: number,
+): string | null {
+  if (access === null) return null;
+  const gone = access.status === 'MISSING' || access.status === 'EXPIRED';
+  const ending =
+    access.expiresAtMs !== null && access.expiresAtMs - now < DECIBEL_BOT_ACCESS_ENTRY_PAUSE_MS_V1;
+  return gone || ending ? 'ENTRY_BOT_ACCESS_EXPIRING' : null;
 }
 
 /** AIP-62 `signAndSubmitTransaction` payload for Petra. Arguments are plain strings. */

@@ -41,6 +41,8 @@ export type reconciliation_state_v1 =
   | 'EXTERNALLY_NEUTRALIZED'
   | 'INTENT_FAILED_TIMEOUT'
   | 'DROPPED_EXPIRED'
+  /** The chain executed and aborted the submission: the order never existed. */
+  | 'TRANSACTION_FAILED'
   | 'AUTHENTICATED_FLAT_CHECKPOINT_NEUTRALIZED';
 export interface DecibelExecutionExecutorV1 {
   placePostOnlyLimit(intent: place_intent_v1): Promise<execution_result_v1>;
@@ -240,7 +242,7 @@ export class decibel_execution_lifecycle_v1 {
         ? 'CANCELLED_EXTERNALLY'
         : state === 'INTENT_FAILED_TIMEOUT'
           ? 'FAILED_TIMEOUT'
-          : state === 'DROPPED_EXPIRED'
+          : state === 'DROPPED_EXPIRED' || state === 'TRANSACTION_FAILED'
             ? 'FAILED_DROPPED'
             : state === 'EXTERNALLY_NEUTRALIZED' ||
                 state === 'AUTHENTICATED_FLAT_CHECKPOINT_NEUTRALIZED'

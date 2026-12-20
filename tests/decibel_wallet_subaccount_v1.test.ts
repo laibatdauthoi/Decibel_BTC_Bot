@@ -6,6 +6,11 @@ import {
   createDecibelAgentKeystoreV1,
   resolveDecibelAgentKeystorePathV1,
 } from '../src/decibel_agent_keystore_v1.js';
+import {
+  DECIBEL_BOT_ACCESS_ENTRY_PAUSE_MS_V1,
+  DECIBEL_BOT_ACCESS_SESSION_MINIMUM_MS_V1,
+  getDecibelBotAccessEntryBlockerV1,
+} from '../src/decibel_agent_delegation_v1.js';
 import { checkDecibelBotAuthorizationV1 } from '../src/decibel_executor_signer_v1.js';
 import {
   DECIBEL_AGENT_GAS_WITHDRAW_PROBE_MAX_GAS_V1,
@@ -405,6 +410,39 @@ describe('Bot authorization before a session start', () => {
     await expect(
       checkDecibelBotAuthorizationV1(environment, () => Promise.resolve([])),
     ).resolves.toBe('AGENT_DELEGATION_MISSING');
+  });
+
+  it('refuses a new session when the access ends too soon, but not a running one', async () => {
+    const keystorePath = join(mkdtempSync(join(tmpdir(), 'bot-access-')), 'agent_key_v1.json');
+    const environment = { DECIBEL_AGENT_KEYSTORE_PATH: keystorePath };
+    createDecibelAgentKeystoreV1(keystorePath, SECRET, () => material);
+    const now = 1_000_000;
+    const check = (remainingMs: number, minimumMs?: number) =>
+      checkDecibelBotAuthorizationV1(
+        environment,
+        () =>
+          Promise.resolve([
+            { delegatedAccount: AGENT, permissionType: 'TRADING', expiresAtMs: now + remainingMs },
+          ]),
+        () => now,
+        minimumMs,
+      );
+    const minimum = DECIBEL_BOT_ACCESS_SESSION_MINIMUM_MS_V1;
+    await expect(check(minimum - 1, minimum)).resolves.toBe('AGENT_DELEGATION_ENDS_TOO_SOON');
+    await expect(check(minimum, minimum)).resolves.toBeNull();
+    await expect(check(minimum - 1)).resolves.toBeNull();
+    await expect(check(0)).resolves.toBe('AGENT_DELEGATION_EXPIRED');
+  });
+
+  it('pauses entries in the last hour of the access and once it is gone', () => {
+    const at = (status: 'ACTIVE' | 'EXPIRING_SOON' | 'MISSING', expiresAtMs: number | null) =>
+      getDecibelBotAccessEntryBlockerV1({ status, expiresAtMs, permissionType: null }, 0);
+    const pause = DECIBEL_BOT_ACCESS_ENTRY_PAUSE_MS_V1;
+    expect(getDecibelBotAccessEntryBlockerV1(null, 0)).toBeNull();
+    expect(at('ACTIVE', null)).toBeNull();
+    expect(at('EXPIRING_SOON', pause)).toBeNull();
+    expect(at('EXPIRING_SOON', pause - 1)).toBe('ENTRY_BOT_ACCESS_EXPIRING');
+    expect(at('MISSING', null)).toBe('ENTRY_BOT_ACCESS_EXPIRING');
   });
 });
 

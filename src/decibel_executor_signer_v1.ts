@@ -14,6 +14,7 @@ import {
 } from './decibel_agent_keystore_v1.js';
 import {
   assessDecibelAgentDelegationV1,
+  type decibel_agent_delegation_status_v1,
   type decibel_delegation_v1,
 } from './decibel_agent_delegation_v1.js';
 import { resolveDecibelWalletPathsV1 } from './decibel_wallet_workspace_v1.js';
@@ -48,12 +49,29 @@ export async function checkDecibelBotAuthorizationV1(
   environment: decibel_executor_signer_environment_v1,
   readDelegations: () => Promise<readonly decibel_delegation_v1[]>,
   now: () => number = Date.now,
+  /** Refuse an access that ends sooner; 0 for a session that already runs. */
+  minimumRemainingMs = 0,
 ): Promise<string | null> {
+  const access = await readDecibelBotAccessV1(environment, readDelegations, now);
+  if (access === null) return 'BOT_NOT_AUTHORIZED_CONNECT_WALLET';
+  if (access.status === 'MISSING' || access.status === 'EXPIRED')
+    return `AGENT_DELEGATION_${access.status}`;
+  return access.expiresAtMs !== null && access.expiresAtMs - now() < minimumRemainingMs
+    ? 'AGENT_DELEGATION_ENDS_TOO_SOON'
+    : null;
+}
+
+/** The bot key's access to the subaccount now; null when the wallet has no bot key. */
+export async function readDecibelBotAccessV1(
+  environment: decibel_executor_signer_environment_v1,
+  readDelegations: () => Promise<readonly decibel_delegation_v1[]>,
+  now: () => number = Date.now,
+): Promise<decibel_agent_delegation_status_v1 | null> {
   const keystorePath = resolveDecibelAgentKeystorePathFromEnvironmentV1(environment);
   const record = keystorePath === null ? null : readDecibelAgentKeystoreV1(keystorePath);
-  if (record === null) return 'BOT_NOT_AUTHORIZED_CONNECT_WALLET';
-  const { status } = assessDecibelAgentDelegationV1(await readDelegations(), record.address, now());
-  return status === 'ACTIVE' || status === 'EXPIRING_SOON' ? null : `AGENT_DELEGATION_${status}`;
+  return record === null
+    ? null
+    : assessDecibelAgentDelegationV1(await readDelegations(), record.address, now());
 }
 
 export async function resolveDecibelExecutorSignerV1(

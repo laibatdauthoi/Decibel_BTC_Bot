@@ -13,7 +13,10 @@ import {
   parseDecibelBotPathV1,
   type decibel_running_bots_v1,
 } from './decibel_running_bots_v1.js';
-import { readDecibelDelegationsV1 } from './decibel_agent_delegation_v1.js';
+import {
+  DECIBEL_BOT_ACCESS_SESSION_MINIMUM_MS_V1,
+  readDecibelDelegationsV1,
+} from './decibel_agent_delegation_v1.js';
 import { checkDecibelBotAuthorizationV1 } from './decibel_executor_signer_v1.js';
 import type { decibel_actual_fill_ledger_v1 } from './decibel_actual_fill_truth_v1.js';
 import {
@@ -143,12 +146,16 @@ async function checkSessionStartAuthorization(
   if (!subaccountAddress) return { status: 409, error: 'BOT_NOT_AUTHORIZED_CONNECT_WALLET' };
   try {
     const { MAINNET_CONFIG } = await loadDecibelSdkRuntimeV1();
-    const refusal = await checkDecibelBotAuthorizationV1(context.environment, () =>
-      readDecibelDelegationsV1({
-        tradingHttpUrl: MAINNET_CONFIG.tradingHttpUrl,
-        subaccountAddress,
-        apiKey: context.environment.DECIBEL_NODE_API_KEY,
-      }),
+    const refusal = await checkDecibelBotAuthorizationV1(
+      context.environment,
+      () =>
+        readDecibelDelegationsV1({
+          tradingHttpUrl: MAINNET_CONFIG.tradingHttpUrl,
+          subaccountAddress,
+          apiKey: context.environment.DECIBEL_NODE_API_KEY,
+        }),
+      Date.now,
+      DECIBEL_BOT_ACCESS_SESSION_MINIMUM_MS_V1,
     );
     return refusal === null ? null : { status: 409, error: refusal };
   } catch {

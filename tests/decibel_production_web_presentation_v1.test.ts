@@ -453,6 +453,18 @@ describe('Decibel production web presentation V1', () => {
     expect(alert?.message).toMatch(/TOP UP GAS/);
   });
 
+  it('warns in the bell before the bot access ends and after it ended', () => {
+    const codes = (status: string, expiresAtMs: number | null) =>
+      buildOperatorAlertsV1({ ...alertBase, botAccess: { status, expiresAtMs } }).active.map(
+        (alert) => alert.code,
+      );
+    const later = alertBase.now + 60_000;
+    expect(codes('ACTIVE', later)).toEqual([]);
+    expect(codes('EXPIRING_SOON', later)).toEqual(['BOT_ACCESS_EXPIRING']);
+    expect(codes('EXPIRING_SOON', alertBase.now)).toEqual(['BOT_ACCESS_ENDED']);
+    expect(codes('MISSING', null)).toEqual(['BOT_ACCESS_ENDED']);
+  });
+
   it('maps warning, session interruption, and max-loss states without retaining cleared alerts', () => {
     expect(buildOperatorAlertsV1({ ...alertBase, degraded: true }).active[0]).toMatchObject({
       severity: 'WARNING',

@@ -462,7 +462,7 @@ export type decibel_order_identity_evidence_v1 = Readonly<{
     transactionTimestamp: number;
     transactionVersion?: string;
   }>[];
-  transactionState: 'COMMITTED' | 'NOT_FOUND' | null;
+  transactionState: decibel_transaction_evidence_v1 | null;
 }>;
 type twap_row = Readonly<{
   market: string;
@@ -524,6 +524,9 @@ export function isDecibelTransactionExpirationProvenV1(
   );
 }
 
+/** FAILED: committed, but aborted by the chain, so none of its effects exist. */
+export type decibel_transaction_evidence_v1 = 'COMMITTED' | 'FAILED' | 'NOT_FOUND';
+
 const CapacityTransactionCache = new WeakMap<object, Map<string, Promise<unknown>>>();
 export function createDecibelTransactionEvidenceReaderV1(
   ChainClient: Pick<Aptos, 'getLedgerInfo' | 'getTransactionByHash'>,
@@ -551,7 +554,7 @@ export function createDecibelTransactionEvidenceReaderV1(
   return Object.freeze({
     readTransactionReceipt: async (hash: string): Promise<capacity_receipt_v1 | null> =>
       parseDecibelCapacityReceiptV1(await readRaw(hash), hash, Date.now()),
-    readTransactionByHash: async (hash: string): Promise<'COMMITTED' | 'NOT_FOUND'> => {
+    readTransactionByHash: async (hash: string): Promise<decibel_transaction_evidence_v1> => {
       try {
         const raw = await readRaw(hash);
         if (
@@ -561,7 +564,7 @@ export function createDecibelTransactionEvidenceReaderV1(
           raw.type === 'pending_transaction'
         )
           throw new Error('PRODUCTION_TRANSACTION_PENDING');
-        return 'COMMITTED';
+        return 'success' in raw && raw.success === false ? 'FAILED' : 'COMMITTED';
       } catch (error) {
         const status =
           typeof error === 'object' && error !== null && 'status' in error
@@ -684,7 +687,7 @@ export interface DecibelProductionLiveAuthenticatedReaderV1 {
     expirationTimestampMs: number,
   ): Promise<boolean>;
   readTransactionReceipt?(transactionHash: string): Promise<capacity_receipt_v1 | null>;
-  readTransactionByHash?(transactionHash: string): Promise<'COMMITTED' | 'NOT_FOUND'>;
+  readTransactionByHash?(transactionHash: string): Promise<decibel_transaction_evidence_v1>;
   close?(): Promise<void> | void;
 }
 
@@ -2859,7 +2862,7 @@ export class decibel_production_live_state_source_v1 implements DecibelProductio
 
   public async readTransactionEvidence(
     transactionHash: string,
-  ): Promise<'COMMITTED' | 'NOT_FOUND'> {
+  ): Promise<decibel_transaction_evidence_v1> {
     if (this.Reader.readTransactionByHash === undefined)
       throw new Error('PRODUCTION_RECONCILIATION_TRANSACTION_LOOKUP_UNAVAILABLE');
     return this.Reader.readTransactionByHash(transactionHash);
@@ -3107,10 +3110,12 @@ export class decibel_production_live_state_source_v1 implements DecibelProductio
         );
         if (evidence !== null) return evidence;
       }
-      if (
-        identity.transactionHash !== null &&
-        (await this.Reader.readTransactionByHash?.(identity.transactionHash)) === 'COMMITTED'
-      )
+      const submission =
+        identity.transactionHash === null
+          ? undefined
+          : await this.Reader.readTransactionByHash?.(identity.transactionHash);
+      if (submission === 'FAILED') return 'TRANSACTION_FAILED';
+      if (submission === 'COMMITTED')
         throw new Error('PRODUCTION_ACK_AUTHORITATIVE_VISIBILITY_PENDING');
       throw new Error('PRODUCTION_RECONCILIATION_UNRESOLVABLE_ACK');
     }

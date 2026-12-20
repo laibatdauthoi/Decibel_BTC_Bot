@@ -237,6 +237,13 @@ describe('Capacity evidence producers (synthetic tests, never production evidenc
     expect(await reader.readTransactionByHash('tx')).toBe('COMMITTED');
     expect(await reader.readTransactionReceipt('tx')).toMatchObject({ gasUnits: '2' });
     expect(calls).toBe(1);
+    const aborted = {
+      ...chain,
+      getTransactionByHash: () => Promise.resolve({ type: 'user_transaction', success: false }),
+    } as unknown as typeof chain;
+    expect(
+      await createDecibelTransactionEvidenceReaderV1(aborted).readTransactionByHash('aborted'),
+    ).toBe('FAILED');
     const pending = {
       ...chain,
       getTransactionByHash: () => Promise.resolve({ type: 'pending_transaction' }),

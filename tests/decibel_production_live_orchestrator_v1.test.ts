@@ -7112,6 +7112,68 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
     }
   });
 
+  it('pauses new entries while the bot access is about to end', async () => {
+    const snapshot = twoSidedSnapshot(0, 200);
+    const test = make({ snapshots: [snapshot, snapshot] });
+    try {
+      test.orchestrator.setBotAccess({ status: 'EXPIRED', expiresAtMs: 1, permissionType: null });
+      const { evaluation } = await test.orchestrator.evaluateOnce();
+      expect([evaluation?.bidEligibilityReason, evaluation?.askEligibilityReason]).toEqual([
+        'ENTRY_BOT_ACCESS_EXPIRING',
+        'ENTRY_BOT_ACCESS_EXPIRING',
+      ]);
+    } finally {
+      await test.orchestrator.close();
+    }
+  });
+
+  it('closes a stuck place whose transaction the chain aborted', async () => {
+    const fixture = JSON.parse(readFileSync('tests/fixtures/pid6812_buy_ack_v1.json', 'utf8')) as {
+      intent: Extract<execution_intent_v1, { action: 'PLACE' }>;
+      ackAt: number;
+    };
+    const now = fixture.ackAt;
+    const Source = new decibel_production_live_state_source_v1(
+      {
+        readOrderHistory: () => Promise.resolve([]),
+        readTradeHistory: () => Promise.resolve([]),
+        readTransactionByHash: () => Promise.resolve('FAILED' as const),
+      } as unknown as DecibelProductionLiveAuthenticatedReaderV1,
+      { DECIBEL_SUBACCOUNT_ADDRESS: 'subaccount' },
+      () => now,
+    );
+    const base = makeSnapshot();
+    const test = make({
+      readSnapshot: () =>
+        makeSnapshot({ input: { ...base.input, sessionId: fixture.intent.sessionId, now } }),
+      environment: { DECIBEL_EXECUTOR_DRY_RUN: 'false' },
+      reconcileIntent: (...args) => Source.reconcileIntent(...args),
+    });
+    const { intentId } = fixture.intent;
+    test.journal.prepare(fixture.intent);
+    test.journal.transition(intentId, 'SUBMITTING', now);
+    test.journal.recordOutcome(
+      intentId,
+      {
+        outcome: 'PLACE_TIMEOUT_UNKNOWN',
+        transactionHash: '0xaborted',
+        expirationTimestampMs: now + 20_000,
+      },
+      now,
+    );
+    test.journal.transition(intentId, 'SUBMIT_UNKNOWN', now);
+    test.journal.transition(intentId, 'RECONCILING', now);
+    try {
+      const result = await test.orchestrator.evaluateOnce();
+      expect(result.blocker).toBeNull();
+      expect(test.journal.get(intentId)?.status).toBe('FAILED_DROPPED');
+      expect(test.journal.nonTerminal()).toEqual([]);
+      expect(test.calls()).toBe(0);
+    } finally {
+      await test.orchestrator.close();
+    }
+  });
+
   it('opens from flat only on a side the entry blockers allow', () => {
     const base = twoSidedSnapshot(0, 200);
     const filtered = {

@@ -1,3 +1,4 @@
+import type { decibel_agent_delegation_status_v1 } from './decibel_agent_delegation_v1.js';
 import {
   combineDecibelLifetimeTotalsV1,
   type decibel_overview_lifetime_totals_v1,
@@ -132,6 +133,8 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
     lastMutation: string | null;
     lifecycleBlocker: string | null;
     rateLimitBackoff: boolean;
+    /** The bot key's access to the subaccount in use; null until it was read. */
+    botAccess: decibel_agent_delegation_status_v1 | null;
     authenticatedReadError: string | null;
     lastError: string | null;
     readiness: Readonly<{
@@ -1143,6 +1146,7 @@ export function mapDecibelProductionWebTelemetryV1(
     generatedAt: number;
     lastSuccessfulCycleAt: number | null;
     connectionError: string | null;
+    botAccess?: decibel_agent_delegation_status_v1 | null;
     recoveryBlocker?: string | null;
     protectiveRecoveryAdmission?: Readonly<{ allowed: boolean; blocker: string | null }>;
     authenticatedStateAgeMs?: number | null;
@@ -1538,6 +1542,7 @@ export function mapDecibelProductionWebTelemetryV1(
           : `${latestMutation.action} ${latestMutation.side} ${latestMutation.status}`,
       lifecycleBlocker: reconciliationBlocker ?? input.execution?.blocker ?? null,
       rateLimitBackoff: activeBlockers.includes('PRODUCTION_DECIBEL_HTTP_RATE_LIMITED'),
+      botAccess: input.botAccess ?? null,
       authenticatedReadError: input.connectionError,
       lastError,
       readiness: Object.freeze(

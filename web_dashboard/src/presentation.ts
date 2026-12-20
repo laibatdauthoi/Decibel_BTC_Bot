@@ -337,6 +337,8 @@ export function buildOperatorAlertsV1(
     lossUtilization: number | null;
     /** The bot gas wallet is below its reserve, so new entries are paused. */
     gasEntryPaused?: boolean;
+    /** Trading access of the bot key on the subaccount in use. */
+    botAccess?: Readonly<{ status: string; expiresAtMs: number | null }> | null;
   }>,
 ): Readonly<{ active: readonly operator_alert_v1[]; recent: readonly operator_alert_v1[] }> {
   // Normal waits and routine order confirmation are not alerts (decibel_runtime_condition_v1).
@@ -398,6 +400,27 @@ export function buildOperatorAlertsV1(
         active: true,
       }),
     );
+  const access = input.botAccess ?? null;
+  if (access !== null && access.status !== 'ACTIVE') {
+    const ended =
+      access.status !== 'EXPIRING_SOON' ||
+      (access.expiresAtMs !== null && access.expiresAtMs <= input.now);
+    const endsAt =
+      access.expiresAtMs === null ? '' : ` on ${new Date(access.expiresAtMs).toLocaleString()}`;
+    active.push(
+      Object.freeze({
+        id: 'bot-access',
+        timestamp: input.now,
+        severity: 'WARNING' as const,
+        source: 'WALLET',
+        message: ended
+          ? 'The bot has no trading access to this subaccount. Use CONFIRM in the wallet menu to authorize it again.'
+          : `The bot access to this subaccount ends${endsAt}. Use RENEW in the wallet menu before starting a session.`,
+        code: ended ? 'BOT_ACCESS_ENDED' : 'BOT_ACCESS_EXPIRING',
+        active: true,
+      }),
+    );
+  }
   if (!input.connected || input.degraded)
     active.push(
       Object.freeze({

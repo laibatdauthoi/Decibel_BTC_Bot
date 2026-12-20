@@ -42,6 +42,19 @@ export function isDecibelPreSubmissionRejectionV1(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /Invalid transaction: Type: Validation/i.test(message);
 }
+
+/**
+ * The Aptos SDK throws "Transaction 0x… failed with an error: …" only after it read the
+ * transaction back as committed with success=false. An aborted transaction changes no order,
+ * so this is a rejection too. Seen live on 2026-12-20, when the bot access had expired.
+ */
+export function isDecibelDefiniteRejectionV1(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    isDecibelPreSubmissionRejectionV1(error) ||
+    /^Transaction 0x[0-9a-f]+ failed with an error:/i.test(message)
+  );
+}
 export const DECIBEL_PRODUCTION_CANCEL_TRANSPORT_TIMEOUT_MS_V1 = 20_000;
 const APT_OCTAS_PER_APT = 100_000_000;
 
@@ -408,7 +421,7 @@ export class decibel_external_production_executor_v1 implements DecibelProductio
         subaccountAddr: subaccount,
       });
       this.logSubmissionStage(intent, 'SDK_PLACE_ORDER_COMPLETE', startedAt);
-      if (!result.success && isDecibelPreSubmissionRejectionV1(result.error))
+      if (!result.success && isDecibelDefiniteRejectionV1(result.error))
         return Object.freeze({ outcome: 'PLACE_REJECTED' });
       if (!result.success || !result.orderId)
         return Object.freeze({
@@ -428,8 +441,7 @@ export class decibel_external_production_executor_v1 implements DecibelProductio
       });
     } catch (error) {
       this.logSubmissionFailure(intent, error);
-      if (isDecibelPreSubmissionRejectionV1(error))
-        return Object.freeze({ outcome: 'PLACE_REJECTED' });
+      if (isDecibelDefiniteRejectionV1(error)) return Object.freeze({ outcome: 'PLACE_REJECTED' });
       return Object.freeze({ outcome: 'PLACE_OUTCOME_UNKNOWN' });
     }
   }
@@ -466,8 +478,7 @@ export class decibel_external_production_executor_v1 implements DecibelProductio
       });
     } catch (error) {
       this.logCancelStage(intent, 'SDK_CANCEL_ORDER_ERROR', startedAt, error);
-      if (isDecibelPreSubmissionRejectionV1(error))
-        return Object.freeze({ outcome: 'CANCEL_REJECTED' });
+      if (isDecibelDefiniteRejectionV1(error)) return Object.freeze({ outcome: 'CANCEL_REJECTED' });
       return Object.freeze({ outcome: 'CANCEL_OUTCOME_UNKNOWN' });
     } finally {
       if (Timeout !== undefined) clearTimeout(Timeout);
@@ -502,9 +513,7 @@ export class decibel_external_production_executor_v1 implements DecibelProductio
       });
     } catch (error) {
       return Object.freeze({
-        outcome: isDecibelPreSubmissionRejectionV1(error)
-          ? 'STOP_REJECTED'
-          : 'STOP_OUTCOME_UNKNOWN',
+        outcome: isDecibelDefiniteRejectionV1(error) ? 'STOP_REJECTED' : 'STOP_OUTCOME_UNKNOWN',
         detail: (error instanceof Error ? error.message : String(error)).slice(0, 200),
       });
     }

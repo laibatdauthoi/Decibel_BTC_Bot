@@ -108,6 +108,12 @@ import {
   isDecibelTargetUnwindReasonV1,
   selectDecibelSubmissionSessionStateV1,
 } from './decibel_session_accounting_v1.js';
+import {
+  DECIBEL_BOT_ACCESS_REFRESH_MS_V1,
+  readDecibelDelegationsV1,
+  type decibel_agent_delegation_status_v1,
+} from './decibel_agent_delegation_v1.js';
+import { readDecibelBotAccessV1 } from './decibel_executor_signer_v1.js';
 import { loadDecibelProductionExecutorV1 } from './decibel_production_execution_v1.js';
 import { decibel_production_session_controller_v1 } from './decibel_production_session_controller_v1.js';
 import {
@@ -421,6 +427,25 @@ export async function runDecibelProductionWebV1(
   let lastSuccessfulCycleAt: number | null = null;
   let authenticatedObservedAt: number | null = null;
   let connectionError: string | null = null;
+  let botAccess: decibel_agent_delegation_status_v1 | null = null;
+  /** Keeps the last access on a failed read, so a venue outage neither warns nor unblocks. */
+  const refreshBotAccess = async (): Promise<void> => {
+    if (subaccountInUse === null) return;
+    try {
+      const { MAINNET_CONFIG } = await loadDecibelSdkRuntimeV1();
+      botAccess = await readDecibelBotAccessV1(environment, () =>
+        readDecibelDelegationsV1({
+          tradingHttpUrl: MAINNET_CONFIG.tradingHttpUrl,
+          subaccountAddress: subaccountInUse,
+          apiKey: environment.DECIBEL_NODE_API_KEY,
+        }),
+      );
+    } catch (error) {
+      console.error(
+        `DECIBEL_BOT_ACCESS_READ=FAILED DETAIL=${error instanceof Error ? error.message : 'UNKNOWN'}`,
+      );
+    }
+  };
   let lastAuthenticatedReadError: string | null = null;
   let startupRecoveryResult = 'NOT_ATTEMPTED';
   const Source = sourceOverride ?? createDecibelProductionLiveStateSourceV1({ environment });
@@ -1277,6 +1302,7 @@ export async function runDecibelProductionWebV1(
           RuntimeSupervisor.getSnapshot().runtimeState.domainBlockers.EconomicEvidenceState ??
           'PRODUCTION_ECONOMIC_INITIALIZATION_REQUIRED';
         RuntimeOrchestrator.setEconomicWarming(economicWarming, economicBlocker);
+        RuntimeOrchestrator.setBotAccess(botAccess);
         // Dust blocks new exposure, not authenticated fill/ACK reconciliation.
         // The existing planner/preflight retain the venue minimum and no-flip checks.
         const result = await RuntimeOrchestrator.evaluateOnce();
@@ -1737,6 +1763,7 @@ export async function runDecibelProductionWebV1(
       generatedAt: Date.now(),
       lastSuccessfulCycleAt,
       connectionError,
+      botAccess,
       protectiveRecoveryAdmission:
         SessionController.getState().protectiveOnly && snapshot !== null
           ? assessDecibelProtectiveRecoveryV1(TelemetryJournal, snapshot, Date.now())
@@ -2174,6 +2201,12 @@ export async function runDecibelProductionWebV1(
       )
         attemptStartupRecovery();
     });
+    RuntimeSupervisor.scheduleRecurring(
+      'bot-access-refresh',
+      DECIBEL_BOT_ACCESS_REFRESH_MS_V1,
+      refreshBotAccess,
+      0,
+    );
     RuntimeSupervisor.scheduleRecurring(
       'data-retention',
       60_000,

@@ -138,6 +138,7 @@ type Telemetry = {
     lastMutation: string | null;
     lifecycleBlocker: string | null;
     rateLimitBackoff: boolean;
+    botAccess?: Readonly<{ status: string; expiresAtMs: number | null }> | null;
     lastError: string | null;
     readiness: {
       processReady: boolean;
@@ -1860,6 +1861,7 @@ const App = () => {
     sessionAdmissionError: sessionWarning,
     lastStartAttempt: session?.lastStartAttempt,
     admissionReadinessBlocker: telemetry.runtime.readiness.blockingReason,
+    botAccess: telemetry.runtime.botAccess ?? null,
     gasEntryPaused:
       telemetry.runtime.tradingDecision?.detailedReasons?.includes('ENTRY_GAS_BALANCE_LOW') ??
       false,

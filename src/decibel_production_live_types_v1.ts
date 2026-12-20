@@ -34,6 +34,7 @@ export type decibel_production_live_snapshot_v1 = Readonly<{
   /** While flat: why each side may not open now (trend filter), or null. */
   entryCandleBlockers?: Readonly<{ BUY: string | null; SELL: string | null }> | null;
   /** Set while the gas wallet is below the entry reserve (decibel_gas_reserve_v1). */
+  /** Entry pause: the gas wallet is low, or the bot access is about to end. */
   executionGasBlocker?: string | null;
   /** Candle rules' market structure (decibel_market_structure_v1), built once per cycle. */
   marketStructure?: import('./decibel_market_structure_v1.js').decibel_market_structure_v1;
@@ -253,7 +254,7 @@ export interface DecibelProductionLiveStateSourceV1 {
         transactionTimestamp: number;
         transactionVersion?: string;
       }>[];
-      transactionState: 'COMMITTED' | 'NOT_FOUND' | null;
+      transactionState: 'COMMITTED' | 'FAILED' | 'NOT_FOUND' | null;
     }>
   >;
   readPublicMarketPrice?(): Promise<number>;
