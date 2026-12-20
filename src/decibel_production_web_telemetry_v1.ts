@@ -602,7 +602,9 @@ export async function reconcileAllDecibelAcknowledgedOrdersV1(
             : state === 'EXTERNALLY_NEUTRALIZED' ||
                 state === 'AUTHENTICATED_FLAT_CHECKPOINT_NEUTRALIZED'
               ? 'EXTERNALLY_NEUTRALIZED'
-              : 'APPLIED';
+              : state === 'TRANSACTION_FAILED'
+                ? 'FAILED_DROPPED'
+                : 'APPLIED';
       const terminal = snapshot.terminalOrderEvidence?.find(
         (candidate) =>
           candidate.venueOrderId === row.venueOrderId ||
