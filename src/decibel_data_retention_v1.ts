@@ -112,6 +112,39 @@ export function readDecibelRetentionInputsV1(
   });
 }
 
+/**
+ * Deletes the decision snapshots observed before `cutoffMs`. observed_at has no index, so a
+ * plain time filter reads the whole table (4 GB on 2026-12-24: over a minute at startup).
+ * Snapshots are written in cycle order: a binary search on the primary key finds the first kept
+ * row and only the rows before it are read. The time condition stays, so a newer row is never
+ * deleted even if the order were broken.
+ */
+export function deleteDecibelSnapshotsBeforeV1(
+  journalDb: Database.Database,
+  cutoffMs: number,
+): number {
+  const { low: first, high: last } = journalDb
+    .prepare(
+      'SELECT (SELECT MIN(cycle_sequence) FROM strategy_decision_snapshots) low, (SELECT MAX(cycle_sequence) FROM strategy_decision_snapshots) high',
+    )
+    .get() as { low: number | null; high: number | null };
+  if (first === null || last === null) return 0;
+  const next = journalDb.prepare(
+    'SELECT cycle_sequence sequence, observed_at observedAt FROM strategy_decision_snapshots WHERE cycle_sequence >= ? ORDER BY cycle_sequence LIMIT 1',
+  );
+  let low = first;
+  let high = last + 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const row = next.get(middle) as { sequence: number; observedAt: number } | undefined;
+    if (row === undefined || row.observedAt >= cutoffMs) high = middle;
+    else low = row.sequence + 1;
+  }
+  return journalDb
+    .prepare('DELETE FROM strategy_decision_snapshots WHERE cycle_sequence < ? AND observed_at < ?')
+    .run(low, cutoffMs).changes;
+}
+
 export function applyDecibelRetentionPlanV1(
   sessionDb: Database.Database,
   journalDb: Database.Database,
@@ -128,9 +161,7 @@ export function applyDecibelRetentionPlanV1(
   }
   let deletedSnapshots = 0;
   if (plan.snapshotCutoffMs !== null && tableExists(journalDb, 'strategy_decision_snapshots'))
-    deletedSnapshots = journalDb
-      .prepare('DELETE FROM strategy_decision_snapshots WHERE observed_at < ?')
-      .run(plan.snapshotCutoffMs).changes;
+    deletedSnapshots = deleteDecibelSnapshotsBeforeV1(journalDb, plan.snapshotCutoffMs);
   return Object.freeze({ deletedSessions, deletedSnapshots });
 }
 

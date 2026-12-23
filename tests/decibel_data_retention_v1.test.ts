@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import {
   applyDecibelRetentionPlanV1,
+  deleteDecibelSnapshotsBeforeV1,
   planDecibelDataRetentionV1,
   readDecibelRetentionInputsV1,
   createDecibelIdleRetentionV1,
@@ -115,6 +116,29 @@ describe('data retention against SQLite', () => {
     ).toBe(1);
     sessionDb.close();
     journalDb.close();
+  });
+
+  it('cuts snapshots exactly at the cutoff, with gaps in the cycle numbers', () => {
+    // Cycle numbers with gaps; observed at 10 x the number.
+    const sequences = [3, 4, 9, 10, 11, 40, 41, 500];
+    for (const cutoff of [0, 30, 31, 90, 95, 110, 111, 400, 5_000, 5_001, 9_999]) {
+      const db = new Database(':memory:');
+      db.exec(
+        'CREATE TABLE strategy_decision_snapshots(cycle_sequence INTEGER PRIMARY KEY, snapshot_json TEXT NOT NULL, observed_at INTEGER NOT NULL)',
+      );
+      const insert = db.prepare("INSERT INTO strategy_decision_snapshots VALUES(?,'{}',?)");
+      expect(deleteDecibelSnapshotsBeforeV1(db, cutoff)).toBe(0);
+      for (const sequence of sequences) insert.run(sequence, sequence * 10);
+      const kept = sequences.filter((sequence) => sequence * 10 >= cutoff);
+      expect(deleteDecibelSnapshotsBeforeV1(db, cutoff)).toBe(sequences.length - kept.length);
+      expect(
+        db
+          .prepare('SELECT cycle_sequence FROM strategy_decision_snapshots ORDER BY 1')
+          .pluck()
+          .all(),
+      ).toEqual(kept);
+      db.close();
+    }
   });
 
   it('startup retention logs and never throws on missing tables', () => {
