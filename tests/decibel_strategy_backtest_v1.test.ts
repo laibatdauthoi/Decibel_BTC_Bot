@@ -166,6 +166,27 @@ describe('decibel strategy backtest v1', () => {
     expect(runDecibelStrategyBacktestV1(rows, { ...sized, maxLossUsd: 0.1 }).trips).toHaveLength(0);
   });
 
+  it('blocks both sides while a rebound runs against the trend filter', () => {
+    // 60 bps down over 25 minutes, then 30 bps back up over the next 20.
+    const rows = Array.from({ length: 2_700 }, (_, i) => {
+      const move = i < 1_500 ? (-0.006 * i) / 1_500 : -0.006 + (0.003 * (i - 1_500)) / 1_200;
+      const bid = 100_000 * (1 + move);
+      return { at: start + i * 1000, bid, ask: bid + 0.1 };
+    });
+    const run = (reboundFilter: { lookbackMs: number; minMoveBps: number } | null) =>
+      runDecibelStrategyBacktestV1(rows, {
+        ...config,
+        maxLossUsd: 0.1,
+        trendFilter: { lookbackMs: 50 * 60_000, maxMoveBps: 20 },
+        shortTrendFilter: null,
+        reboundFilter,
+      }).entryBlocks.ENTRY_AGAINST_TREND ?? 0;
+    const without = run(null);
+    expect(without).toBeGreaterThan(0);
+    expect(run({ lookbackMs: 15 * 60_000, minMoveBps: 10 })).toBeGreaterThan(without);
+    expect(run({ lookbackMs: 15 * 60_000, minMoveBps: 100 })).toBe(without);
+  });
+
   it('blocks only the entry side against a large recent move when the trend filter is on', () => {
     // 60 bps down over 30 minutes, one row per second (5-minute range stays under the pause).
     const rows = Array.from({ length: 1_900 }, (_, i) => {

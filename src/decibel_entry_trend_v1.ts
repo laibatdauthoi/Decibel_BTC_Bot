@@ -5,7 +5,7 @@
  * into a long decline is a large loss. No new entry is opened against a move larger than
  * `entry.trendFilter.maxMoveBps` over the last `entry.trendFilter.lookbackMs` (no BUY after a
  * drop, no SELL after a rise), nor against `entry.shortTrendFilter` (one hour); the other side
- * and every exit continue. Without enough candle history the filter does not block (it is a
+ * continues unless the last minutes run against it (`entry.reboundFilter`). Every exit continues. Without enough candle history the filter does not block (it is a
  * loss filter, not a safety control).
  */
 import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
@@ -30,18 +30,55 @@ export function getDecibelTrendMoveBpsV1(
   return ((midpoint - reference.open) / reference.open) * 10_000;
 }
 
-/** Both trend filters (4 hours and 1 hour) applied to the same candles. */
+const CANDLE_MS = 5 * 60_000;
+
+/**
+ * Move in bps from the open of the 5-minute candle that contained `now - lookbackMs` (so up to
+ * one candle further back) to `midpoint`, or null when that candle is missing. A short lookback
+ * needs this: the oldest candle inside 15 minutes can be only 10 minutes old.
+ */
+export function getDecibelReboundMoveBpsV1(
+  candles: readonly decibel_exchange_candle_v1[],
+  midpoint: number,
+  now: number,
+  lookbackMs: number = DECIBEL_STRATEGY_POLICY_V1.entry.reboundFilter.lookbackMs,
+): number | null {
+  if (!(midpoint > 0)) return null;
+  const at = now - lookbackMs;
+  const reference = candles.find((candle) => candle.start <= at && candle.start > at - CANDLE_MS);
+  if (reference === undefined || !(reference.open > 0)) return null;
+  return ((midpoint - reference.open) / reference.open) * 10_000;
+}
+
+/** True when the side the long filter leaves open runs against the most recent move. */
+export function isDecibelReboundConflictV1(
+  longMoveBps: number | null,
+  reboundMoveBps: number | null,
+  minMoveBps: number = DECIBEL_STRATEGY_POLICY_V1.entry.reboundFilter.minMoveBps,
+  maxLongMoveBps: number = DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter.maxMoveBps,
+): boolean {
+  if (longMoveBps === null || reboundMoveBps === null) return false;
+  return (
+    Math.abs(longMoveBps) > maxLongMoveBps &&
+    Math.abs(reboundMoveBps) > minMoveBps &&
+    Math.sign(longMoveBps) !== Math.sign(reboundMoveBps)
+  );
+}
+
+/** Both trend filters (4 hours and 1 hour) and the rebound rule applied to the same candles. */
 export function getDecibelEntryTrendSideBlockersV1(
   candles: readonly decibel_exchange_candle_v1[],
   midpoint: number,
   now: number,
 ): decibel_entry_side_blockers_v1 | null {
   const { trendFilter, shortTrendFilter } = DECIBEL_STRATEGY_POLICY_V1.entry;
-  const [long, short] = [trendFilter, shortTrendFilter].map((filter) =>
-    getDecibelEntryTrendBlockersV1(
-      getDecibelTrendMoveBpsV1(candles, midpoint, now, filter.lookbackMs),
-      filter.maxMoveBps,
-    ),
+  const longMove = getDecibelTrendMoveBpsV1(candles, midpoint, now, trendFilter.lookbackMs);
+  if (isDecibelReboundConflictV1(longMove, getDecibelReboundMoveBpsV1(candles, midpoint, now)))
+    return Object.freeze({ BUY: 'ENTRY_AGAINST_TREND', SELL: 'ENTRY_AGAINST_TREND' });
+  const long = getDecibelEntryTrendBlockersV1(longMove, trendFilter.maxMoveBps);
+  const short = getDecibelEntryTrendBlockersV1(
+    getDecibelTrendMoveBpsV1(candles, midpoint, now, shortTrendFilter.lookbackMs),
+    shortTrendFilter.maxMoveBps,
   );
   if (!long || !short) return long ?? short ?? null;
   return Object.freeze({ BUY: long.BUY ?? short.BUY, SELL: long.SELL ?? short.SELL });

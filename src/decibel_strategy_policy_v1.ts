@@ -67,6 +67,12 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
      * loss per volume and 5% less volume, worst trip -8.91 -> -5.28 USD; 30-60 minutes with
      * 20-80 bps all beat no filter. */
     shortTrendFilter: Object.freeze({ lookbackMs: 60 * 60_000, maxMoveBps: 50 }),
+    /** While trendFilter leaves only one side, that side also waits when the price moved more
+     * than minMoveBps against it over lookbackMs: the two horizons disagree (2026-12-23, operator
+     * approved). Live 2026-12-23 every entry was a SELL into a rebound after an overnight drop.
+     * Backtest 16/09-23/12: -2.66 -> -2.65 bps with about 1% less volume, so no measurable
+     * gain; kept as an operator choice. */
+    reboundFilter: Object.freeze({ lookbackMs: 15 * 60_000, minMoveBps: 10 }),
     /** No flat entry into order book pressure (decibel_entry_depth_v1): no BUY while the top-5
      * depth imbalance averaged over lookbackMs is below -maxAgainstImbalance, no SELL while it
      * is above +maxAgainstImbalance. Live trial from 2026-12-14, not backtested (the recorded

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getDecibelEntryTrendBlockersV1,
   getDecibelEntryTrendSideBlockersV1,
+  getDecibelReboundMoveBpsV1,
   getDecibelTrendMoveBpsV1,
 } from '../src/decibel_entry_trend_v1.js';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
@@ -75,6 +76,35 @@ describe('Entry trend filter', () => {
       BUY: 'ENTRY_AGAINST_TREND',
       SELL: 'ENTRY_AGAINST_TREND',
     });
+  });
+
+  it('waits on both sides when the last 15 minutes run against the 4 hour move', () => {
+    expect(DECIBEL_STRATEGY_POLICY_V1.entry.reboundFilter).toEqual({
+      lookbackMs: 15 * 60_000,
+      minMoveBps: 10,
+    });
+    const both = { BUY: 'ENTRY_AGAINST_TREND', SELL: 'ENTRY_AGAINST_TREND' };
+    const path = (start: number, end: number) =>
+      candles.map((candle, i) => ({ ...candle, open: i < 24 ? start : end }));
+    // Down 200 bps in 4 hours: only SELL is left, until the price is up 10 bps in 15 minutes.
+    const drop = path(100_000, 98_000);
+    expect(getDecibelEntryTrendSideBlockersV1(drop, 98_050, now)?.SELL).toBeNull();
+    expect(getDecibelEntryTrendSideBlockersV1(drop, 98_150, now)).toEqual(both);
+    // The mirror case after a rise, and no rule when both horizons agree or the trend is small.
+    const rise = path(100_000, 102_000);
+    expect(getDecibelEntryTrendSideBlockersV1(rise, 101_850, now)).toEqual(both);
+    expect(getDecibelEntryTrendSideBlockersV1(rise, 102_150, now)?.BUY).toBeNull();
+    expect(getDecibelEntryTrendSideBlockersV1(path(100_000, 99_000), 99_150, now)).toBeNull();
+  });
+
+  it('reads the 15 minute move at every point of a 5-minute candle', () => {
+    for (let offset = 0; offset < FIVE_MINUTES; offset += 30_000) {
+      // The newest candle is still open, as in the live feed.
+      const live = [...candles, { ...candles[47]!, start: now, open: 99_520 }];
+      expect(getDecibelReboundMoveBpsV1(live, 99_550, now + offset)).toBeCloseTo(0, 6);
+    }
+    expect(getDecibelReboundMoveBpsV1(candles.slice(-2), 99_550, now)).toBeNull();
+    expect(getDecibelReboundMoveBpsV1([], 99_550, now)).toBeNull();
   });
 
   it('is a normal entry wait for the dashboard, not a fault', () => {

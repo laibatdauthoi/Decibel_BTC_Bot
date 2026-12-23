@@ -46,6 +46,11 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
    50 bps over the last hour, because after a time exit the bot kept re-entering a decline that
    was still below the 4-hour limit. Backtest 16/09-16/12: about 5% less loss per volume, about 5%
    less volume, worst trip -8.91 -> -5.28 USD. The backtest flag `--no-short-trend` removes it.
+   **Rebound rule** (`entry.reboundFilter`, 2026-12-23): while the 4-hour filter leaves only one
+   side, that side waits too when the price moved more than 10 bps against it over the last 15
+   minutes, measured from the open of the 5-minute candle of that moment. Live on 2026-12-23
+   every entry was a SELL into a rebound after an overnight drop. Backtest 16/09-23/12: no
+   measurable gain (-2.66 -> -2.65 bps), about 1% less volume. The backtest flag `--no-rebound` removes it.
 3. **Gas reserve.** No new entry or DCA while the gas wallet holds < 0.1 APT
    (`ENTRY_GAS_BALANCE_LOW`). Exits are never blocked.
 4. **Size.** Preferred entry = target × 3/20, raised to the venue minimum, floored to the lot,

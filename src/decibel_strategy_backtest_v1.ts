@@ -12,6 +12,7 @@
  * trades above P. Max Loss and data gaps (a restart in production) close at the touch with
  * the taker fee. Fees are charged on every fill.
  */
+import { isDecibelReboundConflictV1 } from './decibel_entry_trend_v1.js';
 import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
 import { DECIBEL_CAPACITY_POLICY_V1 } from './decibel_capacity_policy_v1.js';
 import { isDecibelDCAMomentumSettledV1 } from './decibel_dca_v1.js';
@@ -47,6 +48,8 @@ export type decibel_backtest_config_v1 = Readonly<{
   trendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
   /** The same rule over a shorter lookback. */
   shortTrendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
+  /** No entry on either side while `trendFilter` and this shorter move disagree. */
+  reboundFilter: Readonly<{ lookbackMs: number; minMoveBps: number }> | null;
   /**
    * Research variant (off by default): the entry size shrinks by referenceRangeBps / range
    * (5-minute range) above the reference, down to `minimumFraction` of the entry size.
@@ -79,6 +82,8 @@ export const DECIBEL_BACKTEST_DEFAULT_CONFIG_V1: decibel_backtest_config_v1 = Ob
   // Production entry trend filter since 2026-11-24; `--no-trend` turns it off.
   trendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter,
   shortTrendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.shortTrendFilter,
+  // Production since 2026-12-23; `--no-rebound` turns it off.
+  reboundFilter: DECIBEL_STRATEGY_POLICY_V1.entry.reboundFilter,
   // Production sizing since 2026-11-22; `--no-vol-size` turns it off.
   volatilitySizing: DECIBEL_STRATEGY_POLICY_V1.entry.volatilitySizing,
   entrySizeFromRiskCapacity: false,
@@ -293,6 +298,19 @@ export function runDecibelStrategyBacktestV1(
           },
         ],
   );
+  // Midpoints at 5-minute candle opens, as production reads the rebound from venue candles.
+  const candleOpens = new Map<number, number>();
+  const isReboundConflict = (now: number, midpoint: number): boolean => {
+    const { trendFilter, reboundFilter } = config;
+    if (trendFilter === null || reboundFilter === null) return false;
+    const open = candleOpens.get(Math.floor((now - reboundFilter.lookbackMs) / 300_000));
+    return isDecibelReboundConflictV1(
+      trends[0]!.move,
+      open === undefined ? null : ((midpoint - open) / open) * 10_000,
+      reboundFilter.minMoveBps,
+      trendFilter.maxMoveBps,
+    );
+  };
   const updateTrendMoves = (now: number, midpoint: number): void => {
     for (const trend of trends) {
       const { filter, samples: history } = trend;
@@ -321,6 +339,8 @@ export function runDecibelStrategyBacktestV1(
     }
     previousAt = now;
     samples.push({ at: now, midpoint: (row.bid + row.ask) / 2 });
+    const candle = Math.floor(now / 300_000);
+    if (!candleOpens.has(candle)) candleOpens.set(candle, (row.bid + row.ask) / 2);
     for (const trend of trends)
       if ((trend.samples.at(-1)?.at ?? -Infinity) <= now - 10_000)
         trend.samples.push({ at: now, midpoint: (row.bid + row.ask) / 2 });
@@ -407,11 +427,14 @@ export function runDecibelStrategyBacktestV1(
           ? sizeBase
           : sizeBase * Math.max(sizing.minimumFraction, sizing.referenceRangeBps / range);
       updateTrendMoves(now, (row.bid + row.ask) / 2);
+      const reboundConflict = isReboundConflict(now, (row.bid + row.ask) / 2);
       for (const side of ['BUY', 'SELL'] as const) {
-        const against = trends.some(
-          ({ move, filter }) =>
-            move !== null && (side === 'BUY' ? -move : move) > filter.maxMoveBps,
-        );
+        const against =
+          reboundConflict ||
+          trends.some(
+            ({ move, filter }) =>
+              move !== null && (side === 'BUY' ? -move : move) > filter.maxMoveBps,
+          );
         const reason = !paused
           ? against
             ? 'ENTRY_AGAINST_TREND'
