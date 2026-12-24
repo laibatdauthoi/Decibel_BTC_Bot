@@ -51,6 +51,10 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
    minutes, measured from the open of the 5-minute candle of that moment. Live on 2026-12-23
    every entry was a SELL into a rebound after an overnight drop. Backtest 16/09-23/12: no
    measurable gain (-2.66 -> -2.65 bps), about 1% less volume. The backtest flag `--no-rebound` removes it.
+   **Chase filter** (`entry.chaseFilter`, 2026-12-24): no entry along a move above 80 bps over the
+   last hour either (`ENTRY_CHASES_MOVE`; no BUY after a large rise, no SELL after a large drop).
+   The one-hour filter already blocks the other side, so the bot waits until the hour calms down.
+   Backtest 16/09-24/12: -2.68 -> -2.66 bps, about 4% less volume, within noise. The backtest flag `--no-chase-filter` removes it.
 3. **Gas reserve.** No new entry or DCA while the gas wallet holds < 0.1 APT
    (`ENTRY_GAS_BALANCE_LOW`). Exits are never blocked.
 4. **Size.** Preferred entry = target × 3/20, raised to the venue minimum, floored to the lot,

@@ -48,6 +48,8 @@ export type decibel_backtest_config_v1 = Readonly<{
   trendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
   /** The same rule over a shorter lookback. */
   shortTrendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
+  /** No entry along a move larger than `maxMoveBps` over `lookbackMs`. */
+  chaseFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
   /** No entry on either side while `trendFilter` and this shorter move disagree. */
   reboundFilter: Readonly<{ lookbackMs: number; minMoveBps: number }> | null;
   /**
@@ -82,6 +84,8 @@ export const DECIBEL_BACKTEST_DEFAULT_CONFIG_V1: decibel_backtest_config_v1 = Ob
   // Production entry trend filter since 2026-11-24; `--no-trend` turns it off.
   trendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter,
   shortTrendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.shortTrendFilter,
+  // Production since 2026-12-24; `--no-chase-filter` turns it off.
+  chaseFilter: DECIBEL_STRATEGY_POLICY_V1.entry.chaseFilter,
   // Production since 2026-12-23; `--no-rebound` turns it off.
   reboundFilter: DECIBEL_STRATEGY_POLICY_V1.entry.reboundFilter,
   // Production sizing since 2026-11-22; `--no-vol-size` turns it off.
@@ -287,12 +291,18 @@ export function runDecibelStrategyBacktestV1(
       10_000);
 
   // Coarse midpoint history per trend filter (one sample per 10 s).
-  const trends = [config.trendFilter, config.shortTrendFilter].flatMap((filter) =>
+  const trends = [
+    { filter: config.trendFilter, reason: 'ENTRY_AGAINST_TREND', sign: 1 },
+    { filter: config.shortTrendFilter, reason: 'ENTRY_AGAINST_TREND', sign: 1 },
+    { filter: config.chaseFilter, reason: 'ENTRY_CHASES_MOVE', sign: -1 },
+  ].flatMap(({ filter, reason, sign }) =>
     filter === null
       ? []
       : [
           {
             filter,
+            reason,
+            sign,
             samples: [] as Array<{ at: number; midpoint: number }>,
             move: null as number | null,
           },
@@ -430,16 +440,13 @@ export function runDecibelStrategyBacktestV1(
       const reboundConflict = isReboundConflict(now, (row.bid + row.ask) / 2);
       for (const side of ['BUY', 'SELL'] as const) {
         const against =
-          reboundConflict ||
-          trends.some(
-            ({ move, filter }) =>
-              move !== null && (side === 'BUY' ? -move : move) > filter.maxMoveBps,
-          );
-        const reason = !paused
-          ? against
-            ? 'ENTRY_AGAINST_TREND'
-            : null
-          : 'ENTRY_VOLATILITY_PAUSE';
+          (reboundConflict ? 'ENTRY_AGAINST_TREND' : null) ??
+          trends.find(
+            ({ move, filter, sign }) =>
+              move !== null && sign * (side === 'BUY' ? -move : move) > filter.maxMoveBps,
+          )?.reason ??
+          null;
+        const reason = paused ? 'ENTRY_VOLATILITY_PAUSE' : against;
         const capacity = config.entrySizeFromRiskCapacity
           ? restingEntrySizeUsd < config.minimumEntryUsd
             ? 'RISK_BLOCKED'

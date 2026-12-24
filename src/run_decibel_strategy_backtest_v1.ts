@@ -101,6 +101,9 @@ function parseBacktestArgumentsV1(argv: readonly string[]): parsed_arguments_v1 
       case '--no-short-trend':
         config = { ...config, shortTrendFilter: null };
         break;
+      case '--no-chase-filter':
+        config = { ...config, chaseFilter: null };
+        break;
       case '--no-rebound':
         config = { ...config, reboundFilter: null };
         break;

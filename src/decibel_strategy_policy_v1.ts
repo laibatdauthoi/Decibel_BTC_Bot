@@ -67,6 +67,12 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
      * loss per volume and 5% less volume, worst trip -8.91 -> -5.28 USD; 30-60 minutes with
      * 20-80 bps all beat no filter. */
     shortTrendFilter: Object.freeze({ lookbackMs: 60 * 60_000, maxMoveBps: 50 }),
+    /** No flat entry along a move above maxMoveBps over lookbackMs either (no BUY after a large
+     * rise, no SELL after a large drop; 2026-12-24, operator approved). shortTrendFilter already
+     * blocks the other side, so the bot waits until the hour calms down. Live 16-24/12: 14 such
+     * entries at -7.6 bps against -3.3 overall. Backtest 16/09-24/12: -2.68 -> -2.66 bps with
+     * about 4% less volume, within noise; kept as an operator choice. */
+    chaseFilter: Object.freeze({ lookbackMs: 60 * 60_000, maxMoveBps: 80 }),
     /** While trendFilter leaves only one side, that side also waits when the price moved more
      * than minMoveBps against it over lookbackMs: the two horizons disagree (2026-12-23, operator
      * approved). Live 2026-12-23 every entry was a SELL into a rebound after an overnight drop.

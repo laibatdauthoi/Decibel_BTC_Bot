@@ -5,7 +5,8 @@
  * into a long decline is a large loss. No new entry is opened against a move larger than
  * `entry.trendFilter.maxMoveBps` over the last `entry.trendFilter.lookbackMs` (no BUY after a
  * drop, no SELL after a rise), nor against `entry.shortTrendFilter` (one hour); the other side
- * continues unless the last minutes run against it (`entry.reboundFilter`). Every exit continues. Without enough candle history the filter does not block (it is a
+ * continues unless the last minutes run against it (`entry.reboundFilter`)
+ * or the last hour already ran far along it (`entry.chaseFilter`). Every exit continues. Without enough candle history the filter does not block (it is a
  * loss filter, not a safety control).
  */
 import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
@@ -65,8 +66,45 @@ export function isDecibelReboundConflictV1(
   );
 }
 
-/** Both trend filters (4 hours and 1 hour) and the rebound rule applied to the same candles. */
+/** Blocks the side that would follow a move above the limit; null when neither side does. */
+export function getDecibelEntryChaseBlockersV1(
+  moveBps: number | null,
+  maxMoveBps: number = DECIBEL_STRATEGY_POLICY_V1.entry.chaseFilter.maxMoveBps,
+): decibel_entry_side_blockers_v1 | null {
+  if (moveBps === null || !(Math.abs(moveBps) > maxMoveBps)) return null;
+  return Object.freeze({
+    BUY: moveBps > 0 ? 'ENTRY_CHASES_MOVE' : null,
+    SELL: moveBps < 0 ? 'ENTRY_CHASES_MOVE' : null,
+  });
+}
+
+/** Both trend filters, the rebound rule and the chase filter applied to the same candles. */
 export function getDecibelEntryTrendSideBlockersV1(
+  candles: readonly decibel_exchange_candle_v1[],
+  midpoint: number,
+  now: number,
+): decibel_entry_side_blockers_v1 | null {
+  const chase = getDecibelEntryChaseBlockersV1(
+    getDecibelTrendMoveBpsV1(
+      candles,
+      midpoint,
+      now,
+      DECIBEL_STRATEGY_POLICY_V1.entry.chaseFilter.lookbackMs,
+    ),
+  );
+  return mergeBlockers(getTrendBlockers(candles, midpoint, now), chase);
+}
+
+/** Combines two per-side blocker sets; the first reason wins on a side both block. */
+function mergeBlockers(
+  first: decibel_entry_side_blockers_v1 | null,
+  second: decibel_entry_side_blockers_v1 | null,
+): decibel_entry_side_blockers_v1 | null {
+  if (!first || !second) return first ?? second;
+  return Object.freeze({ BUY: first.BUY ?? second.BUY, SELL: first.SELL ?? second.SELL });
+}
+
+function getTrendBlockers(
   candles: readonly decibel_exchange_candle_v1[],
   midpoint: number,
   now: number,
@@ -80,8 +118,7 @@ export function getDecibelEntryTrendSideBlockersV1(
     getDecibelTrendMoveBpsV1(candles, midpoint, now, shortTrendFilter.lookbackMs),
     shortTrendFilter.maxMoveBps,
   );
-  if (!long || !short) return long ?? short ?? null;
-  return Object.freeze({ BUY: long.BUY ?? short.BUY, SELL: long.SELL ?? short.SELL });
+  return mergeBlockers(long, short);
 }
 
 /** Per-side blocker for a flat entry against the recent trend; null when neither side is. */

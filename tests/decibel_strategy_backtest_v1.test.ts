@@ -167,6 +167,20 @@ describe('decibel strategy backtest v1', () => {
     expect(runDecibelStrategyBacktestV1(rows, { ...sized, maxLossUsd: 0.1 }).trips).toHaveLength(0);
   });
 
+  it('blocks only the side along a large move when the chase filter is on', () => {
+    // 60 bps down over 30 minutes: SELL would follow it, BUY would not.
+    const rows = Array.from({ length: 1_900 }, (_, i) => {
+      const bid = 100_000 * (1 - (0.006 * Math.min(i, 1_800)) / 1_800);
+      return { at: start + i * 1000, bid, ask: bid + 0.1 };
+    });
+    const run = (chaseFilter: { lookbackMs: number; maxMoveBps: number } | null) =>
+      runDecibelStrategyBacktestV1(rows, { ...config, maxLossUsd: 0.1, chaseFilter });
+    const filtered = run({ lookbackMs: 30 * 60_000, maxMoveBps: 40 });
+    expect(filtered.entryBlocks.ENTRY_CHASES_MOVE).toBeGreaterThan(0);
+    expect(filtered.entryBlocks.RISK_BLOCKED).toBeGreaterThan(filtered.cycles);
+    expect(run(null).entryBlocks.ENTRY_CHASES_MOVE).toBe(undefined);
+  });
+
   it('blocks both sides while a rebound runs against the trend filter', () => {
     // 60 bps down over 25 minutes, then 30 bps back up over the next 20.
     const rows = Array.from({ length: 2_700 }, (_, i) => {

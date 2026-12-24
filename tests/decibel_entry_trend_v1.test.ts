@@ -78,6 +78,31 @@ describe('Entry trend filter', () => {
     });
   });
 
+  it('does not follow a move above 80 bps over the last hour', () => {
+    expect(DECIBEL_STRATEGY_POLICY_V1.entry.chaseFilter).toEqual({
+      lookbackMs: 60 * 60_000,
+      maxMoveBps: 80,
+    });
+    const flat = candles.map((candle) => ({ ...candle, open: 100_000 }));
+    // 79 bps: only the side against the move waits; 81 bps: the side along it waits too.
+    expect(getDecibelEntryTrendSideBlockersV1(flat, 99_210, now)?.SELL).toBeNull();
+    expect(getDecibelEntryTrendSideBlockersV1(flat, 99_190, now)).toEqual({
+      BUY: 'ENTRY_AGAINST_TREND',
+      SELL: 'ENTRY_CHASES_MOVE',
+    });
+    expect(getDecibelEntryTrendSideBlockersV1(flat, 100_790, now)?.BUY).toBeNull();
+    expect(getDecibelEntryTrendSideBlockersV1(flat, 100_810, now)).toEqual({
+      BUY: 'ENTRY_CHASES_MOVE',
+      SELL: 'ENTRY_AGAINST_TREND',
+    });
+    // A wait like the other entry filters: exits continue.
+    expect(classifyDecibelRuntimeConditionV1('ENTRY_CHASES_MOVE')).toBe('WAITING');
+    expect(isDecibelEntryOnlyReasonV1('ENTRY_CHASES_MOVE')).toBe(true);
+    expect(describeDecibelRuntimeConditionV1('ENTRY_CHASES_MOVE')).toMatch(
+      /80 bps in the last 60 minutes/,
+    );
+  });
+
   it('waits on both sides when the last 15 minutes run against the 4 hour move', () => {
     expect(DECIBEL_STRATEGY_POLICY_V1.entry.reboundFilter).toEqual({
       lookbackMs: 15 * 60_000,
