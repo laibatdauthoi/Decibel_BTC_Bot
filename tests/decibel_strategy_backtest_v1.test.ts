@@ -129,8 +129,9 @@ describe('decibel strategy backtest v1', () => {
     // 1 bps against: the TP waits at break-even (+2 bps gross, -1 bps net) and fills there.
     expect(run(99_990)).toHaveLength(0);
     expect(run(99_999).map((trip) => Math.round(trip.netBps))).toEqual([-1]);
-    // 20 bps against: no wait, it closes at the market.
-    expect(run(99_800).map((trip) => Math.round(trip.netBps))).toEqual([-23]);
+    // 20 bps against it still waits; 40 bps against it closes at the market.
+    expect(run(99_800)).toHaveLength(0);
+    expect(run(99_600).map((trip) => Math.round(trip.netBps))).toEqual([-43]);
   });
 
   it('scales bps by the range and overrides policy fields by path', () => {

@@ -11121,9 +11121,9 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
       );
       const late = waiting(10 * 60_000);
       expect(planDecibelPatientTPV1(late, side).targetPrice).toBeCloseTo(makerOf(late), 6);
-      // ... or at once when the loss passes 10 bps (75.7 USD).
-      expect(planDecibelPatientTPV1(waiting(6 * 60_000, 75770), side).targetPrice).toBeNull();
-      const lost = waiting(6 * 60_000, 75780);
+      // ... or at once when the loss passes 30 bps (227.1 USD).
+      expect(planDecibelPatientTPV1(waiting(6 * 60_000, 75927), side).targetPrice).toBeNull();
+      const lost = waiting(6 * 60_000, 75928);
       expect(planDecibelPatientTPV1(lost, side).targetPrice).toBeCloseTo(makerOf(lost), 6);
       // The market already beyond break-even: rest at the maker price, never through it.
       const better = at(5 * 60_000, 75670);
@@ -11258,7 +11258,8 @@ describe('Unified deterministic TRADE / WAIT / STOP', () => {
   it.each([1, -1])(
     'time exit: the orchestrator cancels the old TP to reprice it (%s)',
     async (sign) => {
-      const snapshot = adaptiveTPFixture(sign, 60000, 6 * 60_000);
+      // Past the break-even wait.
+      const snapshot = adaptiveTPFixture(sign, 60000, 11 * 60_000);
       const side = sign < 0 ? 'BUY' : 'SELL';
       // The maker price itself, where the R steps would only go part of the way.
       expect(planDecibelPatientTPV1(snapshot, side).targetPrice).toBeCloseTo(
