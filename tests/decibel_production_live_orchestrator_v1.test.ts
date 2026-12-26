@@ -4734,6 +4734,61 @@ describe('Decibel production live orchestrator V1', () => {
     },
   );
 
+  it('plans no entry on either side shortly after a large loss', async () => {
+    const now = 1_800_000_000_000;
+    const base = makeSnapshot();
+    const fill = (index: number, side: 'BUY' | 'SELL', price: number) => ({
+      venueFillId: `fill-${index}`,
+      venueOrderId: `order-${index}`,
+      localExecutionRequestId: `local-${index}`,
+      marketAddress: DECIBEL_BTC_USD_MARKET_ADDRESS_V1,
+      side,
+      executedPrice: price,
+      executedBaseQuantity: 1,
+      executedUsdNotional: price,
+      makerOrTaker: 'MAKER' as const,
+      receivedAt: new Date(now),
+      venueTimestamp: new Date(now - 60_000),
+      fee: { availability: 'AVAILABLE' as const, amount: 0, currency: 'USD' },
+      rebate: { availability: 'UNAVAILABLE' as const, amount: null, currency: null },
+      executionProvenance: 'AUTHENTICATED_OWN_FILL_STREAM' as const,
+    });
+    const application = (index: number, inventoryBefore: number, inventoryAfter: number) => ({
+      applicationId: `application-${index}`,
+      venueFillId: `fill-${index}`,
+      venueOrderId: `order-${index}`,
+      side: index === 0 ? ('BUY' as const) : ('SELL' as const),
+      appliedAt: new Date(now),
+      fillPrice: 100,
+      fillQuantity: 1,
+      inventoryBefore,
+      inventoryAfter,
+      provenance: 'ACTUAL_EXECUTION' as const,
+    });
+    const test = make({ snapshots: [base] });
+    const blockersFor = (exitPrice: number, inventory = 0) =>
+      (
+        test.orchestrator as unknown as { withPriceRange(s: typeof base): typeof base }
+      ).withPriceRange({
+        ...base,
+        input: {
+          ...base.input,
+          now,
+          actualInventoryBase: inventory,
+          actualFillLedger: {
+            ...base.input.actualFillLedger,
+            fills: [fill(0, 'BUY', 100), fill(1, 'SELL', exitPrice)],
+            applications: [application(0, 0, 1), application(1, 1, 0)],
+          },
+        },
+      }).entryCandleBlockers ?? null;
+    expect(blockersFor(99.5)).toEqual({ BUY: 'ENTRY_LOSS_PAUSE', SELL: 'ENTRY_LOSS_PAUSE' });
+    expect(blockersFor(99.7)).toBeNull();
+    // With a position open the exit side must stay free.
+    expect(blockersFor(99.5, 0.5)).toBeNull();
+    await test.orchestrator.close();
+  });
+
   it.each([
     ['ask-heavy', -0.8, 'BUY'],
     ['bid-heavy', 0.8, 'SELL'],

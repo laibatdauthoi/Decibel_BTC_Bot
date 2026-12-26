@@ -28,7 +28,7 @@ export const DECIBEL_RECONCILING_ESCALATION_MS_V1 = 60_000;
  * them for a position reduction (see `entryCapacityOnly` in decibel_trading_decision_v1).
  */
 const ENTRY_ONLY_REASON_PATTERN_V1 =
-  /^(?:RISK_BLOCKED|ENTRY_CYCLE_[A-Z_]+|DCA_[A-Z_]+|ENTRY_EXCEEDS_REMAINING_TARGET|ENTRY_VOLATILITY_PAUSE|ENTRY_GAS_BALANCE_LOW|ENTRY_BOT_ACCESS_EXPIRING|ENTRY_AGAINST_TREND|ENTRY_CHASES_MOVE|ENTRY_AGAINST_BOOK|NO_NEW_QUOTE_HEADROOM|QUOTE_CAPACITY_BELOW_MINIMUM_ORDER|INSUFFICIENT_LEVERAGED_BUYING_POWER|MINIMUM_NOTIONAL_EXCEEDS_MAXIMUM_NOTIONAL)$/;
+  /^(?:RISK_BLOCKED|ENTRY_CYCLE_[A-Z_]+|DCA_[A-Z_]+|ENTRY_EXCEEDS_REMAINING_TARGET|ENTRY_VOLATILITY_PAUSE|ENTRY_GAS_BALANCE_LOW|ENTRY_BOT_ACCESS_EXPIRING|ENTRY_AGAINST_TREND|ENTRY_CHASES_MOVE|ENTRY_LOSS_PAUSE|ENTRY_AGAINST_BOOK|NO_NEW_QUOTE_HEADROOM|QUOTE_CAPACITY_BELOW_MINIMUM_ORDER|INSUFFICIENT_LEVERAGED_BUYING_POWER|MINIMUM_NOTIONAL_EXCEEDS_MAXIMUM_NOTIONAL)$/;
 
 /** Stale or unverified sizing evidence: skipped for a proven reduction candidate only. */
 const CAPACITY_EVIDENCE_REASON_PATTERN_V1 =
@@ -235,6 +235,7 @@ const MEANINGS_V1: Readonly<Record<string, string>> = Object.freeze({
     'The bot access to this subaccount is gone or ends within an hour. New entries are paused; renew it in the wallet menu.',
   ENTRY_AGAINST_TREND: `Trend filter: the price moved more than ${POLICY_V1.entry.trendFilter.maxMoveBps} bps in the last ${POLICY_V1.entry.trendFilter.lookbackMs / 3_600_000} hours, or more than ${POLICY_V1.entry.shortTrendFilter.maxMoveBps} bps in the last hour. No entry against that move; the other side waits too while the last ${POLICY_V1.entry.reboundFilter.lookbackMs / 60_000} minutes run more than ${POLICY_V1.entry.reboundFilter.minMoveBps} bps against it. Exits continue.`,
   ENTRY_CHASES_MOVE: `The price already moved more than ${POLICY_V1.entry.chaseFilter.maxMoveBps} bps in the last ${POLICY_V1.entry.chaseFilter.lookbackMs / 60_000} minutes. No entry that follows this move until it calms down; exits continue.`,
+  ENTRY_LOSS_PAUSE: `The last trade lost ${POLICY_V1.entry.lossPause.minLossUsd} USD or more. No new entry for ${POLICY_V1.entry.lossPause.minMs / 60_000} minutes, then until the 5-minute price range is below ${POLICY_V1.entry.lossPause.calmRangeBps} bps, at most ${POLICY_V1.entry.lossPause.maxMs / 60_000} minutes in total.`,
   ENTRY_AGAINST_BOOK: `Order book filter: the top-5 depth leaned more than ${POLICY_V1.entry.depthFilter.maxAgainstImbalance * 100}% against this side over the last ${POLICY_V1.entry.depthFilter.lookbackMs / 1_000} seconds. No entry into that pressure; the other side and exits continue.`,
   ENTRY_VOLATILITY_PAUSE: `The 5-minute price range is above ${POLICY_V1.entry.volatilityPauseBps} bps. New entries and DCA are paused until it calms down; exits continue.`,
   NO_NEW_QUOTE_HEADROOM: 'No free margin for another entry. Resting orders and the TP continue.',

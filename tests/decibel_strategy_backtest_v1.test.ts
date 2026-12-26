@@ -167,6 +167,26 @@ describe('decibel strategy backtest v1', () => {
     expect(runDecibelStrategyBacktestV1(rows, { ...sized, maxLossUsd: 0.1 }).trips).toHaveLength(0);
   });
 
+  it('does not open a new entry while the loss pause holds', () => {
+    // The BUY fills, the price falls 6% and the Max Loss closes it. For the
+    // next 10 minutes either the volatility pause or the loss pause blocks both sides.
+    const rows = [
+      ...flatBook(start, 5, 100_000),
+      { at: start + 5_000, bid: 99_999.9, ask: 100_000 },
+      ...flatBook(start + 6_000, 1_200, 94_000),
+    ];
+    const run = (lossPause: typeof config.lossPause) =>
+      runDecibelStrategyBacktestV1(rows, { ...config, lossPause });
+    const rule = { minLossUsd: 0.1, minMs: 10 * 60_000, calmRangeBps: 12, maxMs: 60 * 60_000 };
+    expect(run(rule).trips[0]!.netPnlUsd).toBeLessThan(-0.1);
+    expect(run(rule).trips).toHaveLength(1);
+    const { ENTRY_LOSS_PAUSE = 0, ENTRY_VOLATILITY_PAUSE = 0 } = run(rule).entryBlocks;
+    expect(ENTRY_LOSS_PAUSE).toBeGreaterThan(0);
+    expect(Math.abs(ENTRY_LOSS_PAUSE + ENTRY_VOLATILITY_PAUSE - 2 * 600)).toBeLessThanOrEqual(4);
+    expect(run({ ...rule, minLossUsd: 5 }).entryBlocks.ENTRY_LOSS_PAUSE).toBe(undefined);
+    expect(run(null).entryBlocks.ENTRY_LOSS_PAUSE).toBe(undefined);
+  });
+
   it('blocks only the side along a large move when the chase filter is on', () => {
     // 60 bps down over 30 minutes: SELL would follow it, BUY would not.
     const rows = Array.from({ length: 1_900 }, (_, i) => {

@@ -13,6 +13,10 @@
  * the taker fee. Fees are charged on every fill.
  */
 import { isDecibelReboundConflictV1 } from './decibel_entry_trend_v1.js';
+import {
+  isDecibelLossPauseActiveV1,
+  type decibel_loss_pause_rule_v1,
+} from './decibel_loss_pause_v1.js';
 import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
 import { DECIBEL_CAPACITY_POLICY_V1 } from './decibel_capacity_policy_v1.js';
 import { isDecibelDCAMomentumSettledV1 } from './decibel_dca_v1.js';
@@ -48,6 +52,8 @@ export type decibel_backtest_config_v1 = Readonly<{
   trendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
   /** The same rule over a shorter lookback. */
   shortTrendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
+  /** No entry for a while after a round trip that lost a lot (decibel_loss_pause_v1). */
+  lossPause: decibel_loss_pause_rule_v1 | null;
   /** No entry along a move larger than `maxMoveBps` over `lookbackMs`. */
   chaseFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
   /** No entry on either side while `trendFilter` and this shorter move disagree. */
@@ -84,6 +90,8 @@ export const DECIBEL_BACKTEST_DEFAULT_CONFIG_V1: decibel_backtest_config_v1 = Ob
   // Production entry trend filter since 2026-11-24; `--no-trend` turns it off.
   trendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.trendFilter,
   shortTrendFilter: DECIBEL_STRATEGY_POLICY_V1.entry.shortTrendFilter,
+  // Production since 2026-12-26; `--no-loss-pause` turns it off.
+  lossPause: DECIBEL_STRATEGY_POLICY_V1.entry.lossPause,
   // Production since 2026-12-24; `--no-chase-filter` turns it off.
   chaseFilter: DECIBEL_STRATEGY_POLICY_V1.entry.chaseFilter,
   // Production since 2026-12-23; `--no-rebound` turns it off.
@@ -437,10 +445,13 @@ export function runDecibelStrategyBacktestV1(
           ? sizeBase
           : sizeBase * Math.max(sizing.minimumFraction, sizing.referenceRangeBps / range);
       updateTrendMoves(now, (row.bid + row.ask) / 2);
+      const lossPause =
+        config.lossPause !== null &&
+        isDecibelLossPauseActiveV1(trips.at(-1) ?? null, range, now, config.lossPause);
       const reboundConflict = isReboundConflict(now, (row.bid + row.ask) / 2);
       for (const side of ['BUY', 'SELL'] as const) {
         const against =
-          (reboundConflict ? 'ENTRY_AGAINST_TREND' : null) ??
+          (lossPause ? 'ENTRY_LOSS_PAUSE' : reboundConflict ? 'ENTRY_AGAINST_TREND' : null) ??
           trends.find(
             ({ move, filter, sign }) =>
               move !== null && sign * (side === 'BUY' ? -move : move) > filter.maxMoveBps,

@@ -30,6 +30,7 @@ import {
   getDecibelReentryPriceLimitV1,
 } from './decibel_volatility_targets_v1.js';
 import { getDecibelEntryTrendSideBlockersV1 } from './decibel_entry_trend_v1.js';
+import { getDecibelLossPauseBlockersV1 } from './decibel_loss_pause_v1.js';
 import {
   getDecibelAverageDepthImbalanceV1,
   getDecibelEntryDepthBlockersV1,
@@ -3308,16 +3309,18 @@ export class decibel_production_live_orchestrator_v1 {
       bboSamples: this.MidpointHistory,
       now,
     });
+    const priceRangeBps = calculateDecibelMidpointRangeBpsV1(structure.samples, now);
     return {
       ...snapshot,
-      priceRangeBps: calculateDecibelMidpointRangeBpsV1(structure.samples, now),
+      priceRangeBps,
       executionGasBlocker:
         getDecibelGasEntryBlockerV1(this.GasBalanceApt) ??
         getDecibelBotAccessEntryBlockerV1(this.BotAccess, now),
       entryCandleBlockers:
         snapshot.input.actualInventoryBase !== 0
           ? null
-          : mergeDecibelEntrySideBlockersV1(
+          : (getDecibelLossPauseBlockersV1(snapshot.input.actualFillLedger, priceRangeBps, now) ??
+            mergeDecibelEntrySideBlockersV1(
               getDecibelEntryTrendSideBlockersV1(
                 this.TrendCandles,
                 (snapshot.input.book.bestBid + snapshot.input.book.bestAsk) / 2,
@@ -3326,7 +3329,7 @@ export class decibel_production_live_orchestrator_v1 {
               getDecibelEntryDepthBlockersV1(
                 getDecibelAverageDepthImbalanceV1(this.MidpointHistory, now),
               ),
-            ),
+            )),
       marketStructure: structure,
     };
   }

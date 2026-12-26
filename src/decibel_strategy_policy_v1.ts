@@ -79,6 +79,16 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
      * Backtest 16/09-23/12: -2.66 -> -2.65 bps with about 1% less volume, so no measurable
      * gain; kept as an operator choice. */
     reboundFilter: Object.freeze({ lookbackMs: 15 * 60_000, minMoveBps: 10 }),
+    /** After a round trip that lost minLossUsd or more, no flat entry on either side for minMs,
+     * then until the 5-minute range is below calmRangeBps, at most maxMs (decibel_loss_pause_v1;
+     * 2026-12-26, operator approved: 0.4 USD is a large loss at entries of about 210 USD). Live
+     * 16-26/12 the trade after such a loss cost 4.4 bps against 3.3 after the others. */
+    lossPause: Object.freeze({
+      minLossUsd: 0.4,
+      minMs: 15 * 60_000,
+      calmRangeBps: 12,
+      maxMs: 60 * 60_000,
+    }),
     /** No flat entry into order book pressure (decibel_entry_depth_v1): no BUY while the top-5
      * depth imbalance averaged over lookbackMs is below -maxAgainstImbalance, no SELL while it
      * is above +maxAgainstImbalance. Live trial from 2026-12-14, not backtested (the recorded

@@ -55,6 +55,13 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
    last hour either (`ENTRY_CHASES_MOVE`; no BUY after a large rise, no SELL after a large drop).
    The one-hour filter already blocks the other side, so the bot waits until the hour calms down.
    Backtest 16/09-24/12: -2.68 -> -2.66 bps, about 4% less volume, within noise. The backtest flag `--no-chase-filter` removes it.
+   **Loss pause** (`entry.lossPause`, 2026-12-26): after a round trip that lost 0.4 USD or more
+   (fees included) both sides wait 15 minutes, then until the 5-minute range is below 12 bps, at
+   most 60 minutes after the exit (`ENTRY_LOSS_PAUSE`). The trip is read from the authenticated
+   fills, so a restart or a new session does not end the pause. Backtest 16/09-26/12: -2.59 -> -2.37 bps, better in 3 of 5
+   periods, about 24% less volume.
+   The setting was picked from about 30 tried ones, so expect less live. The backtest flag
+   `--no-loss-pause` removes it.
 3. **Gas reserve.** No new entry or DCA while the gas wallet holds < 0.1 APT
    (`ENTRY_GAS_BALANCE_LOW`). Exits are never blocked.
 4. **Size.** Preferred entry = target × 3/20, raised to the venue minimum, floored to the lot,
