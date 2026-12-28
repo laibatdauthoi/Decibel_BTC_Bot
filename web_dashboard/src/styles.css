@@ -2525,8 +2525,8 @@ body:has(.settings-view:not([hidden])) {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-top: 14px;
-  font-size: 18px;
+  margin-top: 12px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -3661,11 +3661,6 @@ body:has(.settings-view:not([hidden])) {
     grid-template-rows: 84px minmax(max-content, 1fr) var(--overview-summary-row-height);
   }
 
-  .overview-bot-group > strong {
-    font-size: 26px;
-    line-height: 1.2;
-  }
-
   .bot-state-panel {
     padding-bottom: 20px;
   }
@@ -3907,4 +3902,10 @@ body:has(.settings-view:not([hidden])) {
     margin-top: 8px;
     padding-block: 6px;
   }
+}
+
+/* The status word says little: only a step above the figures under it. */
+.market-view .overview-bot-group > strong {
+  font-size: 20px;
+  line-height: 1.2;
 }
