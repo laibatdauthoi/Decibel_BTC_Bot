@@ -41,7 +41,7 @@ it('waits for logo decode before drawing and fails closed on asset errors', asyn
   }
   vi.stubGlobal('Image', test_image);
   vi.stubGlobal('document', {
-    fonts: { ready: Promise.resolve() },
+    fonts: { ready: Promise.resolve(), load: () => Promise.resolve([]) },
     createElement: () => ({
       getContext: () => Context,
       toBlob,

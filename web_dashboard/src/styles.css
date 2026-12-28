@@ -3677,7 +3677,7 @@ body:has(.settings-view:not([hidden])) {
 
 /* Account window under the wallet button: status on the left, wallet on the right. */
 .wallet-dropdown {
-  width: min(1040px, calc(100vw - 32px));
+  width: min(1280px, calc(100vw - 32px));
   max-height: calc(100vh - 72px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
@@ -3811,10 +3811,9 @@ body:has(.settings-view:not([hidden])) {
 }
 
 .account-row small {
-  /* An inline block is left out of the dotted line of the label. */
+  /* Next to the label, or under it in a narrow window. Out of its dotted line. */
   display: inline-block;
-  width: 100%;
-  margin-top: 3px;
+  margin-left: 6px;
   color: #8f8d86;
   font-size: 12px;
 }

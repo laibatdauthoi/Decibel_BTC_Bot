@@ -145,6 +145,8 @@ export async function createSessionSharePngV1(
     ? []
     : getOverviewShareRowsV1(data),
 ): Promise<Blob> {
+  // A weight no page element uses yet is not loaded, and the canvas would fall back to Arial.
+  await Promise.all(['400', '500'].map((weight) => document.fonts.load(`${weight} 28px Fredoka`)));
   await document.fonts.ready;
   const Logo = new Image();
   try {
@@ -187,7 +189,17 @@ export async function createSessionSharePngV1(
   Context.font = headlineFont;
   const headlineRight =
     headline === null ? 0 : 48 + Math.min(Context.measureText(headline[1]).width, 700);
-  const valueLeft = 475;
+  // Long labels of the account cards push the values to the right.
+  Context.font = '400 28px Fredoka, sans-serif';
+  const valueLeft = dark
+    ? Math.min(
+        560,
+        Math.max(
+          475,
+          ...rows.map(([label]) => 48 + Context.measureText(label.toUpperCase()).width + 32),
+        ),
+      )
+    : 475;
   const valueMaxWidth = Canvas.width * 0.75 - 24 - valueLeft;
   const valueFont = `500 ${dark ? 34 : 27}px Fredoka, sans-serif`;
   Context.font = valueFont;
@@ -233,7 +245,7 @@ export async function createSessionSharePngV1(
         : (dark ? 412 : 430) + index * (dark ? (rows.length > 5 ? 65 : 74) : 78);
     Context.fillStyle = mutedColor;
     Context.font = `400 ${dark ? 28 : 23}px Fredoka, sans-serif`;
-    Context.fillText(label.toUpperCase(), 48, y, 400);
+    Context.fillText(label.toUpperCase(), 48, y, valueLeft - 75);
     Context.fillStyle = getShareValueColorV1(label, value, dark);
     Context.font = valueFont;
     Context.fillText(value, valueLeft, y, valueMaxWidth);
