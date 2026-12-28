@@ -1356,8 +1356,8 @@ td {
 
 .inventory-strip {
   grid-row: 4;
-  /* The total volume is as wide as its title; the other four share the rest. */
-  grid-template-columns: 1fr max-content repeat(3, 1fr);
+  /* The session count is as wide as its title; the other four share the rest. */
+  grid-template-columns: max-content minmax(max-content, 1fr) repeat(3, 1fr);
 }
 
 .inventory-strip strong {
@@ -2415,6 +2415,8 @@ body:has(.settings-view:not([hidden])) {
 }
 .bot-state-panel .runtime-status-panel {
   --overview-share-size: 4.125rem;
+  /* Moves the share button into the free space; the warning gets most of it. */
+  --overview-share-shift: clamp(24px, calc(24px + (100vw - 1200px) * 0.3), 96px);
 
   display: grid;
   grid-template-columns: minmax(0, 1fr) 0;
@@ -2446,7 +2448,8 @@ body:has(.settings-view:not([hidden])) {
   position: relative;
   display: flex;
   gap: 5px;
-  padding-right: 14px; /* keeps the reason clear of the share button */
+  margin-right: calc(24px - var(--overview-share-shift));
+  padding-right: 24px; /* keeps the reason clear of the share button */
   overflow: visible;
   cursor: help;
 }
@@ -2462,6 +2465,9 @@ body:has(.settings-view:not([hidden])) {
 .runtime-status-grid .overview-warning span {
   color: inherit;
   font: inherit;
+}
+.overview-warning > em > span {
+  flex: none; /* "+n" stays whole inside the brackets; only the label is cut */
 }
 .overview-warning > [role='tooltip'] > span {
   display: block;
@@ -2532,7 +2538,7 @@ body:has(.settings-view:not([hidden])) {
   padding-bottom: 0;
 }
 .overview-share-actions {
-  translate: 24px 0;
+  translate: var(--overview-share-shift) 0;
   display: grid;
   place-items: center;
   justify-self: center;
