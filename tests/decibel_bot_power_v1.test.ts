@@ -136,7 +136,6 @@ describe('Decibel account statistics', () => {
     },
     account_overviews: { perp_equity_balance: 20, unrealized_pnl: 0 },
     'points/global': { total_users: 900 },
-    'points/trading/amps': { total_amps: 21 },
     'points/market_boosts': [
       { market: 'BTC/USD', multiplier: 1.5, start_ms: 0, end_ms: 9e15 },
       { market: 'BTC/USD', multiplier: 3, start_ms: 0, end_ms: 1 },
@@ -168,7 +167,7 @@ describe('Decibel account statistics', () => {
     const stats = await read();
     expect(stats.pnl['24h']).toBe(-2);
     expect(stats.streak?.currentStreak).toBe(3);
-    expect([stats.totalUsers, stats.tradingAmps7d, stats.btcBoost]).toEqual([900, 21, 1.5]);
+    expect([stats.totalUsers, stats.btcBoost]).toEqual([900, 1.5]);
   });
 
   it('shows the other parts when one answer fails', async () => {
@@ -180,29 +179,46 @@ describe('Decibel account statistics', () => {
   });
 });
 
-it('counts the AMPs received per day from the wallet total, per owner', () => {
+it('measures the AMPs of yesterday from the wallet totals, per owner', () => {
   const path = join(root, 'amps.json');
-  const at = (day: number) => Date.UTC(2026, 11, day, 12);
+  const at = (day: number, hour = 12) => Date.UTC(2026, 11, day, hour);
   const log = new decibel_amps_log_v1(path, '0x1');
-  expect(log.getGains()).toBeNull();
-  log.record(100, at(26));
-  expect(log.getGains()).toEqual({ trackedSince: at(26), days: [] });
-  log.record(110, at(27));
-  log.record(112.5, at(27));
-  log.record(112.5, at(28));
+  const none = { from: '2026-12-25', to: '2026-12-25', amps: null, streak: null };
+  expect(log.getYesterday(at(26))).toEqual(none);
+  log.record(100, 60, at(26));
+  expect(log.getYesterday(at(26))).toEqual(none);
   // 09:59 in Vietnam still belongs to the update of the day before, 10:00 to the new one.
-  log.record(113, Date.UTC(2026, 11, 28, 2, 59));
-  log.record(114, Date.UTC(2026, 11, 28, 3));
+  log.record(110, 66, at(27, 3));
+  const first = { from: '2026-12-26', to: '2026-12-26', amps: 10, streak: 6 };
+  expect(log.getYesterday(at(28, 2))).toEqual(first);
+  expect(log.getYesterday(at(28, 3)).amps).toBeNull();
+  // Off for the updates of the 28th and 29th; no gain in the first read after that.
+  log.record(110, 66, at(30, 3));
+  log.record(140, 80, at(30, 4));
+  const missed = { from: '2026-12-27', to: '2026-12-29', amps: 30, streak: 14 };
+  expect(log.getYesterday(at(30))).toEqual(missed);
   // A correction downwards is no gain, and the next gain counts from it.
-  log.record(90, at(28));
-  log.record(95, at(29));
-  const days = [
-    { date: '2026-12-29', amps: 5 },
-    { date: '2026-12-28', amps: 1 },
-    { date: '2026-12-27', amps: 13 },
-  ];
-  expect(new decibel_amps_log_v1(path, '0x1').getGains()?.days).toEqual(days);
-  expect(new decibel_amps_log_v1(path, '0x2').getGains()).toBeNull();
+  log.record(90, 50, at(30));
+  log.record(95, 52, at(31));
+  const last = { from: '2026-12-30', to: '2026-12-30', amps: 5, streak: 2 };
+  expect(new decibel_amps_log_v1(path, '0x1').getYesterday(at(31))).toEqual(last);
+  expect(new decibel_amps_log_v1(path, '0x2').getYesterday(at(31)).amps).toBeNull();
+});
+
+it('goes on with an AMPs file written before the streak was recorded', () => {
+  const path = join(root, 'amps_old.json');
+  const old = {
+    version: 1,
+    owner: '0x1',
+    trackedSince: Date.UTC(2026, 11, 28, 5),
+    total: 100,
+    days: [],
+  };
+  writeFileSync(path, JSON.stringify(old));
+  const log = new decibel_amps_log_v1(path, '0x1');
+  log.record(120, 70, Date.UTC(2026, 11, 29, 4));
+  const gain = { from: '2026-12-28', to: '2026-12-28', amps: 20, streak: null };
+  expect(log.getYesterday(Date.UTC(2026, 11, 29, 5))).toEqual(gain);
 });
 
 it('stores decision snapshots compressed and still reads the plain rows of older versions', () => {

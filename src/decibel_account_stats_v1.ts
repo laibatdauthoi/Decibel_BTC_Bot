@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { decibel_amps_gains_v1 } from './decibel_amps_log_v1.js';
+import type { decibel_amps_yesterday_v1 } from './decibel_amps_log_v1.js';
 
 /** One slow endpoint must not hold back the whole account window for longer than this. */
 const READ_TIMEOUT_MS = 6_000;
@@ -34,7 +34,6 @@ const OverviewSchema = z.object({
 });
 
 const PlayersSchema = z.object({ total_users: z.number() });
-const TradingAmpsSchema = z.object({ total_amps: z.number() });
 const BoostsSchema = z.array(
   z.object({
     market: z.string(),
@@ -59,12 +58,10 @@ export type decibel_account_stats_v1 = Readonly<{
   pnl: Readonly<Record<(typeof DECIBEL_ACCOUNT_PNL_RANGES_V1)[number], number | null>>;
   /** Wallets on the AMPs leaderboard. */
   totalUsers: number | null;
-  /** AMPs from trading over the last seven days. */
-  tradingAmps7d: number | null;
   /** AMPs multiplier of BTC/USD now; 1 without a boost. */
   btcBoost: number | null;
-  /** Measured by the bot; missing until it has read the total once. */
-  ampsGains?: decibel_amps_gains_v1 | null;
+  /** Measured by the bot, see decibel_amps_log_v1. */
+  ampsYesterday?: decibel_amps_yesterday_v1;
 }>;
 
 type stats_request_v1 = Readonly<{
@@ -108,14 +105,11 @@ async function readPart<value>(
   }
 }
 
-/** The AMPs total alone, for the per-day log. */
-export async function readDecibelAmpsTotalV1(input: stats_request_v1): Promise<number | null> {
-  const amps = await readPart(
-    input,
-    `points/amps?owner=${encodeURIComponent(input.owner)}`,
-    AmpsSchema,
-  );
-  return amps?.total_amps ?? null;
+/** The AMPs totals alone, for the log of the bot. */
+export function readDecibelAmpsV1(
+  input: stats_request_v1,
+): Promise<decibel_account_stats_v1['amps']> {
+  return readPart(input, `points/amps?owner=${encodeURIComponent(input.owner)}`, AmpsSchema);
 }
 
 /** Reads the public Decibel statistics of the wallet and of the subaccount in use. */
@@ -134,7 +128,7 @@ export async function readDecibelAccountStatsV1(
     const sorted = [...points].sort((left, right) => left.timestamp - right.timestamp);
     return sorted.at(-1)!.data_points - sorted[0]!.data_points;
   };
-  const [amps, tier, streak, overview, players, tradingAmps, boosts, pnl] = await Promise.all([
+  const [amps, tier, streak, overview, players, boosts, pnl] = await Promise.all([
     read(`points/amps?owner=${owner}`, AmpsSchema),
     read(`points/tier?owner=${owner}`, TierSchema),
     read(`streaks/account?owner=${owner}`, StreakSchema),
@@ -143,7 +137,6 @@ export async function readDecibelAccountStatsV1(
       OverviewSchema,
     ),
     read('points/global', PlayersSchema),
-    read(`points/trading/amps?owner=${owner}&days=7`, TradingAmpsSchema),
     read('points/market_boosts', BoostsSchema),
     Promise.all(DECIBEL_ACCOUNT_PNL_RANGES_V1.map(readPnl)),
   ]);
@@ -162,7 +155,6 @@ export async function readDecibelAccountStatsV1(
       '30d': pnl[2] ?? null,
     }),
     totalUsers: players?.total_users ?? null,
-    tradingAmps7d: tradingAmps?.total_amps ?? null,
     btcBoost:
       boosts === null
         ? null

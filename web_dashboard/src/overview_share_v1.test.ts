@@ -2,10 +2,11 @@ import {
   calculateOverviewCostPerMillionV1,
   formatShareCostPerMillionV1,
   getCostPerMillionDisplayValueV1,
+  downloadSessionSharePngV1,
   getShareValueColorV1,
   getOverviewShareRowsV1,
 } from './overview_share_v1';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 describe('Overview net trading cost and share presentation', () => {
   it('includes fees already inside canonical PnL without charging fees twice', () => {
@@ -312,3 +313,35 @@ it('exports PNG bytes and dimensions in Chromium without sending data or submitt
     rmSync(root, { recursive: true, force: true });
   }
 }, 20000);
+
+describe('saving a share card', () => {
+  const blob = new Blob(['png']);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks where to save and writes the picked file', async () => {
+    const write = vi.fn();
+    const close = vi.fn();
+    const picker = vi.fn(() =>
+      Promise.resolve({ createWritable: () => Promise.resolve({ write, close }) }),
+    );
+    vi.stubGlobal('window', { showSaveFilePicker: picker });
+    await downloadSessionSharePngV1(blob, 'a/b');
+    expect(picker).toHaveBeenCalledWith(
+      expect.objectContaining({ suggestedName: 'decibel_session_a_b.png' }),
+    );
+    expect(write).toHaveBeenCalledWith(blob);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('saves nothing when the dialog is closed, and downloads when it cannot open', async () => {
+    const click = vi.fn();
+    const reject = (name: string) => () => Promise.reject(new DOMException('no', name));
+    vi.stubGlobal('document', { createElement: () => ({ click }) });
+    vi.stubGlobal('window', { showSaveFilePicker: reject('AbortError'), setTimeout: vi.fn() });
+    await downloadSessionSharePngV1(blob, 'x');
+    expect(click).not.toHaveBeenCalled();
+    vi.stubGlobal('window', { showSaveFilePicker: reject('SecurityError'), setTimeout: vi.fn() });
+    await downloadSessionSharePngV1(blob, 'x');
+    expect(click).toHaveBeenCalledOnce();
+  });
+});

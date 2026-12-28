@@ -183,7 +183,7 @@ import {
 import { calculateDecibelSourceBuildFingerprintV1 } from './decibel_source_build_fingerprint_v1.js';
 import {
   readDecibelAccountStatsV1,
-  readDecibelAmpsTotalV1,
+  readDecibelAmpsV1,
   type decibel_account_stats_v1,
 } from './decibel_account_stats_v1.js';
 import { decibel_amps_log_v1 } from './decibel_amps_log_v1.js';
@@ -1889,10 +1889,10 @@ export async function runDecibelProductionWebV1(
     `${web.DECIBEL_OPERATOR_SETTINGS_PATH.replace(/\.json$/, '')}_amps_log.json`,
     statsOwner,
   );
-  const recordAmps = (total: number | null | undefined): void => {
-    if (total == null) return;
+  const recordAmps = (amps: decibel_account_stats_v1['amps']): void => {
+    if (amps === null) return;
     try {
-      AmpsLog.record(total, Date.now());
+      AmpsLog.record(amps.total_amps, amps.streak_amps, Date.now());
     } catch {
       console.error('DECIBEL_AMPS_LOG=WRITE_FAILED');
     }
@@ -1905,8 +1905,8 @@ export async function runDecibelProductionWebV1(
     if (!statsOwner || !subaccount) return null;
     accountStatsRead ??= readDecibelAccountStatsV1({ ...statsRequest, subaccount })
       .then((stats) => {
-        recordAmps(stats.amps?.total_amps);
-        return { ...stats, ampsGains: AmpsLog.getGains() };
+        recordAmps(stats.amps);
+        return { ...stats, ampsYesterday: AmpsLog.getYesterday(Date.now()) };
       })
       .finally(() => {
         accountStatsRead = null;
@@ -2311,7 +2311,7 @@ export async function runDecibelProductionWebV1(
         'amps-log',
         60 * 60_000,
         // Not awaited: a slow answer must not hold back the other jobs. The read never rejects.
-        () => void readDecibelAmpsTotalV1(statsRequest).then(recordAmps),
+        () => void readDecibelAmpsV1(statsRequest).then(recordAmps),
         60_000,
       );
     RuntimeSupervisor.scheduleRecurring('event-loop-telemetry', 30_000, () => {

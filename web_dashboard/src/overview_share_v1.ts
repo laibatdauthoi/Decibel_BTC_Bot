@@ -19,8 +19,6 @@ export type headline_share_data_v1 = Readonly<{
   observedAt: number;
   tag: string;
   headline: readonly [string, string];
-  /** Line under the rows; the note about trading cost by default. */
-  note?: string;
   /** The colours of the account window: dark card, light title bar. */
   dark?: boolean;
 }>;
@@ -241,20 +239,19 @@ export async function createSessionSharePngV1(
     Context.fillText(value, valueLeft, y, valueMaxWidth);
   }
   Context.fillStyle = mutedColor;
-  Context.font = `400 ${dark ? 26 : 18}px Fredoka, sans-serif`;
-  Context.fillText(
-    ('note' in data ? data.note : undefined) ??
-      'Net trading cost uses canonical PnL after trading fees; funding and gas excluded.',
-    48,
-    dark ? 802 : 800,
-    1104,
-  );
   const snapshot = new Date(data.observedAt).toISOString();
-  Context.fillText(
-    dark ? `Snapshot: ${snapshot.slice(0, 16).replace('T', ' ')} UTC` : `Snapshot: ${snapshot}`,
-    48,
-    dark ? 844 : 836,
-  );
+  if (dark) {
+    Context.font = '400 32px Fredoka, sans-serif';
+    Context.fillText(`Snapshot: ${snapshot.slice(0, 16).replace('T', ' ')} UTC`, 48, 838);
+  } else {
+    Context.font = '400 18px Fredoka, sans-serif';
+    Context.fillText(
+      'Net trading cost uses canonical PnL after trading fees; funding and gas excluded.',
+      48,
+      800,
+    );
+    Context.fillText('Snapshot: ' + snapshot, 48, 836);
+  }
   const blob = await new Promise<Blob>((resolve, reject) =>
     Canvas.toBlob(
       (value) => (value ? resolve(value) : reject(new Error('SHARE_CARD_ENCODING_FAILED'))),
@@ -264,11 +261,40 @@ export async function createSessionSharePngV1(
   return blob;
 }
 
-export function downloadSessionSharePngV1(blob: Blob, sessionId: string): void {
+type save_picker_v1 = (
+  options: Readonly<{
+    id: string;
+    startIn: string;
+    suggestedName: string;
+    types: readonly Readonly<{ description: string; accept: Record<string, string[]> }>[];
+  }>,
+) => Promise<FileSystemFileHandle>;
+
+/** Asks where to save the card; browsers without that dialog use their download folder. */
+export async function downloadSessionSharePngV1(blob: Blob, sessionId: string): Promise<void> {
+  const name = `decibel_session_${sessionId.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+  const picker = (window as { showSaveFilePicker?: save_picker_v1 }).showSaveFilePicker;
+  if (picker !== undefined) {
+    try {
+      const File = await picker.call(window, {
+        id: 'decibel-card',
+        startIn: 'downloads',
+        suggestedName: name,
+        types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }],
+      });
+      const Writer = await File.createWritable();
+      await Writer.write(blob);
+      await Writer.close();
+      return;
+    } catch (error) {
+      // Closing the dialog cancels; anything else falls back to a normal download.
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
+  }
   const url = URL.createObjectURL(blob);
   const Link = document.createElement('a');
   Link.href = url;
-  Link.download = `decibel_session_${sessionId.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+  Link.download = name;
   Link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -277,5 +303,5 @@ export async function downloadOverviewShareCardV1(
   data: overview_share_data_v1,
   rows: readonly (readonly [string, string])[] = getOverviewShareRowsV1(data),
 ): Promise<void> {
-  downloadSessionSharePngV1(await createSessionSharePngV1(data, rows), data.sessionId);
+  await downloadSessionSharePngV1(await createSessionSharePngV1(data, rows), data.sessionId);
 }

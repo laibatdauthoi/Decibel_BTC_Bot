@@ -236,7 +236,7 @@ export const SharePreview = (
             type="button"
             disabled={!image || failed}
             onClick={() => {
-              if (image) downloadSessionSharePngV1(image.blob, props.request.data.sessionId);
+              if (image) void downloadSessionSharePngV1(image.blob, props.request.data.sessionId);
             }}
           >
             DOWNLOAD PNG

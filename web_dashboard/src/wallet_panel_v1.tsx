@@ -385,7 +385,6 @@ export const WalletMenu = () => {
             ) : (
               <>
                 <div className="wallet-head">
-                  <strong title={connected}>{shortAddressV1(connected)}</strong>
                   <button
                     type="button"
                     className="wallet-link"
@@ -398,6 +397,7 @@ export const WalletMenu = () => {
                   >
                     DISCONNECT
                   </button>
+                  <strong title={connected}>{shortAddressV1(connected)}</strong>
                 </div>
                 {accounts === null ? null : !accounts.whitelisted ? (
                   <p className="wallet-note">{describeWalletErrorV1('WALLET_NOT_WHITELISTED')}</p>
@@ -406,30 +406,37 @@ export const WalletMenu = () => {
                 ) : (
                   <>
                     <div className="wallet-subaccounts" role="radiogroup" aria-label="Subaccount">
-                      {accounts.subaccounts.map((row) => (
-                        <label
-                          key={row.address}
-                          className={row.address === selected ? 'selected' : ''}
-                        >
-                          <input
-                            type="radio"
-                            name="wallet-subaccount"
-                            checked={row.address === selected}
-                            onChange={() => setSelected(row.address)}
-                          />
-                          <span title={row.label ?? undefined}>
-                            {row.label?.trim() || (row.isPrimary ? 'Primary' : 'Subaccount')}
-                          </span>
-                          <code title={row.address}>{shortAddressV1(row.address)}</code>
-                          {row.address === accounts.inUse ? (
-                            <em>IN USE</em>
-                          ) : authorized(row) ? (
-                            <em className="positive">READY</em>
-                          ) : (
-                            <em />
-                          )}
-                        </label>
-                      ))}
+                      {[...accounts.subaccounts]
+                        .sort(
+                          (left, right) =>
+                            // The one in use stays in sight when the list scrolls.
+                            Number(right.address === accounts.inUse) -
+                            Number(left.address === accounts.inUse),
+                        )
+                        .map((row) => (
+                          <label
+                            key={row.address}
+                            className={row.address === selected ? 'selected' : ''}
+                          >
+                            <input
+                              type="radio"
+                              name="wallet-subaccount"
+                              checked={row.address === selected}
+                              onChange={() => setSelected(row.address)}
+                            />
+                            <span title={row.label ?? undefined}>
+                              {row.label?.trim() || (row.isPrimary ? 'Primary' : 'Subaccount')}
+                            </span>
+                            <code title={row.address}>{shortAddressV1(row.address)}</code>
+                            {row.address === accounts.inUse ? (
+                              <em>IN USE</em>
+                            ) : authorized(row) ? (
+                              <em className="positive">READY</em>
+                            ) : (
+                              <em />
+                            )}
+                          </label>
+                        ))}
                     </div>
                     {accounts.botGasOctas !== null && (
                       <div className="wallet-gas">
@@ -570,8 +577,8 @@ export const WalletMenu = () => {
                     )}
                     <p className={`wallet-state ${selectedAuthorized ? 'positive' : 'warning'}`}>
                       {selectedAuthorized
-                        ? `Bot authorized${expiry ? ` until ${expiry}` : ''}`
-                        : 'Bot not authorized on this subaccount'}
+                        ? `Authorized${expiry ? ` until ${expiry}` : ''}`
+                        : 'Not authorized'}
                     </p>
                     <div className="wallet-actions">
                       <button

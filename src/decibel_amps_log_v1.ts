@@ -7,25 +7,49 @@ const LogSchema = z.object({
   owner: z.string(),
   trackedSince: z.number(),
   total: z.number(),
-  days: z.array(z.object({ date: z.string(), amps: z.number() })),
+  /** Missing in files written before 2026-12-28, 13:00. */
+  streakTotal: z.number().nullish(),
+  /** Day of the last update the bot has looked at. */
+  checked: z.string().nullish(),
+  /** Set while updates were missed: the last one seen before them. */
+  missedAfter: z.string().nullish(),
+  days: z.array(
+    z.object({
+      /** Day of the update that added the AMPs. */
+      date: z.string(),
+      amps: z.number(),
+      streak: z.number().nullish(),
+      /** First day the AMPs were earned on, when updates before this one were missed. */
+      from: z.string().nullish(),
+    }),
+  ),
 });
+type amps_log_v1 = z.infer<typeof LogSchema>;
 const KEPT_DAYS = 60;
+const DAY_MS = 24 * 60 * 60_000;
 /** Decibel adds the AMPs once a day at 03:00 UTC, 10:00 in Vietnam (operator, 2026-12-28). */
 const DAILY_UPDATE_MS = 3 * 60 * 60_000;
 
-export type decibel_amps_gains_v1 = Readonly<{
-  trackedSince: number;
-  /** AMPs per daily update, newest first, by the date of that update; days without any are left out. */
-  days: readonly Readonly<{ date: string; amps: number }>[];
+const toDate = (at: number): string => new Date(at).toISOString().slice(0, 10);
+const getUpdateDate = (at: number): string => toDate(at - DAILY_UPDATE_MS);
+const getDayBefore = (date: string): string => toDate(Date.parse(date) - DAY_MS);
+
+/** AMPs of the last update; the figures are null while the bot has not measured it. */
+export type decibel_amps_yesterday_v1 = Readonly<{
+  /** First and last UTC day they were earned on; the same day unless updates were missed. */
+  from: string;
+  to: string;
+  amps: number | null;
+  streak: number | null;
 }>;
 
 /**
- * AMPs received per day, measured from the total of the wallet: Decibel refuses its own
- * per-day endpoint to the key of the bot (HTTP 403 on 2026-12-28). A gain counts for the
- * latest update before the bot saw it, so several updates missed while the bot was off are one.
+ * AMPs received per daily update, measured from the totals of the wallet: Decibel refuses its
+ * own per-day endpoint to the key of the bot (HTTP 403 on 2026-12-28). An update adds what was
+ * earned the UTC day before. Updates missed while the bot was off are counted together.
  */
 export class decibel_amps_log_v1 {
-  private log: z.infer<typeof LogSchema> | null;
+  private log: amps_log_v1 | null;
 
   public constructor(
     private readonly path: string,
@@ -34,25 +58,48 @@ export class decibel_amps_log_v1 {
     this.log = readLog(path, owner);
   }
 
-  public record(total: number, now: number): void {
-    if (!Number.isFinite(total) || total === this.log?.total) return;
+  public record(total: number, streakTotal: number, now: number): void {
+    if (!Number.isFinite(total) || !Number.isFinite(streakTotal)) return;
     const previous = this.log;
-    const date = new Date(now - DAILY_UPDATE_MS).toISOString().slice(0, 10);
+    const date = getUpdateDate(now);
+    const checked =
+      previous === null ? date : (previous.checked ?? getUpdateDate(previous.trackedSince));
+    if (
+      previous !== null &&
+      previous.checked === date &&
+      previous.total === total &&
+      previous.streakTotal === streakTotal
+    )
+      return;
+    const missedAfter = previous?.missedAfter ?? (checked < getDayBefore(date) ? checked : null);
     const gain = previous === null ? 0 : total - previous.total;
     const days = previous?.days ?? [];
-    const next = {
-      version: 1 as const,
+    const known = days.find((day) => day.date === date);
+    const streakGain =
+      previous?.streakTotal == null || (known !== undefined && known.streak == null)
+        ? null
+        : Math.max(0, streakTotal - previous.streakTotal) + (known?.streak ?? 0);
+    // A smaller total is a correction or a new season, not a gain.
+    const gained = gain > 0;
+    const next: amps_log_v1 = {
+      version: 1,
       owner: this.owner,
       trackedSince: previous?.trackedSince ?? now,
       total,
-      days:
-        // A smaller total is a correction or a new season, not a gain.
-        gain <= 0
-          ? days
-          : [
-              { date, amps: gain + (days.find((day) => day.date === date)?.amps ?? 0) },
-              ...days.filter((day) => day.date !== date),
-            ].slice(0, KEPT_DAYS),
+      streakTotal,
+      checked: date,
+      missedAfter: gained ? null : missedAfter,
+      days: gained
+        ? [
+            {
+              date,
+              amps: gain + (known?.amps ?? 0),
+              streak: streakGain,
+              from: known?.from ?? missedAfter,
+            },
+            ...days.filter((day) => day.date !== date),
+          ].slice(0, KEPT_DAYS)
+        : days,
     };
     mkdirSync(dirname(this.path), { recursive: true });
     const temporary = `${this.path}.tmp`;
@@ -61,14 +108,20 @@ export class decibel_amps_log_v1 {
     this.log = next;
   }
 
-  public getGains(): decibel_amps_gains_v1 | null {
-    return this.log === null
-      ? null
-      : Object.freeze({ trackedSince: this.log.trackedSince, days: this.log.days });
+  public getYesterday(now: number): decibel_amps_yesterday_v1 {
+    const date = getUpdateDate(now);
+    const day = this.log?.days.find((entry) => entry.date === date);
+    const to = getDayBefore(date);
+    return Object.freeze({
+      from: day?.from ?? to,
+      to,
+      amps: day?.amps ?? null,
+      streak: day?.streak ?? null,
+    });
   }
 }
 
-function readLog(path: string, owner: string): z.infer<typeof LogSchema> | null {
+function readLog(path: string, owner: string): amps_log_v1 | null {
   try {
     const parsed = LogSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
     return parsed.success && parsed.data.owner === owner ? parsed.data : null;
