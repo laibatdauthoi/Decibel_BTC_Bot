@@ -104,7 +104,7 @@ export const AutoOffField = (
   </div>
 );
 
-/** Bot state switch; applies at once. Without a running session it only shows the setting. */
+/** Power button of the bot state: green is on, red is off; applies at once. Without a running session it only shows the setting. */
 export const AutoOffToggle = (
   props: Readonly<{ power: bot_power_v1; sessionRunning: boolean }>,
 ) => {
@@ -125,11 +125,9 @@ export const AutoOffToggle = (
       onClick={() => void send('auto', { enabled: !status.autoOff })}
     >
       {error === null ? 'AUTO TURN OFF' : <em role="alert">{error}</em>}
-      <i>
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0" />
-        </svg>
-      </i>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0" />
+      </svg>
     </button>
   );
 };

@@ -1890,32 +1890,19 @@ body:has(.settings-view:not([hidden])) {
   color: var(--color-negative);
   font-style: normal;
 }
-.auto-off-toggle > i {
-  box-sizing: border-box;
-  width: 50px;
-  height: 26px;
-  border: 1px solid var(--line);
-  padding: 2px;
-  transition: background 150ms ease;
-}
 .auto-off-toggle svg {
-  display: block;
   box-sizing: border-box;
   width: 20px;
   height: 20px;
-  background: var(--surface-dark);
+  background: var(--color-negative);
   fill: none;
   padding: 3px;
   stroke: var(--surface-light);
   stroke-linecap: round;
   stroke-width: 2.5;
-  transition: translate 150ms ease;
-}
-.auto-off-toggle[aria-checked='true'] > i {
-  background: var(--color-positive);
 }
 .auto-off-toggle[aria-checked='true'] svg {
-  translate: 24px 0;
+  background: var(--color-positive);
 }
 .auto-off-toggle:not(:disabled):hover {
   color: var(--foreground);
@@ -1927,8 +1914,8 @@ body:has(.settings-view:not([hidden])) {
 .auto-off-toggle:disabled {
   cursor: default;
 }
-.auto-off-toggle:disabled > i {
-  opacity: 0.45;
+.auto-off-toggle:disabled svg {
+  opacity: 0.5;
 }
 /* What holds the bot back. Its height is kept free; a long text shrinks (fit_figures_v1). */
 .overview-notice-slot {
