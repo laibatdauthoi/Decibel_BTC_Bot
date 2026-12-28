@@ -5,6 +5,7 @@ import {
   copySessionPngV1,
   startSessionShareV1,
   SharePreview,
+  ShareSwitch,
   decodeSessionPngV1,
   type share_preview_request_v1,
 } from './share_preview_v1';
@@ -115,6 +116,19 @@ describe('Share preview and explicit PNG copy (simulated browser APIs)', () => {
     expect(html).toContain('COPY IMAGE');
     expect(html).not.toContain('COPIED');
     expect(startSessionShareV1({ ...data, sessionId: 'new-session' }).id).not.toBe(request.id);
+  });
+  it('switches between the card types and disables one without verified figures', () => {
+    const onSelect = vi.fn();
+    const options = [
+      { label: 'CURRENT SESSION', unavailable: 'no session', ready: false },
+      { label: 'ALL TIME', unavailable: 'no totals', ready: true },
+    ];
+    const tree = ShareSwitch({ options, selected: 1, onSelect });
+    const html = renderToStaticMarkup(tree);
+    expect(html).toMatch(/aria-pressed="false" disabled="" title="no session">CURRENT SESSION/);
+    expect(html).toContain('aria-pressed="true">ALL TIME');
+    findButtons(tree)[1]?.props.onClick();
+    expect(onSelect).toHaveBeenCalledWith(1);
   });
   it('Copy alone writes the exact PNG, and success waits for the browser confirmation', async () => {
     let confirm: () => void = () => undefined;

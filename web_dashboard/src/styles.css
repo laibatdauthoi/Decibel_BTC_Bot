@@ -1356,7 +1356,8 @@ td {
 
 .inventory-strip {
   grid-row: 4;
-  grid-template-columns: repeat(5, 1fr);
+  /* The total volume is as wide as its title; the other four share the rest. */
+  grid-template-columns: 1fr max-content repeat(3, 1fr);
 }
 
 .inventory-strip strong {
@@ -2568,19 +2569,10 @@ body:has(.settings-view:not([hidden])) {
   cursor: default;
 }
 
-/* The alert bell stands beside the share button; below it where the quotes start too close. */
-.overview-share-actions .alert-bell {
-  position: absolute;
-  top: 0;
-  left: calc(100% + 12px);
-}
+/* Inside the panel where the quotes start close to the button. */
 @media (max-width: 1199px) {
   .overview-share-actions {
-    translate: 0 calc(var(--overview-share-size) / -2 - 6px);
-  }
-  .overview-share-actions .alert-bell {
-    top: calc(100% + 12px);
-    left: 0;
+    translate: 0 0;
   }
 }
 
@@ -2986,10 +2978,42 @@ body:has(.settings-view:not([hidden])) {
 .session-share-preview .activity-modal-scroll {
   flex: 1 1 auto;
   display: grid;
-  grid-template-rows: auto auto;
+  grid-auto-rows: auto;
   gap: 14px;
 }
+.share-preview-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line);
+}
+.share-preview-switch button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-weight: 600;
+  cursor: pointer;
+}
+.share-preview-switch button + button {
+  border-left: 1px solid var(--line);
+}
+.share-preview-switch button[aria-pressed='true'] {
+  background: var(--surface-dark);
+  color: var(--surface-light);
+}
+.share-preview-switch button:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+.share-preview-switch button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The size of the 1200 x 900 card, also while it loads: switching never resizes the window. */
 .share-preview-image {
+  width: min(850px, calc(100vw - 96px), calc((100dvh - 300px) * 4 / 3));
+  aspect-ratio: 4 / 3;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -3001,7 +3025,7 @@ body:has(.settings-view:not([hidden])) {
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: calc(100dvh - 240px);
+  max-height: 100%;
   object-fit: contain;
 }
 .share-preview-actions {
@@ -3475,9 +3499,9 @@ body:has(.settings-view:not([hidden])) {
   color: #8fe3c2;
 }
 
-/* All-time card: bottom-right corner of every tab, above the system footer, styled like the
-   session share button (square, thin line, inverted on hover). */
-.all-time-share {
+/* Alerts: bell in the bottom-right corner, above the system footer, styled like the share
+   button (square, thin line, inverted on hover). */
+.alert-bell {
   position: fixed;
   right: 18px;
   bottom: 42px;
@@ -3490,31 +3514,17 @@ body:has(.settings-view:not([hidden])) {
   border-radius: 0;
   background: var(--surface-light);
   color: var(--foreground);
-  padding: 0;
   cursor: pointer;
 }
 
-.all-time-share:not(:disabled):hover {
+.alert-bell:hover {
   background: var(--surface-dark);
   color: var(--surface-light);
 }
 
-.all-time-share:focus-visible {
-  outline: 2px solid var(--foreground);
-  outline-offset: 3px;
-}
-
-.all-time-share:disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
-.all-time-share svg {
+.alert-bell svg {
   width: 22px;
   height: 22px;
-}
-
-.alert-bell svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;

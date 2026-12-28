@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SessionModal } from './session_modal_v1';
 import {
@@ -46,6 +46,17 @@ export function startSessionShareV1(
   return { id: ++NextPreviewId, data, png, rows };
 }
 
+export type share_card_v1 = Readonly<{
+  data: share_card_data_v1;
+  rows: readonly (readonly [string, string])[];
+}>;
+/** One side of the switch in the preview; `unavailable` says why a side has no card. */
+export type share_option_v1 = Readonly<{
+  label: string;
+  card: share_card_v1 | null;
+  unavailable: string;
+}>;
+
 export async function decodeSessionPngV1(blob: Blob): Promise<{ blob: Blob; url: string }> {
   if (blob.type !== 'image/png' || blob.size < 8) throw new Error('PNG_INVALID');
   const signature = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
@@ -66,13 +77,17 @@ export async function decodeSessionPngV1(blob: Blob): Promise<{ blob: Blob; url:
 }
 
 export const SharePreview = (
-  props: Readonly<{ request: share_preview_request_v1; close: () => void }>,
+  props: Readonly<{
+    request: share_preview_request_v1;
+    close: () => void;
+    switcher?: ReactNode;
+  }>,
 ) => {
   const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null);
   const [status, setStatus] = useState<share_copy_status_v1 | 'IDLE'>('IDLE');
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const BlobRef = useRef<Blob | null>(null);
+  const BlobRef = useRef<{ request: share_preview_request_v1; blob: Blob } | null>(null);
   const CopyVersion = useRef(0);
   const CopyBusy = useRef(false);
   const CopyResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,15 +104,16 @@ export const SharePreview = (
     setFailed(false);
     setStatus('IDLE');
     CopyBusy.current = false;
-    const png = BlobRef.current
-      ? Promise.resolve(BlobRef.current)
-      : attempt === 0
-        ? props.request.png
-        : createSessionSharePngV1(props.request.data, props.request.rows);
+    const png =
+      BlobRef.current?.request === props.request
+        ? Promise.resolve(BlobRef.current.blob)
+        : attempt === 0
+          ? props.request.png
+          : createSessionSharePngV1(props.request.data, props.request.rows);
     void png
       .then(async (blob) => {
         if (!active) return;
-        BlobRef.current = blob;
+        BlobRef.current = { request: props.request, blob };
         const decoded = await decodeSessionPngV1(blob);
         if (!active) {
           URL.revokeObjectURL(decoded.url);
@@ -140,6 +156,7 @@ export const SharePreview = (
   return (
     <SessionModal title="SHARE PREVIEW" close={props.close} className="session-share-preview">
       <div className="activity-modal-scroll">
+        {props.switcher}
         <div className="share-preview-image" aria-busy={!image && !failed}>
           {failed ? (
             <div role="status">
@@ -212,16 +229,79 @@ export const SharePreview = (
   );
 };
 
+export const ShareSwitch = (
+  props: Readonly<{
+    options: readonly Readonly<{ label: string; unavailable: string; ready: boolean }>[];
+    selected: number;
+    onSelect: (index: number) => void;
+  }>,
+) => (
+  <div className="share-preview-switch" role="group" aria-label="Card type">
+    {props.options.map((option, index) => (
+      <button
+        key={option.label}
+        type="button"
+        aria-pressed={index === props.selected}
+        disabled={!option.ready}
+        title={option.ready ? undefined : option.unavailable}
+        onClick={() => props.onSelect(index)}
+      >
+        {option.label}
+      </button>
+    ))}
+  </div>
+);
+
+type open_share_v1 = Readonly<{
+  selected: number;
+  options: readonly Readonly<{
+    label: string;
+    unavailable: string;
+    request: share_preview_request_v1 | null;
+  }>[];
+}>;
+
 export function useSessionSharePreviewV1() {
-  const [request, setRequest] = useState<share_preview_request_v1 | null>(null);
+  const [opened, setOpened] = useState<open_share_v1 | null>(null);
+  /** Opens on the first option that has a card. Every card is drawn once, when opened. */
+  const openShareOptions = (options: readonly share_option_v1[]): void => {
+    const selected = options.findIndex((option) => option.card !== null);
+    if (selected < 0) return;
+    setOpened({
+      selected,
+      options: options.map(({ label, unavailable, card }) => ({
+        label,
+        unavailable,
+        request: card === null ? null : startSessionShareV1(card.data, card.rows),
+      })),
+    });
+  };
+  const request = opened?.options[opened.selected]?.request ?? null;
   return {
-    openShare: (data: share_card_data_v1, rows?: readonly (readonly [string, string])[]) =>
-      setRequest(startSessionShareV1(data, rows)),
-    preview: request
-      ? createPortal(
-          <SharePreview key={request.id} request={request} close={() => setRequest(null)} />,
-          document.body,
-        )
-      : null,
+    openShareOptions,
+    openShare: (card: share_card_v1) =>
+      openShareOptions([{ label: 'SESSION', card, unavailable: '' }]),
+    preview:
+      opened && request
+        ? createPortal(
+            <SharePreview
+              request={request}
+              close={() => setOpened(null)}
+              switcher={
+                opened.options.length > 1 ? (
+                  <ShareSwitch
+                    options={opened.options.map((option) => ({
+                      ...option,
+                      ready: option.request !== null,
+                    }))}
+                    selected={opened.selected}
+                    onSelect={(selected) => setOpened({ ...opened, selected })}
+                  />
+                ) : undefined
+              }
+            />,
+            document.body,
+          )
+        : null,
   };
 }

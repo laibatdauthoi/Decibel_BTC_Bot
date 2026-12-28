@@ -431,7 +431,7 @@ export const SessionHistoryActions = (
     void loadSessionHistoryV1(props.session).catch(() => undefined);
   }, [props.session.sessionId]);
   const exportShare = () => {
-    if (share) openShare(share.data, share.rows);
+    if (share) openShare(share);
   };
   return (
     <div className="activity-session-actions">

@@ -4,7 +4,7 @@ import { selectNewerSnapshotV1 } from './snapshot_v1';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AlertBell, AllTimeShareButton, OverviewView } from './main.js';
+import { AlertBell, OverviewView } from './main.js';
 import { getAllTimeShareCardV1 } from './overview_share_v1.js';
 import { buildOperatorAlertsV1, getMissingProtectionV1 } from './presentation.js';
 
@@ -507,11 +507,7 @@ it('shows the alerts that affect the current action and leaves the others to the
 });
 
 it('blinks the bell only for an alert the operator has to act on', () => {
-  const bell = (
-    alerts: Partial<Parameters<typeof buildOperatorAlertsV1>[0]>,
-    open = false,
-    seen: readonly string[] = [],
-  ) =>
+  const bell = (alerts: Partial<Parameters<typeof buildOperatorAlertsV1>[0]>, open = false) =>
     renderToStaticMarkup(
       createElement(AlertBell, {
         alerts: buildOperatorAlertsV1({
@@ -528,8 +524,6 @@ it('blinks the bell only for an alert the operator has to act on', () => {
         }).active,
         open,
         onOpen: () => undefined,
-        seen,
-        setSeen: () => undefined,
       }),
     );
   expect(bell({})).not.toContain('blinking');
@@ -542,8 +536,6 @@ it('blinks the bell only for an alert the operator has to act on', () => {
   expect(bell({ botAccess: { status: 'EXPIRING_SOON', expiresAtMs: 1e9 } })).toContain('blinking');
   expect(bell({ botAccess: { status: 'ACTIVE', expiresAtMs: 1e9 } })).not.toContain('blinking');
   expect(bell({ connected: false })).toContain('blinking');
-  // Seen on the Overview: it does not blink again after a visit to another tab.
-  expect(bell({ gasEntryPaused: true }, false, ['gas-entry-reserve'])).not.toContain('blinking');
   // A position without protection, only once the gap has lasted a minute.
   const minute = 60_000;
   expect(bell({ now: 2 * minute, tpMissingSince: minute + 1 })).not.toContain('has-alerts');
@@ -576,11 +568,9 @@ it('finds the protection an open position lacks', () => {
 
 it('offers the all-time card once the figures are verified', () => {
   const p = createProps();
-  const button = (fresh = true) =>
-    renderToStaticMarkup(createElement(AllTimeShareButton, { telemetry: p.telemetry, fresh }));
-  expect(button()).toContain('class="all-time-share"');
-  expect(button()).not.toContain('disabled=""');
-  expect(button(false)).toContain('disabled=""');
+  // No session runs: the button still works, for the all-time card.
+  const disabled = /<button[^>]*aria-label="Share Card"[^>]*disabled=""/;
+  expect(renderOverview(p)).not.toMatch(disabled);
   expect(getAllTimeShareCardV1(p.telemetry.overviewHistory, 1)).toEqual({
     data: {
       sessionId: 'all_time',
@@ -596,7 +586,7 @@ it('offers the all-time card once the figures are verified', () => {
     ],
   });
   p.telemetry.overviewHistory = { ...p.telemetry.overviewHistory!, allTimeNetPnlUsd: null };
-  expect(button()).toContain('disabled=""');
+  expect(renderOverview(p)).toMatch(disabled);
 });
 
 it('says which single side a flat bot can enter on and why the other waits', () => {
@@ -716,8 +706,9 @@ it('history counts and UTC volume survive session reset but cannot leak yesterda
   };
   expect(getSection(renderOverview(p), 'inventory-strip')).toContain('$0.00');
 });
-it('Share Card requires a current running session and hides no valid data when disabled', () => {
+it('Share Card needs a verified card and hides no valid data when disabled', () => {
   const p = createProps();
+  p.telemetry.overviewHistory = { ...p.telemetry.overviewHistory!, allTimeNetPnlUsd: null };
   expect(renderOverview(p)).toMatch(/<button[^>]*aria-label="Share Card"[^>]*disabled=""/);
   activateSession(p);
   expect(renderOverview(p)).not.toMatch(/<button[^>]*aria-label="Share Card"[^>]*disabled=""/);
@@ -771,6 +762,7 @@ it('prioritizes session fields, removes volume subtext and binds lifetime totals
 
 it('keeps Share inactive for a RUNNING session with unavailable share evidence even with fresh market data', () => {
   const p = createProps();
+  p.telemetry.overviewHistory = { ...p.telemetry.overviewHistory!, allTimeNetPnlUsd: null };
   activateSession(p);
   const disabled = /<button[^>]*aria-label="Share Card"[^>]*disabled=""/;
   expect(renderOverview(p)).not.toMatch(disabled);

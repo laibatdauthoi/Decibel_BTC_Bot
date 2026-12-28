@@ -1,4 +1,8 @@
-import { useSessionSharePreviewV1 } from './share_preview_v1';
+import {
+  useSessionSharePreviewV1,
+  type share_card_v1,
+  type share_option_v1,
+} from './share_preview_v1';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import { noticeLifetimeMsV1, useDismissNoticeV1 } from './notice_timing_v1';
@@ -9,7 +13,7 @@ import {
 } from './page_visibility_v1';
 
 const SETTINGS_SAVE_FAILED_NOTICE_V1 = 'Unable to confirm save; check settings and session status';
-import { SessionHistoryActions } from './activity_actions_v1';
+import { buildSessionShareV1, SessionHistoryActions } from './activity_actions_v1';
 import { parseSavedSettingsV1, selectSavedSettingsV1 } from './settings_state_v1';
 import { validateSettingsCapitalMarginV1 } from '../../src/settings_capital_margin_v1';
 import {
@@ -23,6 +27,7 @@ import {
   calculateOverviewCostPerMillionV1,
   getAllTimeShareCardV1,
   getCostPerMillionDisplayValueV1,
+  getOverviewShareRowsV1,
 } from './overview_share_v1';
 import { selectNewerSnapshotV1 } from './snapshot_v1';
 import {
@@ -44,16 +49,7 @@ import {
   type session_start_request_state_v1,
 } from './session_start_request_v1';
 import type { decibel_quote_size_assessment_v1 } from '../../src/decibel_dynamic_quote_size_v1.js';
-import {
-  StrictMode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-} from 'react';
+import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '@fontsource/fredoka/latin-400.css';
@@ -391,11 +387,11 @@ export const OverviewView = (
     now: number;
     sessionObservedAt?: number | null;
     alerts?: readonly operator_alert_v1[];
-    /** The alert bell, shown next to the session share button. */
-    bell?: ReactNode;
+    /** Newest first: its last session is shared while none is running. */
+    sessions?: readonly ProductionSession[];
   }>,
 ) => {
-  const { openShare, preview } = useSessionSharePreviewV1();
+  const { openShareOptions, preview } = useSessionSharePreviewV1();
   const t = props.telemetry;
   const frameAge = Math.max(0, props.now - t.generatedAt);
   const frameFresh = props.connected && frameAge <= DASHBOARD_FRESHNESS_MS_V1;
@@ -597,9 +593,9 @@ export const OverviewView = (
     Number.isFinite(targetVolume) &&
     targetVolume >= 0 &&
     elapsed !== 'UNKNOWN';
-  const shareCard = (): void => {
-    if (!shareEnabled || !active) return;
-    openShare({
+  const runningCard = (): share_card_v1 | null => {
+    if (!shareEnabled || !active) return null;
+    const data = {
       sessionId: active.sessionId,
       status,
       action,
@@ -612,8 +608,28 @@ export const OverviewView = (
       volume: sessionMetric(volume),
       observedAt: t.generatedAt,
       costPerMillion: averageCost,
-    });
+    };
+    return { data, rows: getOverviewShareRowsV1(data) };
   };
+  // While no session runs, the newest finished one is offered instead.
+  const lastCard = (): share_card_v1 | null => {
+    const last = props.sessions?.find((item) => item.endedAt !== null);
+    return last === undefined ? null : buildSessionShareV1(last, t.generatedAt);
+  };
+  const noSession = sessionFresh && !activeSession;
+  const shareOptions: readonly share_option_v1[] = [
+    {
+      label: noSession ? 'LAST SESSION' : 'CURRENT SESSION',
+      card: noSession ? lastCard() : runningCard(),
+      unavailable: 'Verified session totals are required',
+    },
+    {
+      label: 'ALL TIME',
+      card: frameFresh ? getAllTimeShareCardV1(history, t.generatedAt) : null,
+      unavailable: 'Verified all-time figures are required',
+    },
+  ];
+  const canShare = shareOptions.some((option) => option.card !== null);
 
   return (
     <div className="market-view">
@@ -736,17 +752,16 @@ export const OverviewView = (
               <button
                 type="button"
                 aria-label="Share Card"
-                onClick={() => void shareCard()}
-                disabled={!shareEnabled}
+                onClick={() => openShareOptions(shareOptions)}
+                disabled={!canShare}
                 title={
-                  shareEnabled
-                    ? 'Share Card: preview the running session PNG'
-                    : 'Share Card: a verified running session is required'
+                  canShare
+                    ? 'Share Card: preview the session or the all-time PNG'
+                    : 'Share Card: verified figures are required'
                 }
               >
                 <ShareIcon />
               </button>
-              {props.bell}
             </div>
             {preview}
           </div>
@@ -885,22 +900,15 @@ const AlertDrawer = (
 
 /** Blinks for an urgent alert until the drawer is opened; a new or returning one blinks again. */
 export const AlertBell = (
-  props: Readonly<{
-    alerts: readonly operator_alert_v1[];
-    open: boolean;
-    onOpen: () => void;
-    /** Kept by the app: the bell is not mounted on the other tabs. */
-    seen: readonly string[];
-    setSeen: Dispatch<SetStateAction<readonly string[]>>;
-  }>,
+  props: Readonly<{ alerts: readonly operator_alert_v1[]; open: boolean; onOpen: () => void }>,
 ) => {
-  const { seen, setSeen } = props;
+  const [seen, setSeen] = useState<readonly string[]>([]);
   const urgent = props.alerts.filter(isUrgentAlertV1).map((alert) => alert.id);
   const urgentKey = urgent.join('|');
   useEffect(() => {
     const ids = urgentKey === '' ? [] : urgentKey.split('|');
     setSeen((current) => (props.open ? ids : current.filter((id) => ids.includes(id))));
-  }, [urgentKey, props.open, setSeen]);
+  }, [urgentKey, props.open]);
   const critical = props.alerts.some(
     (alert) => alert.severity === 'CRITICAL' || alert.severity === 'ERROR',
   );
@@ -1813,33 +1821,6 @@ function useConditionSinceV1(active: boolean, at: number | null): number | null 
   return since;
 }
 
-/** The all-time card, in the bottom-right corner of every tab. */
-export const AllTimeShareButton = (props: Readonly<{ telemetry: Telemetry; fresh: boolean }>) => {
-  const { openShare, preview } = useSessionSharePreviewV1();
-  const card = props.fresh
-    ? getAllTimeShareCardV1(props.telemetry.overviewHistory, props.telemetry.generatedAt)
-    : null;
-  return (
-    <>
-      <button
-        type="button"
-        className="all-time-share"
-        aria-label="Share All-Time Card"
-        onClick={() => card && openShare(card.data, card.rows)}
-        disabled={card === null}
-        title={
-          card === null
-            ? 'All-time Share Card: verified all-time figures are required'
-            : 'All-time Share Card: preview the all-time PNG'
-        }
-      >
-        <ShareIcon />
-      </button>
-      {preview}
-    </>
-  );
-};
-
 const App = () => {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [connected, setConnected] = useState(false);
@@ -1854,7 +1835,6 @@ const App = () => {
   const [sessions, setSessions] = useState<ProductionSession[]>([]);
   const [sessionWarning, setSessionWarning] = useState<string | null>(null);
   const [alertDrawerOpen, setAlertDrawerOpen] = useState(false);
-  const [seenAlerts, setSeenAlerts] = useState<readonly string[]>([]);
   const missing = getMissingProtectionV1(telemetry?.runtime ?? null);
   const stopMissingSince = useConditionSinceV1(missing.stop, telemetry?.generatedAt ?? null);
   const tpMissingSince = useConditionSinceV1(missing.tp, telemetry?.generatedAt ?? null);
@@ -2068,9 +2048,10 @@ const App = () => {
           <WalletMenu />
         </div>
       </header>
-      <AllTimeShareButton
-        telemetry={telemetry}
-        fresh={connected && now - telemetry.generatedAt <= DASHBOARD_FRESHNESS_MS_V1}
+      <AlertBell
+        alerts={alerts.active}
+        open={alertDrawerOpen}
+        onOpen={() => setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))}
       />
       {alertDrawerOpen && (
         <AlertDrawer
@@ -2088,17 +2069,7 @@ const App = () => {
           now={now}
           sessionObservedAt={sessionObservedAt}
           alerts={alerts.active}
-          bell={
-            <AlertBell
-              alerts={alerts.active}
-              open={alertDrawerOpen}
-              onOpen={() =>
-                setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))
-              }
-              seen={seenAlerts}
-              setSeen={setSeenAlerts}
-            />
-          }
+          sessions={sessions}
         />
       ) : view === 'ACTIVITY' ? (
         <ActivityView telemetry={telemetry} sessions={sessions} />
