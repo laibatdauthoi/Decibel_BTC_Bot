@@ -26,125 +26,65 @@ export function getQuoteLevelLabelV1(levelId: string): string {
 
 export type dashboard_view_v1 = 'OVERVIEW' | 'ACTIVITY' | 'SETTINGS';
 
-export type session_volume_sample_v1 = Readonly<{
-  sessionId: string;
-  observedAt: number;
-  volumeUsd: number;
-}>;
-
-export function appendSessionVolumeSampleV1(
-  samples: readonly session_volume_sample_v1[],
-  sample: session_volume_sample_v1,
-  startedAt: number | null,
-): readonly session_volume_sample_v1[] {
-  if (
-    startedAt === null ||
-    !Number.isFinite(startedAt) ||
-    startedAt < 1e12 ||
-    !Number.isFinite(sample.observedAt) ||
-    sample.observedAt < startedAt ||
-    sample.observedAt >= 1e13 ||
-    !Number.isFinite(sample.volumeUsd) ||
-    sample.volumeUsd < 0
-  )
-    return [];
-  const previous = samples.at(-1);
-  if (previous?.sessionId === sample.sessionId) {
-    if (sample.observedAt === previous.observedAt && sample.volumeUsd === previous.volumeUsd)
-      return samples;
-    if (sample.observedAt <= previous.observedAt || sample.volumeUsd < previous.volumeUsd)
-      return [];
+/** Average executed volume per millisecond of the most recent ended sessions. */
+export function getTypicalVolumeRateV1(
+  sessions: readonly Readonly<{
+    startedAt: number | null;
+    endedAt: number | null;
+    totalExecutedVolumeUsd: number | null;
+  }>[],
+): number | null {
+  let volumeUsd = 0;
+  let durationMs = 0;
+  let used = 0;
+  for (const session of sessions) {
+    if (used === 5) break;
+    if (
+      session.startedAt === null ||
+      session.endedAt === null ||
+      session.endedAt <= session.startedAt ||
+      session.totalExecutedVolumeUsd === null ||
+      session.totalExecutedVolumeUsd <= 0
+    )
+      continue;
+    volumeUsd += session.totalExecutedVolumeUsd;
+    durationMs += session.endedAt - session.startedAt;
+    used += 1;
   }
-  return [
-    ...(previous?.sessionId === sample.sessionId ? samples : []).filter(
-      (s) => s.observedAt >= sample.observedAt - 300000,
-    ),
-    sample,
-  ];
+  return used === 0 ? null : volumeUsd / durationMs;
 }
 
-// Display evidence policy, not trading limits or a duration clamp: five-minute
-// window, 30s coverage, two volume advances, >=$1 executed and >=$1/min throughput.
-function assessSessionEtaV1(
+/** Before this, a session's own speed says little: the typical speed is used. */
+const ETA_OWN_SPEED_AFTER_MS_V1 = 10 * 60_000;
+
+/** Time to the target at the session's average speed, or at the speed of past sessions. */
+export function formatSettingsSessionEtaV1(
   input: Readonly<{
     now: number;
-    sessionId: string | null;
+    /** Null while no session runs. */
     startedAt: number | null;
-    running: boolean;
     targetUsd: number | null;
-    samples: readonly session_volume_sample_v1[];
+    executedUsd: number | null;
+    typicalRateUsdPerMs: number | null;
   }>,
-): Readonly<{ value: string | null; reason: string | null }> {
-  const unavailable = (reason: string) => ({ value: null, reason });
-  const ready = (value: string) => ({ value, reason: null });
-  if (!input.running || input.sessionId === null) return unavailable('NO LIVE SESSION THROUGHPUT');
-  if (input.targetUsd !== null && input.targetUsd < 0) return ready('NO FIXED END');
-  const startedAt = input.startedAt;
-  if (
-    input.targetUsd === null ||
-    !Number.isFinite(input.targetUsd) ||
-    input.targetUsd <= 0 ||
-    startedAt === null ||
-    !Number.isFinite(startedAt) ||
-    startedAt < 1e12 ||
-    !Number.isFinite(input.now) ||
-    input.now >= 1e13 ||
-    startedAt > input.now
-  )
-    return unavailable('VALID TARGET AND SESSION TIME REQUIRED');
-  const samples = input.samples;
-  const first = samples[0];
-  const last = samples.at(-1);
-  if (!first || !last) return unavailable('WAITING FOR EXECUTED VOLUME');
-  if (
-    !first ||
-    !last ||
-    samples.some(
-      (s, i) =>
-        s.sessionId !== input.sessionId ||
-        !Number.isFinite(s.volumeUsd) ||
-        s.volumeUsd < 0 ||
-        !Number.isFinite(s.observedAt) ||
-        s.observedAt < startedAt ||
-        s.observedAt > input.now ||
-        (i > 0 &&
-          (s.observedAt <= samples[i - 1].observedAt || s.volumeUsd < samples[i - 1].volumeUsd)),
-    )
-  )
-    return unavailable('INVALID SESSION VOLUME EVIDENCE');
-  if (input.now - last.observedAt > DASHBOARD_FRESHNESS_MS_V1)
-    return unavailable('SESSION VOLUME DATA STALE');
-  if (input.now - first.observedAt > 300000) return unavailable('VOLUME WINDOW EXPIRED');
-  const coverageMs = last.observedAt - first.observedAt;
-  const advances = samples.filter((s, i) => i > 0 && s.volumeUsd > samples[i - 1].volumeUsd);
-  const deltaUsd = last.volumeUsd - first.volumeUsd;
-  const rateUsdPerMs = deltaUsd / coverageMs;
-  if (coverageMs < 30000) return unavailable('COLLECTING 30 S OF VOLUME');
-  if (advances.length < 2) return unavailable('NEEDS TWO VOLUME ADVANCES');
-  if (deltaUsd < 1 || !Number.isFinite(rateUsdPerMs) || rateUsdPerMs < 1 / 60000)
-    return unavailable('INSUFFICIENT EXECUTED THROUGHPUT');
-  if (input.now - advances.at(-1)!.observedAt > 60000)
-    return unavailable('NO RECENT VOLUME ADVANCE');
-  const remainingUsd = input.targetUsd - last.volumeUsd;
-  if (remainingUsd <= 0) return ready('TARGET REACHED | WAITING FOR AUTHENTICATED UNWIND');
-  const minutes = Math.ceil(remainingUsd / rateUsdPerMs / 60000);
-  if (!Number.isFinite(minutes)) return unavailable('INVALID THROUGHPUT ESTIMATE');
-  if (minutes < 60) return ready(`~ ${Math.max(1, minutes)} min`);
-  return ready(
-    `~ ${Math.floor(minutes / 60)} h${minutes % 60 === 0 ? '' : ` ${minutes % 60} min`}`,
-  );
-}
-
-export function formatSettingsSessionEtaV1(
-  input: Parameters<typeof assessSessionEtaV1>[0] & Readonly<{ authenticatedVolumeReady: boolean }>,
 ): string {
-  if (input.targetUsd !== null && Number.isFinite(input.targetUsd) && input.targetUsd < 0)
-    return 'NO FIXED END';
-  if (input.targetUsd === null || !Number.isFinite(input.targetUsd) || input.targetUsd <= 0)
+  if (input.targetUsd !== null && input.targetUsd < 0) return 'NO FIXED END';
+  if (input.targetUsd === null || !Number.isFinite(input.targetUsd) || input.targetUsd === 0)
     return 'SET A VALID TARGET VOLUME';
-  if (input.running && !input.authenticatedVolumeReady) return 'FRESH SESSION VOLUME REQUIRED';
-  const result = assessSessionEtaV1(input);
-  return result.value ?? result.reason!;
+  const executedUsd = input.startedAt === null ? 0 : (input.executedUsd ?? 0);
+  const remainingUsd = input.targetUsd - executedUsd;
+  if (remainingUsd <= 0) return 'TARGET REACHED';
+  const elapsedMs = input.startedAt === null ? 0 : input.now - input.startedAt;
+  const ownRate = elapsedMs > 0 && executedUsd > 0 ? executedUsd / elapsedMs : null;
+  const rate =
+    ownRate !== null && elapsedMs >= ETA_OWN_SPEED_AFTER_MS_V1
+      ? ownRate
+      : (input.typicalRateUsdPerMs ?? ownRate);
+  if (rate === null) return input.startedAt === null ? 'NO PAST SESSION YET' : 'NO FILLS YET';
+  const minutes = Math.max(1, Math.ceil(remainingUsd / rate / 60_000));
+  if (!Number.isFinite(minutes)) return 'NO FILLS YET';
+  if (minutes < 60) return `~ ${minutes} min`;
+  return `~ ${Math.floor(minutes / 60)} h${minutes % 60 === 0 ? '' : ` ${minutes % 60} min`}`;
 }
 
 export type operator_alert_v1 = Readonly<{
@@ -559,10 +499,9 @@ export function buildOperatorAlertsV1(
         active: true,
       }),
     );
-  const relevant =
-    /block|error|fail|reconcil|stale|interrupt|risk|loss|budget|unresolved|session (?:ended|started)/i;
+  // Routine order steps are INFO; a word such as "reconciliation" in them is not an alert.
   const recent = input.events
-    .filter((event) => relevant.test(`${event.eventType} ${event.description}`))
+    .filter((event) => event.severity !== 'INFO')
     .slice(0, MAX_RECENT_OPERATOR_ALERTS_V1)
     .map((event) =>
       Object.freeze({
@@ -583,6 +522,44 @@ export function buildOperatorAlertsV1(
       }),
     );
   return Object.freeze({ active: Object.freeze(active), recent: Object.freeze(recent) });
+}
+
+/** A shorter alert (a brief reconnect, for example) leaves no trace in RECENT. */
+const CLEARED_ALERT_MINIMUM_MS_V1 = 30_000;
+
+export type alert_history_v1 = Readonly<{
+  open: readonly Readonly<{ alert: operator_alert_v1; since: number }>[];
+  cleared: readonly operator_alert_v1[];
+}>;
+
+/** Keeps the alerts that ended while the page was open, so a bell that rang can be explained. */
+export function trackAlertHistoryV1(
+  history: alert_history_v1,
+  active: readonly operator_alert_v1[],
+  now: number,
+): alert_history_v1 {
+  const ended = history.open.filter(
+    ({ alert, since }) =>
+      now - since >= CLEARED_ALERT_MINIMUM_MS_V1 && !active.some(({ id }) => id === alert.id),
+  );
+  return {
+    open: active.map((alert) => ({
+      alert,
+      since: history.open.find((entry) => entry.alert.id === alert.id)?.since ?? now,
+    })),
+    cleared:
+      ended.length === 0
+        ? history.cleared
+        : [
+            ...ended.map(({ alert, since }) => ({
+              ...alert,
+              id: `cleared-${alert.id}-${since}`,
+              timestamp: since,
+              active: false,
+            })),
+            ...history.cleared,
+          ].slice(0, MAX_RECENT_OPERATOR_ALERTS_V1),
+  };
 }
 
 export type dashboard_status_input_v1 = Readonly<{

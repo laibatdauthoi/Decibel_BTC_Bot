@@ -896,34 +896,10 @@ it('uses authoritative session timestamps, freezes ended duration and handles mi
 });
 
 import {
-  appendSessionVolumeSampleV1,
   formatSettingsSessionEtaV1,
+  getTypicalVolumeRateV1,
+  trackAlertHistoryV1,
 } from '../web_dashboard/src/presentation.js';
-describe('Executed-volume Settings ETA', () => {
-  const start = 1793000000000;
-  const sample = (ms: number, volumeUsd: number) => ({
-    sessionId: 'active',
-    observedAt: start + ms,
-    volumeUsd,
-  });
-  const base = {
-    now: start + 60000,
-    sessionId: 'active',
-    startedAt: start,
-    running: true,
-    targetUsd: 201,
-    samples: [sample(0, 0), sample(30000, 25), sample(60000, 50)],
-  };
-  it('resets on session switch, corrections, out-of-order evidence and invalid units', () => {
-    expect(
-      appendSessionVolumeSampleV1(base.samples, { ...sample(65000, 0), sessionId: 'new' }, start),
-    ).toHaveLength(1);
-    expect(appendSessionVolumeSampleV1(base.samples, sample(60001, 49), start)).toEqual([]);
-    expect(appendSessionVolumeSampleV1(base.samples, sample(50000, 50), start)).toEqual([]);
-    expect(appendSessionVolumeSampleV1([], sample(0, 0), start / 1000)).toEqual([]);
-    expect(appendSessionVolumeSampleV1(base.samples, sample(60000, 50), start)).toBe(base.samples);
-  });
-});
 
 it('restores the minimal session summary using the existing typography and lifecycle heading', () => {
   const source = readFileSync(resolve('web_dashboard/src/main.tsx'), 'utf8');
@@ -1263,74 +1239,94 @@ it('renders the compact Settings status rhythm at desktop viewports without layo
   }
 }, 60000);
 
-describe('Settings ETA inputs and refresh', () => {
+describe('Settings time estimate', () => {
+  const hour = 3_600_000;
   const start = 1793000000000;
-  const base = {
-    now: start + 60000,
-    sessionId: 'active',
+  const running = {
+    now: start + hour,
     startedAt: start,
-    running: true,
-    authenticatedVolumeReady: true,
-    targetUsd: 201,
-    samples: [0, 30000, 60000].map((ms, i) => ({
-      sessionId: 'active',
-      observedAt: start + ms,
-      volumeUsd: i * 25,
-    })),
+    targetUsd: 3000,
+    executedUsd: 1000,
+    typicalRateUsdPerMs: null,
   };
-  it('preserves the measured model and updates when the entered target changes', () => {
-    expect(formatSettingsSessionEtaV1(base)).toBe('~ 4 min');
-    expect(formatSettingsSessionEtaV1({ ...base, targetUsd: 301 })).toBe('~ 6 min');
-    expect(formatSettingsSessionEtaV1({ ...base, targetUsd: 50 })).toContain('TARGET REACHED');
+  const idle = { ...running, startedAt: null, executedUsd: null, typicalRateUsdPerMs: 2000 / hour };
+
+  it('uses the average speed of the running session, with or without a recent fill', () => {
+    expect(formatSettingsSessionEtaV1(running)).toBe('~ 2 h');
+    expect(formatSettingsSessionEtaV1({ ...running, targetUsd: 1500 })).toBe('~ 30 min');
+    expect(formatSettingsSessionEtaV1({ ...running, targetUsd: 900 })).toBe('TARGET REACHED');
   });
-  it('gives specific reasons without inventing pre-session throughput', () => {
-    expect(
-      formatSettingsSessionEtaV1({ ...base, running: false, sessionId: null, samples: [] }),
-    ).toBe('NO LIVE SESSION THROUGHPUT');
-    expect(
-      formatSettingsSessionEtaV1({ ...base, running: false, sessionId: null, targetUsd: -1 }),
-    ).toBe('NO FIXED END');
-    expect(formatSettingsSessionEtaV1({ ...base, targetUsd: Number.NaN })).toBe(
-      'SET A VALID TARGET VOLUME',
-    );
-    expect(formatSettingsSessionEtaV1({ ...base, authenticatedVolumeReady: false })).toBe(
-      'FRESH SESSION VOLUME REQUIRED',
-    );
-    expect(formatSettingsSessionEtaV1({ ...base, now: base.now + 15001 })).toBe(
-      'SESSION VOLUME DATA STALE',
-    );
-  });
-  it('retains coverage and execution requirements and resets across sessions', () => {
-    expect(formatSettingsSessionEtaV1({ ...base, samples: [] })).toBe(
-      'WAITING FOR EXECUTED VOLUME',
-    );
-    expect(formatSettingsSessionEtaV1({ ...base, samples: base.samples.slice(-1) })).toBe(
-      'COLLECTING 30 S OF VOLUME',
-    );
+
+  it('uses the speed of past sessions before a session and in its first ten minutes', () => {
+    expect(formatSettingsSessionEtaV1(idle)).toBe('~ 1 h 30 min');
     expect(
       formatSettingsSessionEtaV1({
-        ...base,
-        samples: base.samples.map((s) => ({ ...s, volumeUsd: 0 })),
+        ...running,
+        now: start + 60_000,
+        executedUsd: 1000,
+        typicalRateUsdPerMs: 2000 / hour,
       }),
-    ).toBe('NEEDS TWO VOLUME ADVANCES');
-    expect(formatSettingsSessionEtaV1({ ...base, sessionId: 'new' })).toBe(
-      'INVALID SESSION VOLUME EVIDENCE',
-    );
+    ).toBe('~ 1 h');
+    const session = { startedAt: start, endedAt: start + hour, totalExecutedVolumeUsd: 2000 };
+    expect(
+      getTypicalVolumeRateV1([
+        { startedAt: start, endedAt: null, totalExecutedVolumeUsd: 5 },
+        session,
+        { ...session, endedAt: start + 3 * hour },
+      ]),
+    ).toBe(4000 / (4 * hour));
+    expect(getTypicalVolumeRateV1([])).toBeNull();
   });
-  it('binds the edited target and does not use quote eligibility as volume evidence', () => {
-    const source = readFileSync(resolve('web_dashboard/src/main.tsx'), 'utf8');
-    const eta = source
-      .split('const estimatedTime = formatSettingsSessionEtaV1({')[1]
-      ?.split('const renderField')[0];
-    expect(eta).toContain('Number(pending.targetVolume)');
-    expect(eta).not.toContain('tradingDecision');
-    const readiness = source.split('etaEvidenceReady={')[1]?.split('latestSessionStatus=')[0];
-    expect(readiness).toContain('readiness.accountReady');
-    expect(readiness).not.toContain('executionBlocker');
-    expect(readiness).not.toContain('telemetry.blockers');
-    expect(source).toContain(
-      'if (!props.etaEvidenceReady || props.sessionTargetVolumeUsd === null) return;',
+
+  it('says why there is no estimate', () => {
+    expect(formatSettingsSessionEtaV1({ ...idle, targetUsd: -1 })).toBe('NO FIXED END');
+    expect(formatSettingsSessionEtaV1({ ...idle, targetUsd: Number.NaN })).toBe(
+      'SET A VALID TARGET VOLUME',
     );
+    expect(formatSettingsSessionEtaV1({ ...idle, typicalRateUsdPerMs: null })).toBe(
+      'NO PAST SESSION YET',
+    );
+    expect(formatSettingsSessionEtaV1({ ...running, executedUsd: 0 })).toBe('NO FILLS YET');
+  });
+});
+
+describe('Alert history of the bell', () => {
+  const base = {
+    now: 0,
+    connected: true,
+    degraded: false,
+    runtimeState: 'RUNNING',
+    blockers: [],
+    events: [],
+    sessionState: 'RUNNING',
+    sessionStopReason: null,
+    lossUtilization: null,
+  };
+  const event = { timestamp: 5, category: 'EXECUTION', description: 'Automatic reconciliation' };
+
+  it('lists warnings and errors by severity, not by words in a routine step', () => {
+    const { recent } = buildOperatorAlertsV1({
+      ...base,
+      events: [
+        { ...event, severity: 'INFO', eventType: 'PRODUCTION_RECONCILIATION_UNRESOLVABLE_ACK' },
+        { ...event, severity: 'ERROR', eventType: 'INVENTORY_INVALID:OPEN_ORDER_CROSSES_FLAT' },
+      ],
+    });
+    expect(recent.map((alert) => [alert.severity, alert.code])).toEqual([
+      ['ERROR', 'INVENTORY_INVALID:OPEN_ORDER_CROSSES_FLAT'],
+    ]);
+  });
+
+  it('keeps an alert that ended, but not a brief one', () => {
+    const gas = buildOperatorAlertsV1({ ...base, gasEntryPaused: true }).active;
+    const opened = trackAlertHistoryV1({ open: [], cleared: [] }, gas, 1_000);
+    expect(trackAlertHistoryV1(opened, [], 20_000).cleared).toEqual([]);
+    const later = trackAlertHistoryV1(opened, gas, 40_000);
+    const { open, cleared } = trackAlertHistoryV1(later, [], 41_000);
+    expect(open).toEqual([]);
+    expect(cleared).toMatchObject([
+      { code: 'ENTRY_GAS_BALANCE_LOW', timestamp: 1_000, active: false },
+    ]);
   });
 });
 

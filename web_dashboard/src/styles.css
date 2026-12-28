@@ -1356,8 +1356,10 @@ td {
 
 .inventory-strip {
   grid-row: 4;
-  /* The session count is as wide as its title; the other four share the rest. */
-  grid-template-columns: max-content minmax(max-content, 1fr) repeat(3, 1fr);
+  /* Room by the length of the number: total volume first, all-time PnL second, sessions last. */
+  grid-template-columns:
+    max-content minmax(max-content, 1.7fr) minmax(max-content, 1fr) minmax(max-content, 1.3fr)
+    minmax(max-content, 1fr);
 }
 
 .inventory-strip strong {
@@ -3612,4 +3614,161 @@ body:has(.settings-view:not([hidden])) {
     background: var(--bell-alert);
     color: var(--surface-light);
   }
+}
+
+/* Narrow window: fill the page, and never let the last bot state row run under the summary. */
+@media (max-width: 1180px) {
+  .market-view {
+    --overview-summary-row-height: 104px;
+
+    min-height: calc(100vh - 118px);
+    grid-template-rows: 84px minmax(max-content, 1fr) var(--overview-summary-row-height);
+  }
+
+  .bot-state-panel {
+    padding-bottom: 20px;
+  }
+}
+
+/* Turning the bot off: panel in Settings, countdown after a session, and the last page. */
+.bot-power {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.bot-power label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.bot-power input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--surface-dark);
+}
+
+.bot-power > button,
+.auto-off-notice button {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bot-power > button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.bot-power > p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-negative);
+}
+
+.auto-off-notice {
+  position: fixed;
+  bottom: 42px;
+  left: 18px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  background: var(--surface-dark);
+  color: var(--surface-light);
+  padding: 5px 6px 5px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-off-notice button {
+  border-color: var(--surface-light);
+}
+
+.bot-off h1 {
+  margin: 0 0 14px;
+  font-size: 34px;
+}
+
+.bot-off p {
+  margin: 8px 0;
+  font-size: 16px;
+}
+
+.bot-off code {
+  display: inline-block;
+  border: 1px solid currentColor;
+  padding: 10px 16px;
+  font-size: 16px;
+  user-select: all;
+}
+
+/* Decibel account window. */
+.account-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 8px 36px;
+  font-size: 14px;
+}
+
+.account-stats h3 {
+  margin: 14px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.account-stats section > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #c8c3b8;
+  padding: 7px 0;
+}
+
+.account-stats section > div span {
+  color: var(--muted);
+}
+
+.account-stats td,
+.account-stats th {
+  height: auto;
+  border-bottom: 1px solid #c8c3b8;
+  padding: 6px 8px 6px 0;
+  text-align: left;
+}
+
+.account-stats th {
+  background: transparent;
+  color: var(--muted);
+}
+
+.account-stats-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.activity-history-modal > .account-stats-note {
+  padding: 24px;
 }

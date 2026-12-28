@@ -4,7 +4,10 @@ import {
   type share_option_v1,
 } from './share_preview_v1';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1.js';
+import { calculateDecibelPreferredEntrySizeUsdV1 } from '../../src/decibel_entry_size_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
+import { AccountStatsButton } from './account_stats_v1';
+import { AutoOffNotice, BotOffScreen, BotPowerPanel, useBotPowerV1 } from './bot_power_v1';
 import { noticeLifetimeMsV1, useDismissNoticeV1 } from './notice_timing_v1';
 import {
   isPageHiddenV1,
@@ -49,7 +52,7 @@ import {
   type session_start_request_state_v1,
 } from './session_start_request_v1';
 import type { decibel_quote_size_assessment_v1 } from '../../src/decibel_dynamic_quote_size_v1.js';
-import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '@fontsource/fredoka/latin-400.css';
@@ -59,9 +62,10 @@ import '@fontsource/fredoka/latin-700.css';
 
 import {
   DASHBOARD_FRESHNESS_MS_V1,
-  appendSessionVolumeSampleV1,
   formatSettingsSessionEtaV1,
-  type session_volume_sample_v1,
+  getTypicalVolumeRateV1,
+  trackAlertHistoryV1,
+  type alert_history_v1,
   getOneSidedEntryV1,
   getMissingProtectionV1,
   getActionWarningsV1,
@@ -786,7 +790,7 @@ export const OverviewView = (
       </section>
       <section className="inventory-strip">
         <div>
-          <small>TOTAL SESSIONS EXECUTED</small>
+          <small>TOTAL SESSIONS</small>
           <strong title="All persisted sessions that reached RUNNING, including the current session; failed starts excluded">
             {!frameFresh
               ? 'STALE'
@@ -1135,6 +1139,17 @@ export const ActivityView = (
   );
 };
 
+/** Full entry of a session with a fixed target; a fast market or little margin makes it smaller. */
+function getPlannedEntrySizeUsd(values: OperatorSettings['values']): number {
+  return calculateDecibelPreferredEntrySizeUsdV1({
+    targetTradingVolumeUsd: values.targetMakerVolumeUsd,
+    capitalToUseUsd: values.capitalToUseUsd,
+    maxLossUsd: values.maxLossUsd,
+    // Sizes only a session without a target; any valid value does here.
+    collateralFraction: 0.5,
+  });
+}
+
 export const SettingsView = (
   props: Readonly<{
     hidden: boolean;
@@ -1152,14 +1167,16 @@ export const SettingsView = (
     marginUsedReason: string | null;
     telemetryGeneratedAt: number;
     sessionTargetVolumeUsd: number | null;
-    etaEvidenceReady: boolean;
+    typicalVolumeRateUsdPerMs: number | null;
+    powerPanel?: ReactNode;
     volumeSessionId: string | null;
     latestSessionStatus: ProductionSession['status'] | null;
     latestSessionId: string | null;
     maximumEffectiveLeverage: number | null;
     venueMaximumNotionalUsd: number | null;
     effectivePositionLimitUsd: number | null;
-    entrySizeUsd?: number | null;
+    /** Entry the bot plans in a session without a fixed target. */
+    plannedEntrySizeUsd?: number | null;
     executionLoopRunning: boolean;
     executionLoopHealthy?: boolean;
     executionBlocker: string | null;
@@ -1246,7 +1263,6 @@ export const SettingsView = (
   useEffect(() => {
     props.publishSessionWarning(startRequest.error ?? endError);
   }, [startRequest.error, endError, props.publishSessionWarning]);
-  const [volumeSamples, setVolumeSamples] = useState<readonly session_volume_sample_v1[]>([]);
   const [etaNow, setEtaNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setEtaNow(Date.now()), 1000);
@@ -1264,26 +1280,6 @@ export const SettingsView = (
       current.targetVolume === null || (current.targetVolume ?? -1) < 0 ? 'UNTIL_LIMIT' : 'FIXED',
     );
   }, [props.settings?.revision]);
-  useEffect(() => {
-    const active = props.session?.activeSession;
-    if (!active || props.volumeSessionId !== active.sessionId) {
-      setVolumeSamples([]);
-      return;
-    }
-    if (!props.etaEvidenceReady || props.sessionTargetVolumeUsd === null) return;
-    const sample = {
-      sessionId: active.sessionId,
-      volumeUsd: props.sessionTargetVolumeUsd,
-      observedAt: props.telemetryGeneratedAt,
-    };
-    setVolumeSamples((previous) => appendSessionVolumeSampleV1(previous, sample, active.startedAt));
-  }, [
-    props.session?.activeSession,
-    props.volumeSessionId,
-    props.sessionTargetVolumeUsd,
-    props.telemetryGeneratedAt,
-    props.etaEvidenceReady,
-  ]);
   const dirtyCount = getSettingsChangeCountV1(current, pending, volumeMode === 'UNTIL_LIMIT');
   const capitalValidation = validateSettingsCapitalMarginV1(pending.capital, {
     availableMarginUsd: props.availableMarginUsd,
@@ -1338,12 +1334,13 @@ export const SettingsView = (
     key: string;
     value: number | null;
   } | null>(null);
+  // The last answer for the same settings stays on screen while the next one is read.
   const projectionQuery = new URLSearchParams({
     capitalToUseUsd: String(current.capital ?? ''),
     maxLossUsd: String(current.maxLoss ?? ''),
     targetMakerVolumeUsd: String(current.targetVolume ?? -1),
   }).toString();
-  const projectionKey = `${props.settings?.revision}:${projectionQuery}:${props.telemetryGeneratedAt}:${props.projectionReady}`;
+  const projectionKey = `${props.settings?.revision}:${projectionQuery}`;
   useEffect(() => {
     if (isRunning || props.settings === null || !props.projectionReady) return;
     const Abort = new AbortController();
@@ -1365,10 +1362,12 @@ export const SettingsView = (
         if (!Abort.signal.aborted) setProjection({ key: projectionKey, value: null });
       });
     return () => Abort.abort();
-  }, [isRunning, projectionKey]);
+  }, [isRunning, projectionKey, props.telemetryGeneratedAt, props.projectionReady]);
   const savedEntrySizeUsd = isRunning
-    ? (props.entrySizeUsd ?? null)
-    : props.projectionReady && projection?.key === projectionKey
+    ? summary !== undefined && summary.targetMakerVolumeUsd > 0
+      ? getPlannedEntrySizeUsd(summary)
+      : (props.plannedEntrySizeUsd ?? null)
+    : projection?.key === projectionKey
       ? projection.value
       : null;
   const [draftProjection, setDraftProjection] = useState<{
@@ -1382,7 +1381,7 @@ export const SettingsView = (
     maxLossUsd: pending.maxLoss,
     targetMakerVolumeUsd: volumeMode === 'UNTIL_LIMIT' ? '-1' : pending.targetVolume,
   }).toString();
-  const draftKey = `${props.settings?.revision}:${draftQuery}:${props.telemetryGeneratedAt}:${props.projectionReady}`;
+  const draftKey = `${props.settings?.revision}:${draftQuery}`;
   useEffect(() => {
     if (props.settings === null || !props.projectionReady) return;
     const Abort = new AbortController();
@@ -1404,10 +1403,18 @@ export const SettingsView = (
         if (!Abort.signal.aborted) setDraftProjection({ key: draftKey, value: null });
       });
     return () => Abort.abort();
-  }, [draftKey]);
-  const draftEntrySizeUsd =
-    props.projectionReady && draftProjection?.key === draftKey ? draftProjection.value : null;
-  const saveDisabled = baseSaveDisabled || draftEntrySizeUsd === null;
+  }, [draftKey, props.telemetryGeneratedAt, props.projectionReady]);
+  const draftEntrySizeUsd = draftProjection?.key === draftKey ? draftProjection.value : null;
+  // The margin of a running session is in use, so the bot cannot confirm a size for the next one.
+  const plannedDraftSizeUsd =
+    isRunning && fieldsValid && volumeMode === 'FIXED'
+      ? getPlannedEntrySizeUsd({
+          capitalToUseUsd: Number(pending.capital),
+          maxLossUsd: Number(pending.maxLoss),
+          targetMakerVolumeUsd: Number(pending.targetVolume),
+        })
+      : null;
+  const saveDisabled = baseSaveDisabled || !props.projectionReady || draftEntrySizeUsd === null;
   // Advisory only: a Max Loss below the policy-floor minimum makes every entry RISK_BLOCKED.
   const maxLossFloorUsd = calculateSettingsMinimumMaxLossUsdV1(draftEntrySizeUsd);
   const maxLossBelowFloor = isSettingsMaxLossBelowEntryFloorV1(pending.maxLoss, draftEntrySizeUsd);
@@ -1470,17 +1477,20 @@ export const SettingsView = (
               : 'READY TO START';
   const estimatedTime = formatSettingsSessionEtaV1({
     now: etaNow,
-    sessionId: props.session?.activeSession?.sessionId ?? null,
-    startedAt: props.session?.activeSession?.startedAt ?? null,
-    running: props.session?.state === 'RUNNING',
-    authenticatedVolumeReady: props.etaEvidenceReady,
-    targetUsd:
-      volumeMode === 'UNTIL_LIMIT'
+    startedAt: isRunning ? (props.session?.activeSession?.startedAt ?? null) : null,
+    // A running session keeps the target it was started with; the form is for the next one.
+    targetUsd: isRunning
+      ? (summary?.targetMakerVolumeUsd ?? null)
+      : volumeMode === 'UNTIL_LIMIT'
         ? -1
         : pending.targetVolume.trim() === ''
           ? null
           : Number(pending.targetVolume),
-    samples: volumeSamples,
+    executedUsd:
+      props.volumeSessionId === props.session?.activeSession?.sessionId
+        ? props.sessionTargetVolumeUsd
+        : null,
+    typicalRateUsdPerMs: props.typicalVolumeRateUsdPerMs,
   });
   const renderField = (
     key: keyof typeof current,
@@ -1640,13 +1650,23 @@ export const SettingsView = (
                 ENTRY SIZE
               </span>
               <b>
-                {draftEntrySizeUsd === null
-                  ? 'UNAVAILABLE'
-                  : formatNumber(draftEntrySizeUsd, 2, '$')}
+                {draftEntrySizeUsd !== null
+                  ? formatNumber(draftEntrySizeUsd, 2, '$')
+                  : plannedDraftSizeUsd !== null
+                    ? `Up to ${formatNumber(plannedDraftSizeUsd, 2, '$')}`
+                    : 'UNAVAILABLE'}
               </b>
             </div>
             <div className="setting-row read-only-row">
-              <span>ESTIMATED TIME</span>
+              <span
+                title={
+                  isRunning
+                    ? 'Time left for the running session at its average speed so far.'
+                    : 'Time to the target volume at the average speed of the last sessions.'
+                }
+              >
+                {isRunning ? 'TIME LEFT (THIS SESSION)' : 'ESTIMATED TIME'}
+              </span>
               <b>{estimatedTime}</b>
             </div>
           </fieldset>
@@ -1777,7 +1797,7 @@ export const SettingsView = (
               <strong>
                 {savedEntrySizeUsd === null
                   ? 'UNAVAILABLE'
-                  : formatNumber(savedEntrySizeUsd, 2, '$')}
+                  : `${isRunning ? 'Up to ' : ''}${formatNumber(savedEntrySizeUsd, 2, '$')}`}
               </strong>
             </div>
           </div>
@@ -1805,6 +1825,7 @@ export const SettingsView = (
               />
             )}
             {startRequest.notice && <p role="status">{startRequest.notice}</p>}
+            {props.powerPanel}
           </>
         </aside>
       </div>
@@ -1835,6 +1856,8 @@ const App = () => {
   const [sessions, setSessions] = useState<ProductionSession[]>([]);
   const [sessionWarning, setSessionWarning] = useState<string | null>(null);
   const [alertDrawerOpen, setAlertDrawerOpen] = useState(false);
+  const power = useBotPowerV1();
+  const AlertHistory = useRef<alert_history_v1>({ open: [], cleared: [] });
   const missing = getMissingProtectionV1(telemetry?.runtime ?? null);
   const stopMissingSince = useConditionSinceV1(missing.stop, telemetry?.generatedAt ?? null);
   const tpMissingSince = useConditionSinceV1(missing.tp, telemetry?.generatedAt ?? null);
@@ -1946,6 +1969,7 @@ const App = () => {
     }, 2_000);
     return () => window.clearInterval(interval);
   }, []);
+  if (power.off) return <BotOffScreen />;
   if (telemetry === null)
     return (
       <main className="loading">
@@ -2011,6 +2035,7 @@ const App = () => {
       telemetry.runtime.strategy?.rules.some(({ reason }) => reason === 'ENTRY_GAS_BALANCE_LOW') ===
         true,
   });
+  AlertHistory.current = trackAlertHistoryV1(AlertHistory.current, alerts.active, now);
   const currentAlert = selectHighestPriorityOperatorAlertV1(alerts.active);
   const sessionStartGate = deriveSessionStartGateV1({
     runtimeBlocked: presentation.abnormal,
@@ -2045,6 +2070,9 @@ const App = () => {
           <span>{telemetry.runtime.network}</span>
           <i className={presentation.status.toLowerCase()} />
           <BotSwitcher />
+          <AccountStatsButton
+            todayVolumeUsd={telemetry.overviewHistory?.volumeSinceUTCStartUsd ?? null}
+          />
           <WalletMenu />
         </div>
       </header>
@@ -2053,10 +2081,13 @@ const App = () => {
         open={alertDrawerOpen}
         onOpen={() => setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))}
       />
+      <AutoOffNotice power={power} now={now} />
       {alertDrawerOpen && (
         <AlertDrawer
           active={alerts.active}
-          recent={alerts.recent}
+          recent={[...AlertHistory.current.cleared, ...alerts.recent].sort(
+            (left, right) => right.timestamp - left.timestamp,
+          )}
           close={() => setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'CLOSE'))}
         />
       )}
@@ -2108,7 +2139,8 @@ const App = () => {
         telemetryGeneratedAt={telemetry.generatedAt}
         sessionTargetVolumeUsd={telemetry.volume.totalExecutedVolumeUsd ?? null}
         volumeSessionId={telemetry.runtime.executionSessionId}
-        etaEvidenceReady={connected && telemetry.runtime.readiness.accountReady}
+        typicalVolumeRateUsdPerMs={getTypicalVolumeRateV1(sessions)}
+        powerPanel={<BotPowerPanel power={power} />}
         latestSessionStatus={sessions[0]?.status ?? null}
         latestSessionId={sessions[0]?.sessionId ?? null}
         maximumEffectiveLeverage={telemetry.account.effectiveLeverage}
@@ -2116,12 +2148,10 @@ const App = () => {
         effectivePositionLimitUsd={
           telemetry.account.exposureLimits?.effectivePositionLimitUsd ?? null
         }
-        entrySizeUsd={
-          telemetry.quoteSizing?.BUY && !telemetry.quoteSizing.BUY.reduceOnly
-            ? telemetry.quoteSizing.BUY.finalNotionalUsd || null
-            : telemetry.quoteSizing?.SELL && !telemetry.quoteSizing.SELL.reduceOnly
-              ? telemetry.quoteSizing.SELL.finalNotionalUsd || null
-              : null
+        plannedEntrySizeUsd={
+          telemetry.quoteSizing?.BUY?.preferredEntrySizeUsd ??
+          telemetry.quoteSizing?.SELL?.preferredEntrySizeUsd ??
+          null
         }
         executionLoopRunning={telemetry.runtime.executionLoopRunning}
         executionBlocker={telemetry.runtime.executionBlocker}

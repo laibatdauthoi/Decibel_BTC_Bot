@@ -75,7 +75,7 @@ function createProps(): MutableProps {
     marginUsedReason: null,
     telemetryGeneratedAt: 1000,
     sessionTargetVolumeUsd: null,
-    etaEvidenceReady: false,
+    typicalVolumeRateUsdPerMs: null,
     volumeSessionId: null,
     latestSessionStatus: null,
     latestSessionId: null,
@@ -116,8 +116,8 @@ function resolveEntryProjection(props: MutableProps, value: number | null = 10) 
     maxLossUsd: pending.maxLoss,
     targetMakerVolumeUsd: Hooks.values[1] === 'UNTIL_LIMIT' ? '-1' : pending.targetVolume,
   }).toString();
-  Hooks.values[11] = {
-    key: `${props.settings?.revision}:${query}:${props.telemetryGeneratedAt}:true`,
+  Hooks.values[10] = {
+    key: `${props.settings?.revision}:${query}`,
     value,
   };
 }
@@ -351,7 +351,7 @@ describe('Settings draft, saved and active configuration', () => {
       maxLossUsd: '1',
       targetMakerVolumeUsd: '300',
     }).toString();
-    Hooks.values[10] = { key: `2:${query}:1000:true`, value: 15 };
+    Hooks.values[9] = { key: `2:${query}`, value: 15 };
     let view = renderView(props);
     expect(view.html).toContain(
       '<span class="session-configuration-label">Entry Size</span><strong>$15.00</strong>',
@@ -392,6 +392,32 @@ describe('Settings draft, saved and active configuration', () => {
       '<span class="session-configuration-label">Capital</span><strong>$3.00</strong>',
     );
     expect(props.session!.activeSession!.configSnapshot.capitalToUseUsd).toBe(3);
+  });
+  it('shows the planned entry and the time left while the session uses the margin', () => {
+    const props = createProps();
+    const startedAt = 1_793_000_000_000;
+    props.settings!.values = { capitalToUseUsd: 20, maxLossUsd: 15, targetMakerVolumeUsd: 7143 };
+    props.session = {
+      activeSession: {
+        configRevision: 2,
+        configSnapshot: props.settings!.values,
+        sessionId: 'test',
+        startedAt,
+        endedAt: null,
+        status: 'RUNNING',
+      },
+      state: 'RUNNING',
+      ownerState: 'OWNED',
+    } as Props['session'];
+    props.volumeSessionId = 'test';
+    props.sessionTargetVolumeUsd = 3571.5;
+    renderView(props);
+    Hooks.values[8] = startedAt + 2 * 3_600_000;
+    const { html } = renderView(props);
+    expect(html.match(/Up to \$315\.00/g)).toHaveLength(2);
+    expect(html).toContain('TIME LEFT (THIS SESSION)');
+    expect(html).toContain('~ 2 h');
+    expect(html).not.toContain('UNAVAILABLE');
   });
   it('asks for END SESSION in the in-app dialog and ends only after confirmation', () => {
     const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }));

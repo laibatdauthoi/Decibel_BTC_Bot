@@ -80,7 +80,7 @@ export const SessionModal = (
     >
       <header>
         <h2>{props.title}</h2>
-        <button type="button" onClick={props.close} autoFocus aria-label="Close Session History">
+        <button type="button" onClick={props.close} autoFocus aria-label={`Close ${props.title}`}>
           CLOSE
         </button>
       </header>

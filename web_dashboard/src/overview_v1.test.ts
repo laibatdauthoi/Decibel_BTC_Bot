@@ -195,7 +195,7 @@ describe('Overview evidence and original presentation', () => {
     expect(html).toContain('compact-market-price');
     const cards = getSection(html, 'inventory-strip');
     const expectedLabels = [
-      'TOTAL SESSIONS EXECUTED',
+      'TOTAL SESSIONS',
       'TOTAL EXECUTED VOLUME',
       'TODAY VOL (UTC)',
       'ALL-TIME PNL',
