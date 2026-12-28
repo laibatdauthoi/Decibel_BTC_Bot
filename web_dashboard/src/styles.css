@@ -1904,18 +1904,12 @@ body:has(.settings-view:not([hidden])) {
 .auto-off-toggle[aria-checked='true'] svg {
   background: var(--color-positive);
 }
-.auto-off-toggle:not(:disabled):hover {
+.auto-off-toggle:hover {
   color: var(--foreground);
 }
 .auto-off-toggle:focus-visible {
   outline: 2px solid var(--foreground);
   outline-offset: 4px;
-}
-.auto-off-toggle:disabled {
-  cursor: default;
-}
-.auto-off-toggle:disabled svg {
-  opacity: 0.5;
 }
 /* What holds the bot back. Its height is kept free; a long text shrinks (fit_figures_v1). */
 .overview-notice-slot {

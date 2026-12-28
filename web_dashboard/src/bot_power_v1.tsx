@@ -104,13 +104,10 @@ export const AutoOffField = (
   </div>
 );
 
-/** Power button of the bot state: green is on, red is off; applies at once. Without a running session it only shows the setting. */
-export const AutoOffToggle = (
-  props: Readonly<{ power: bot_power_v1; sessionRunning: boolean }>,
-) => {
+/** Power button of the bot state: green is on, red is off; applies at once. */
+export const AutoOffToggle = (props: Readonly<{ power: bot_power_v1 }>) => {
   const { status, error, send } = props.power;
   if (status === null) return null;
-  const locked = !props.sessionRunning;
   return (
     <button
       type="button"
@@ -118,10 +115,7 @@ export const AutoOffToggle = (
       className="auto-off-toggle"
       aria-checked={status.autoOff}
       aria-label="Auto turn off bot"
-      disabled={locked}
-      title={`Auto turn off is ${status.autoOff ? 'ON' : 'OFF'}. ${
-        locked ? 'It can be switched here while a session runs, or in Settings.' : AUTO_OFF_HINT_V1
-      }`}
+      title={`Auto turn off is ${status.autoOff ? 'ON' : 'OFF'}. ${AUTO_OFF_HINT_V1}`}
       onClick={() => void send('auto', { enabled: !status.autoOff })}
     >
       {error === null ? 'AUTO TURN OFF' : <em role="alert">{error}</em>}

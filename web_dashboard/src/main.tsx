@@ -679,14 +679,7 @@ export const OverviewView = (
       <section className="bot-state-panel">
         <div className={`overview-bot-group ${noSession ? 'resting' : ''}`}>
           <div className="section-label">[ BOT STATE ]</div>
-          {props.power !== undefined && (
-            <AutoOffToggle
-              power={props.power}
-              sessionRunning={
-                sessionFresh && props.session?.state === 'RUNNING' && active?.status === 'RUNNING'
-              }
-            />
-          )}
+          {props.power !== undefined && <AutoOffToggle power={props.power} />}
           <strong>
             {status}
             {action !== 'HOLD' && action !== 'WAIT' && <em> {action}</em>}

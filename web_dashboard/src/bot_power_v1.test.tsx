@@ -29,20 +29,15 @@ describe('Bot power', () => {
     expect(show(null)).not.toContain('aria-pressed="true"');
   });
 
-  it('switches from the bot state only while a session runs, and always shows the setting', () => {
+  it('shows the setting in the bot state and switches it with one press', () => {
     const status = { autoOff: true, turnOffAt: null, blocker: null };
-    const show = (sessionRunning: boolean, value: bot_power_v1['status'] = status) =>
-      renderToStaticMarkup(<AutoOffToggle power={power(value)} sessionRunning={sessionRunning} />);
-    expect(show(true)).toContain('aria-checked="true"');
-    expect(show(true)).not.toContain('disabled=""');
-    expect(show(false)).toContain('aria-checked="true"');
-    expect(show(false)).toContain('disabled=""');
-    expect(show(false, { ...status, autoOff: false })).toContain('aria-checked="false"');
-    expect(show(true, null)).toBe('');
+    const show = (value: bot_power_v1['status']) =>
+      renderToStaticMarkup(<AutoOffToggle power={power(value)} />);
+    expect(show(status)).toContain('aria-checked="true"');
+    expect(show({ ...status, autoOff: false })).toContain('aria-checked="false"');
+    expect(show(null)).toBe('');
     const Power = power(status);
-    const Toggle = AutoOffToggle({ power: Power, sessionRunning: true }) as ReactElement<{
-      onClick: () => void;
-    }>;
+    const Toggle = AutoOffToggle({ power: Power }) as ReactElement<{ onClick: () => void }>;
     Toggle.props.onClick();
     expect(Power.send).toHaveBeenCalledWith('auto', { enabled: false });
   });
