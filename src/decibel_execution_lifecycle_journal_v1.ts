@@ -1,6 +1,7 @@
 import type { decibel_entry_cycle_fill_v1 } from './decibel_entry_cycle_v1.js';
 import { getDecibelQuantityUnitsV1 } from './decibel_chain_units_v1.js';
 import { createHash } from 'node:crypto';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { planDecibelHistoricalFillRecoveryV1 } from './decibel_authenticated_btc_activity_resync_v1.js';
 import Database from 'better-sqlite3';
 
@@ -19,6 +20,8 @@ export class decibel_execution_lifecycle_journal_v1 {
     this.Database = new Database(path);
     this.Database.pragma('journal_mode = WAL');
     this.Database.pragma('synchronous = FULL');
+    // 32 MB instead of 2 MB: the per-cycle lookups of a large journal stay in memory.
+    this.Database.pragma('cache_size = -32768');
     this.Database.exec(`
       CREATE TABLE IF NOT EXISTS execution_intents(intent_id TEXT PRIMARY KEY, mutation_key TEXT UNIQUE NOT NULL, body_json TEXT NOT NULL, status TEXT NOT NULL, venue_order_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS mutation_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT, intent_id TEXT NOT NULL, attempted_at INTEGER NOT NULL, outcome TEXT);
@@ -947,10 +950,11 @@ export class decibel_execution_lifecycle_journal_v1 {
     persist.immediate();
   }
 
+  /** Stored compressed (a third of the size): one row per cycle fills most of the journal. */
   recordDecisionSnapshot(cycleSequence: number, snapshot: unknown, at: number): void {
     this.Database.prepare(
       'INSERT OR REPLACE INTO strategy_decision_snapshots(cycle_sequence,snapshot_json,observed_at) VALUES(?,?,?)',
-    ).run(cycleSequence, JSON.stringify(snapshot), at);
+    ).run(cycleSequence, deflateRawSync(JSON.stringify(snapshot)), at);
   }
   getDecisionSnapshots(): readonly Readonly<{
     cycleSequence: number;
@@ -959,12 +963,21 @@ export class decibel_execution_lifecycle_journal_v1 {
   }>[] {
     const rows = this.Database.prepare(
       'SELECT cycle_sequence cycleSequence,snapshot_json snapshotJson,observed_at observedAt FROM strategy_decision_snapshots ORDER BY cycle_sequence',
-    ).all() as Array<{ cycleSequence: number; snapshotJson: string; observedAt: number }>;
+    ).all() as Array<{
+      cycleSequence: number;
+      snapshotJson: string | Uint8Array;
+      observedAt: number;
+    }>;
     return Object.freeze(
       rows.map((row) =>
         Object.freeze({
           cycleSequence: row.cycleSequence,
-          snapshot: JSON.parse(row.snapshotJson) as unknown,
+          // Rows written before 2026-12-28 are plain text.
+          snapshot: JSON.parse(
+            typeof row.snapshotJson === 'string'
+              ? row.snapshotJson
+              : inflateRawSync(row.snapshotJson).toString('utf8'),
+          ) as unknown,
           observedAt: row.observedAt,
         }),
       ),
