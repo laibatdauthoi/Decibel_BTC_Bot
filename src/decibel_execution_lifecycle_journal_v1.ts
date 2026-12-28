@@ -44,6 +44,7 @@ export class decibel_execution_lifecycle_journal_v1 {
       CREATE INDEX IF NOT EXISTS execution_stage_timings_intent_id_id ON execution_stage_timings(intent_id,id);
       CREATE INDEX IF NOT EXISTS reconciliation_observations_intent_id_id ON reconciliation_observations(intent_id,id DESC);
       CREATE INDEX IF NOT EXISTS reconciliation_provenance_intent_id_observed_at ON reconciliation_provenance(intent_id,observed_at DESC);
+      CREATE INDEX IF NOT EXISTS lifecycle_transitions_intent_id_to_state ON lifecycle_transitions(intent_id,to_state);
       CREATE INDEX IF NOT EXISTS lifecycle_blockers_intent_id_id ON lifecycle_blockers(intent_id,id DESC);
       -- execution_intents grows without bound; without these indexes the per-cycle lookups
       -- below were full scans (35-67 ms each, ~0.8 s of synchronous work per cycle at 37k

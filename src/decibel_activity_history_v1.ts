@@ -10,11 +10,20 @@ import {
   type activity_history_v1,
 } from './decibel_activity_history_schema_v1.js';
 
+const ERROR_WORDS_V1 = [
+  'ERROR',
+  'FAILED',
+  'FAILURE',
+  'REJECTED',
+  'UNRESOLVABLE',
+  'CONFLICT',
+  'EXCEPTION',
+] as const;
+const ERROR_CODE_PATTERN_V1 = new RegExp(`(?:^|_)(?:${ERROR_WORDS_V1.join('|')})(?:_|$)`);
+
 export function isRecordedActivityErrorV1(code: string): boolean {
   if (/(?:^|_)(?:WAIT|WAITING|PENDING)(?:_|$)/.test(code)) return false;
-  return /(?:^|_)(?:ERROR|FAILED|FAILURE|REJECTED|UNRESOLVABLE|CONFLICT|EXCEPTION)(?:_|$)/.test(
-    code,
-  );
+  return ERROR_CODE_PATTERN_V1.test(code);
 }
 
 /** Read-only identity mapping. Never infer session ownership from timestamps. */
@@ -110,11 +119,14 @@ export function readDecibelActivityHistoryV1(
       );
     }
     if (tables.has('lifecycle_transitions')) {
+      // Nearly all of the transitions (about 200 per intent) are routine: only the states
+      // that can be errors are read, through lifecycle_transitions_intent_id_to_state.
       const transitions = Reader.prepare(
         `SELECT CAST(t.id AS TEXT) id, t.observed_at timestamp, t.to_state type,
         'Execution state: ' || COALESCE(t.from_state,'NEW') || ' -> ' || t.to_state description
         FROM lifecycle_transitions t JOIN execution_intents i ON i.intent_id=t.intent_id
-        WHERE json_valid(i.body_json) AND json_extract(i.body_json,'$.sessionId')=?`,
+        WHERE json_valid(i.body_json) AND json_extract(i.body_json,'$.sessionId')=?
+          AND (${ERROR_WORDS_V1.map((word) => `t.to_state LIKE '%${word}%'`).join(' OR ')})`,
       ).all(sessionId);
       errors.push(
         ...ActivityHistorySchemaV1.shape.errors
