@@ -82,7 +82,8 @@ export function getAccountStatusGroupsV1(
     present(overview?.volume, (value) => formatUsd(value)),
   ] as const;
   const nextTier = tier?.tiers.find((entry) => entry.progress < 100);
-  // Decibel's own list of counted days decides, not the volume seen by the bot.
+  // Decibel's own list of counted days decides, not the volume seen by the bot. The limit of a
+  // day in the hints is from the operator (2026-12-28); the API docs of Decibel say $500.
   const todayDone = streak?.qualifyingDates.includes(toUtcDate(observedAt)) === true;
   const lastDay = stats.ampsLastDay;
   const range = lastDay ? formatDays(lastDay.from, lastDay.to) : '';
@@ -146,14 +147,14 @@ export function getAccountStatusGroupsV1(
           label: "Today's streak",
           value: present(streak, () => (todayDone ? 'DONE' : 'NOT YET')),
           tone: todayDone ? 1 : -1,
-          hint: `A day counts from $500 of volume and starts at 07:00 in Vietnam. Last day Decibel counted: ${
+          hint: `A day needs $5,000 of volume and starts at 07:00 in Vietnam. Last day Decibel counted: ${
             present([...(streak?.qualifyingDates ?? [])].sort().at(-1), formatDay) ?? 'none'
           }.`,
         },
         {
           label: 'Days you can miss',
           value: present(streak?.graceDaysAvailable, (value) => format(value, 0)),
-          hint: 'Days you can stay under $500 of volume without losing the streak. 0: every day has to reach $500. Decibel calls them grace days and gives them for recent taker volume.',
+          hint: 'Days you can stay under $5,000 of volume without losing the streak. Decibel: "Grace days available (earned from 14d taker volume)".',
         },
         rank,
         tierRow,
