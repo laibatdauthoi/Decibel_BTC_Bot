@@ -21,6 +21,8 @@ export type headline_share_data_v1 = Readonly<{
   headline: readonly [string, string];
   /** Line under the rows; the note about trading cost by default. */
   note?: string;
+  /** The colours of the account window: dark card, light title bar. */
+  dark?: boolean;
 }>;
 export type share_card_data_v1 = overview_share_data_v1 | headline_share_data_v1;
 
@@ -129,13 +131,13 @@ export function formatShareCostPerMillionV1(value: number | null): string {
 const SIGNED_SHARE_LABELS_V1 = new Set(['SESSION PNL', 'ALL-TIME PNL', 'NET PNL', 'COST / 1M VOL']);
 
 /** PnL-like rows are red when negative and green when positive, like the dashboard. */
-export function getShareValueColorV1(label: string, value: string): string {
+export function getShareValueColorV1(label: string, value: string, dark = false): string {
   const name = label.toUpperCase();
   if (SIGNED_SHARE_LABELS_V1.has(name) || name.startsWith('REALIZED PNL')) {
-    if (value.startsWith('-')) return '#dc2753';
-    if (value.startsWith('+')) return '#16835f';
+    if (value.startsWith('-')) return dark ? '#ff5f82' : '#dc2753';
+    if (value.startsWith('+')) return dark ? '#3fbf8f' : '#16835f';
   }
-  return '#0a0b0c';
+  return dark ? '#f5f1e7' : '#0a0b0c';
 }
 
 /** One PNG renderer for Overview, Activity, preview, clipboard and explicit downloads. */
@@ -164,11 +166,13 @@ export async function createSessionSharePngV1(
   Canvas.height = 900;
   const Context = Canvas.getContext('2d');
   if (!Context) throw new Error('SHARE_CARD_CANVAS_UNAVAILABLE');
-  Context.fillStyle = '#eeeade';
+  const dark = 'dark' in data && data.dark === true;
+  const mutedColor = dark ? '#b9b6ad' : '#77766f';
+  Context.fillStyle = dark ? '#090a0b' : '#eeeade';
   Context.fillRect(0, 0, 1200, 900);
-  Context.fillStyle = '#090a0b';
+  Context.fillStyle = dark ? '#f5f1e7' : '#090a0b';
   Context.fillRect(0, 0, 1200, 120);
-  Context.fillStyle = '#f5f1e7';
+  Context.fillStyle = dark ? '#090a0b' : '#f5f1e7';
   Context.font = '500 40px Fredoka, sans-serif';
   const logoHeight = 96;
   const logoWidth = (Logo.naturalWidth / Logo.naturalHeight) * logoHeight;
@@ -187,7 +191,8 @@ export async function createSessionSharePngV1(
     headline === null ? 0 : 48 + Math.min(Context.measureText(headline[1]).width, 700);
   const valueLeft = 475;
   const valueMaxWidth = Canvas.width * 0.75 - 24 - valueLeft;
-  Context.font = '500 27px Fredoka, sans-serif';
+  const valueFont = `500 ${dark ? 34 : 27}px Fredoka, sans-serif`;
+  Context.font = valueFont;
   const valueRight = Math.max(
     valueLeft,
     headlineRight,
@@ -216,31 +221,40 @@ export async function createSessionSharePngV1(
   );
   Context.restore();
   if (headline !== null) {
-    Context.fillStyle = '#77766f';
-    Context.font = '400 26px Fredoka, sans-serif';
+    Context.fillStyle = mutedColor;
+    Context.font = `400 ${dark ? 30 : 26}px Fredoka, sans-serif`;
     Context.fillText(headline[0].toUpperCase(), 48, 210);
-    Context.fillStyle = '#0a0b0c';
+    Context.fillStyle = dark ? '#ffd84d' : '#0a0b0c';
     Context.font = headlineFont;
     Context.fillText(headline[1], 48, 312, 700);
   }
   for (const [index, [label, value]] of rows.entries()) {
-    const y = headline === null ? 180 + index * (rows.length > 9 ? 60 : 66) : 430 + index * 78;
-    Context.fillStyle = '#77766f';
-    Context.font = '400 23px Fredoka, sans-serif';
+    const y =
+      headline === null
+        ? 180 + index * (rows.length > 9 ? 60 : 66)
+        : (dark ? 412 : 430) + index * (dark ? 74 : 78);
+    Context.fillStyle = mutedColor;
+    Context.font = `400 ${dark ? 28 : 23}px Fredoka, sans-serif`;
     Context.fillText(label.toUpperCase(), 48, y, 400);
-    Context.fillStyle = getShareValueColorV1(label, value);
-    Context.font = '500 27px Fredoka, sans-serif';
+    Context.fillStyle = getShareValueColorV1(label, value, dark);
+    Context.font = valueFont;
     Context.fillText(value, valueLeft, y, valueMaxWidth);
   }
-  Context.fillStyle = '#77766f';
-  Context.font = '400 18px Fredoka, sans-serif';
+  Context.fillStyle = mutedColor;
+  Context.font = `400 ${dark ? 26 : 18}px Fredoka, sans-serif`;
   Context.fillText(
     ('note' in data ? data.note : undefined) ??
       'Net trading cost uses canonical PnL after trading fees; funding and gas excluded.',
     48,
-    800,
+    dark ? 802 : 800,
+    1104,
   );
-  Context.fillText('Snapshot: ' + new Date(data.observedAt).toISOString(), 48, 836);
+  const snapshot = new Date(data.observedAt).toISOString();
+  Context.fillText(
+    dark ? `Snapshot: ${snapshot.slice(0, 16).replace('T', ' ')} UTC` : `Snapshot: ${snapshot}`,
+    48,
+    dark ? 844 : 836,
+  );
   const blob = await new Promise<Blob>((resolve, reject) =>
     Canvas.toBlob(
       (value) => (value ? resolve(value) : reject(new Error('SHARE_CARD_ENCODING_FAILED'))),

@@ -2059,7 +2059,7 @@ const App = () => {
           <span>{telemetry.runtime.network}</span>
           <i className={presentation.status.toLowerCase()} />
           <BotSwitcher />
-          <WalletMenu todayVolumeUsd={telemetry.overviewHistory?.volumeSinceUTCStartUsd ?? null} />
+          <WalletMenu />
         </div>
       </header>
       <AlertBell

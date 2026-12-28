@@ -21,142 +21,171 @@ export type account_status_row_v1 = Readonly<{
   /** Null while Decibel did not answer. */
   value: string | null;
   tone?: number | null;
+  /** Plain explanation, as a tooltip. */
+  hint?: string;
 }>;
 export type account_status_group_v1 = Readonly<{
-  id: 'amps' | 'streak' | 'trading';
+  id: 'amps' | 'trading';
   title: string;
   /** What the title counts, as a tooltip. */
   scope: string;
-  /** Main figure, drawn large in the window and on the card. */
-  headline: readonly [string, string | null];
+  /** Main figures, drawn large; the first one is also the large figure of the card. */
+  headlines: readonly (readonly [string, string | null])[];
   rows: readonly account_status_row_v1[];
   /** Null while its main figure is missing. Never holds a balance or an address. */
   card: share_card_v1 | null;
 }>;
 
-/** The three groups of the account window, each with the card its share button draws. */
+/** The two groups of the account window, each with the card its share button draws. */
 export function getAccountStatusGroupsV1(
   stats: decibel_account_stats_v1,
-  todayVolumeUsd: number | null,
 ): readonly account_status_group_v1[] {
   const { amps, tier, streak, overview, pnl, observedAt } = stats;
   const present = <value,>(
     item: value | null | undefined,
     show: (item: value) => string,
   ): string | null => (item === null || item === undefined ? null : show(item));
-  const group = (
-    input: Omit<account_status_group_v1, 'card'> & Readonly<{ note: string }>,
-  ): account_status_group_v1 => {
-    const { note, ...rest } = input;
-    const [label, value] = input.headline;
-    return {
-      ...rest,
-      card:
-        value === null
-          ? null
-          : {
-              data: {
-                sessionId: `account_${input.id}`,
-                observedAt,
-                tag: input.title,
-                headline: [label, value],
-                note,
-              },
-              rows: input.rows.flatMap((row) =>
-                row.value === null ? [] : [[row.label, row.value] as const],
-              ),
-            },
-    };
-  };
-  const nextTier = tier?.tiers.find((entry) => entry.progress < 100);
-  const total = present(amps?.total_amps, (value) => format(value));
+  const card = (
+    id: string,
+    tag: string,
+    note: string,
+    [label, value]: readonly [string, string | null],
+    rows: readonly account_status_row_v1[],
+  ): share_card_v1 | null =>
+    value === null
+      ? null
+      : {
+          data: {
+            sessionId: `account_${id}`,
+            observedAt,
+            tag,
+            headline: [label, value],
+            note,
+            dark: true,
+          },
+          rows: rows.flatMap((row) =>
+            row.value === null ? [] : [[row.label, row.value] as const],
+          ),
+        };
+  const total = ['Total AMPs', present(amps?.total_amps, (value) => format(value))] as const;
   const days = present(streak?.currentStreak, (value) => `${format(value, 0)} DAYS`);
-  const volume = present(overview?.volume, (value) => formatUsd(value));
-  const todayCounts = streak?.qualifyingDates.includes(toUtcDate(observedAt)) === true;
+  const volume = [
+    'Volume, last 30 days',
+    present(overview?.volume, (value) => formatUsd(value)),
+  ] as const;
+  const nextTier = tier?.tiers.find((entry) => entry.progress < 100);
+  // Decibel's own list of counted days decides, not the volume seen by the bot.
+  const todayDone = streak?.qualifyingDates.includes(toUtcDate(observedAt)) === true;
+  const lastGain = stats.ampsGains?.days[0];
   const pnlRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
     label,
     value: present(value, (known) => formatUsd(known, true)),
     tone: value ?? null,
   });
+  const rank: account_status_row_v1 = {
+    label: 'Rank',
+    value: present(
+      amps?.rank,
+      (value) =>
+        `#${format(value, 0)}${stats.totalUsers === null ? '' : ` of ${format(stats.totalUsers, 0)}`}`,
+    ),
+  };
+  const tierRow: account_status_row_v1 = {
+    label: 'Tier',
+    value: present(tier, ({ current_tier }) => (current_tier ? formatTier(current_tier) : 'NONE')),
+    hint: 'Decibel ranks wallets by total AMPs in three tiers: Gold, Double Platinum, Diamond.',
+  };
+  const streakAmps: account_status_row_v1 = {
+    label: 'AMPs from streak',
+    value: present(amps?.streak_amps, (value) => format(value)),
+  };
+  const trading = [
+    pnlRow('Realized PnL 24H', pnl['24h']),
+    pnlRow('Realized PnL 7D', pnl['7d']),
+    pnlRow('Realized PnL 30D', pnl['30d']),
+    pnlRow('Realized PnL All Time', overview?.realized_pnl),
+  ];
   return [
-    group({
+    {
       id: 'amps',
-      title: 'AMPS',
+      title: 'AMPS & STREAK',
       scope: 'The whole wallet, all its subaccounts together.',
-      headline: ['Total AMPs', total],
-      note: 'AMPs of the whole wallet, reported by Decibel.',
+      headlines: [total, ['Current streak', days]],
       rows: [
-        { label: 'Rank', value: present(amps?.rank, (value) => `#${format(value, 0)}`) },
         {
-          label: 'Tier',
-          value: present(tier, ({ current_tier }) =>
-            current_tier ? formatTier(current_tier) : 'NONE',
-          ),
+          label: "Today's streak",
+          value: present(streak, () => (todayDone ? 'DONE' : 'NOT YET')),
+          tone: todayDone ? 1 : null,
+          hint: `Read from the days Decibel has counted (UTC, a new day starts at 07:00 in Vietnam). Last one: ${
+            [...(streak?.qualifyingDates ?? [])].sort().at(-1) ?? 'none'
+          }.`,
         },
+        {
+          label: 'Days you can miss',
+          value: present(streak?.graceDaysAvailable, (value) => format(value, 0)),
+          hint: 'Decibel calls them grace days: each one keeps the streak on a day that does not count. They are earned from the taker volume of 14 days.',
+        },
+        rank,
+        tierRow,
         ...(nextTier === undefined
           ? []
           : [
               {
                 label: `To ${formatTier(nextTier.name)}`,
-                value: `${format(nextTier.progress, 0)}%`,
+                value: present(
+                  amps?.total_amps,
+                  (value) =>
+                    `${format(Math.max(0, nextTier.hz_threshold - value), 0)} AMPs left (${format(nextTier.progress, 0)}%)`,
+                ),
+                hint: 'The limit moves with the other wallets, because tiers are based on percentiles.',
               },
             ]),
+        streakAmps,
+        {
+          label: 'AMPs from trading, 7D',
+          value: present(stats.tradingAmps7d, (value) => format(value)),
+        },
+        ...(stats.btcBoost !== null && stats.btcBoost > 1
+          ? [{ label: 'BTC AMPs boost now', value: `x${format(stats.btcBoost)}`, tone: 1 }]
+          : []),
       ],
-    }),
-    group({
-      id: 'streak',
-      title: 'STREAK',
-      scope: 'The whole wallet. A day counts by its UTC date.',
-      headline: ['Current streak', days],
-      note: 'Trading streak of the whole wallet, reported by Decibel.',
-      rows: [
-        {
-          label: 'Today (UTC)',
-          value: todayCounts
-            ? 'COUNTED'
-            : present(
-                todayVolumeUsd,
-                (value) => `${formatUsd(value)} / ${formatUsd(stats.streakDailyVolumeUsd)}`,
-              ),
-          tone: todayCounts ? 1 : null,
-        },
-        {
-          label: 'AMPs from streak',
-          value: present(amps?.streak_amps, (value) => format(value)),
-        },
-        {
-          label: 'Grace days left',
-          value: present(streak?.graceDaysAvailable, (value) => format(value, 0)),
-        },
-      ],
-    }),
-    group({
+      card: card('amps', 'AMPS & STREAK', 'Whole wallet, reported by Decibel.', total, [
+        { label: 'Current streak', value: days },
+        rank,
+        tierRow,
+        streakAmps,
+        ...(lastGain === undefined
+          ? []
+          : [{ label: `Received ${lastGain.date}`, value: `+${format(lastGain.amps)}` }]),
+      ]),
+    },
+    {
       id: 'trading',
       title: 'TRADING',
       scope: 'The subaccount this bot trades. PnL counts closed trades only.',
-      headline: ['Volume, last 30 days', volume],
-      note: 'One subaccount. PnL of closed trades, reported by Decibel.',
-      rows: [
-        pnlRow('Realized PnL 24H', pnl['24h']),
-        pnlRow('Realized PnL 7D', pnl['7d']),
-        pnlRow('Realized PnL 30D', pnl['30d']),
-        pnlRow('Realized PnL All Time', overview?.realized_pnl),
-      ],
-    }),
+      headlines: [volume],
+      rows: trading,
+      card: card(
+        'trading',
+        'TRADING',
+        'One subaccount. PnL of closed trades, reported by Decibel.',
+        volume,
+        trading,
+      ),
+    },
   ];
 }
 
 export const AccountStatusView = (
   props: Readonly<{
     stats: decibel_account_stats_v1;
-    todayVolumeUsd: number | null;
     onShare: (card: share_card_v1) => void;
   }>,
 ) => {
   const gains = props.stats.ampsGains ?? null;
   return (
     <div className="account-groups">
-      {getAccountStatusGroupsV1(props.stats, props.todayVolumeUsd).map((group) => (
+      {getAccountStatusGroupsV1(props.stats).map((group) => (
         <section key={group.id} className="account-group">
           <header>
             <h3 title={group.scope}>{group.title}</h3>
@@ -171,24 +200,20 @@ export const AccountStatusView = (
               <ShareIcon />
             </button>
           </header>
-          <p className="account-headline">
-            <strong>{group.headline[1] ?? 'UNKNOWN'}</strong>
-            <span>{group.headline[0]}</span>
-          </p>
-          {group.rows.map((row) => (
-            <div key={row.label}>
-              <span>{row.label}</span>
-              <b className={row.tone ? getPnlSemanticClassV1(row.tone) : undefined}>
-                {row.value ?? 'UNKNOWN'}
-              </b>
-            </div>
-          ))}
+          <div className="account-headlines">
+            {group.headlines.map(([label, value]) => (
+              <p key={label} className="account-headline">
+                <strong>{value ?? 'UNKNOWN'}</strong>
+                <span>{label}</span>
+              </p>
+            ))}
+          </div>
           {group.id === 'amps' && (
             <div
               className="account-days"
-              title="Counted by the bot from the wallet total, because Decibel does not give its key the list per day. Decibel adds AMPs once a day at 10:00 Vietnam time. Updates missed while the bot was off are counted together."
+              title="Every source together: trading, streak, referrals, vault and bonus. Counted by the bot from the wallet total, because Decibel does not give its key the list per day. Decibel adds AMPs once a day at 10:00 Vietnam time. Updates missed while the bot was off are counted together."
             >
-              <span>Received per day (10:00 VN)</span>
+              <span>All AMPs received per day (10:00 VN)</span>
               {gains === null ? (
                 <small>Starts after the next bot start.</small>
               ) : gains.days.length === 0 ? (
@@ -205,42 +230,98 @@ export const AccountStatusView = (
               )}
             </div>
           )}
+          {group.rows.map((row) => (
+            <div key={row.label} className="account-row" title={row.hint}>
+              <span>{row.label}</span>
+              <b className={row.tone ? getPnlSemanticClassV1(row.tone) : undefined}>
+                {row.value ?? 'UNKNOWN'}
+              </b>
+            </div>
+          ))}
         </section>
       ))}
     </div>
   );
 };
 
-/** Left side of the account window. Reads Decibel only when the window opens. */
-export const AccountStatus = (props: Readonly<{ todayVolumeUsd: number | null }>) => {
-  const [stats, setStats] = useState<decibel_account_stats_v1 | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** An answer younger than this is not asked for again. */
+const FRESH_MS_V1 = 10_000;
+/** While the window stays open. */
+const REFRESH_MS_V1 = 30_000;
+const LastStats = new Map<string, decibel_account_stats_v1>();
+const PendingStats = new Map<string, Promise<decibel_account_stats_v1>>();
+
+/** Reads the statistics; the page load and the pointer on the button already start it. */
+export function loadAccountStatsV1(): Promise<decibel_account_stats_v1> {
+  const path = botApiPathV1('/api/account-stats');
+  const last = LastStats.get(path);
+  if (last !== undefined && Math.abs(Date.now() - last.observedAt) < FRESH_MS_V1)
+    return Promise.resolve(last);
+  const pending = PendingStats.get(path);
+  if (pending !== undefined) return pending;
+  const read = fetch(path)
+    .then(async (response) => {
+      if (!response.ok) throw new Error('ACCOUNT_STATS_UNAVAILABLE');
+      const stats = (await response.json()) as decibel_account_stats_v1;
+      LastStats.set(path, stats);
+      return stats;
+    })
+    .finally(() => PendingStats.delete(path));
+  PendingStats.set(path, read);
+  return read;
+}
+
+/** Left side of the account window: the last answer at once, a new one as soon as it is in. */
+export const AccountStatus = () => {
+  const [stats, setStats] = useState<decibel_account_stats_v1 | null>(
+    () => LastStats.get(botApiPathV1('/api/account-stats')) ?? null,
+  );
+  const [state, setState] = useState<'UPDATING' | 'UPDATED' | 'FAILED'>('UPDATING');
   const { openShare, preview } = useSessionSharePreviewV1();
   useEffect(() => {
-    const Abort = new AbortController();
-    void fetch(botApiPathV1('/api/account-stats'), { signal: Abort.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('ACCOUNT_STATS_UNAVAILABLE');
-        setStats((await response.json()) as decibel_account_stats_v1);
-      })
-      .catch(() => {
-        if (!Abort.signal.aborted)
-          setError('Decibel did not answer. Open this window again in a moment.');
-      });
-    return () => Abort.abort();
+    let closed = false;
+    const refresh = () => {
+      setState('UPDATING');
+      loadAccountStatsV1()
+        .then((next) => {
+          if (closed) return;
+          setStats(next);
+          setState('UPDATED');
+        })
+        .catch(() => {
+          if (!closed) setState('FAILED');
+        });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, REFRESH_MS_V1);
+    return () => {
+      closed = true;
+      window.clearInterval(timer);
+    };
   }, []);
+  const time =
+    stats === null ? '' : new Date(stats.observedAt).toLocaleTimeString('en-GB', { hour12: false });
   return (
     <div className="account-status">
-      <h2>ACCOUNT STATUS</h2>
+      <div className="account-title">
+        <h2>ACCOUNT STATUS</h2>
+        {stats !== null && (
+          <span role="status" className={state === 'FAILED' ? 'warning' : undefined}>
+            {state === 'UPDATING'
+              ? 'UPDATING...'
+              : state === 'FAILED'
+                ? `NO ANSWER, DATA FROM ${time}`
+                : `UPDATED ${time}`}
+          </span>
+        )}
+      </div>
       {stats !== null ? (
-        <AccountStatusView
-          stats={stats}
-          todayVolumeUsd={props.todayVolumeUsd}
-          onShare={openShare}
-        />
+        <AccountStatusView stats={stats} onShare={openShare} />
       ) : (
-        <p className="wallet-note" role={error === null ? 'status' : 'alert'}>
-          {error ?? 'Reading Decibel...'}
+        <p className="wallet-note" role={state === 'FAILED' ? 'alert' : 'status'}>
+          {state === 'FAILED'
+            ? 'Decibel did not answer. The next try is in 30 seconds.'
+            : 'Reading Decibel...'}
         </p>
       )}
       {preview}

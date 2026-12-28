@@ -4,10 +4,7 @@ import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  isDecibelAccountStatsCompleteV1,
-  readDecibelAccountStatsV1,
-} from '../src/decibel_account_stats_v1.js';
+import { readDecibelAccountStatsV1 } from '../src/decibel_account_stats_v1.js';
 import { decibel_amps_log_v1 } from '../src/decibel_amps_log_v1.js';
 import {
   DECIBEL_AUTO_OFF_DELAY_MS_V1,
@@ -138,6 +135,12 @@ describe('Decibel account statistics', () => {
       qualifyingDates: ['2026-12-27'],
     },
     account_overviews: { perp_equity_balance: 20, unrealized_pnl: 0 },
+    'points/global': { total_users: 900 },
+    'points/trading/amps': { total_amps: 21 },
+    'points/market_boosts': [
+      { market: 'BTC/USD', multiplier: 1.5, start_ms: 0, end_ms: 9e15 },
+      { market: 'BTC/USD', multiplier: 3, start_ms: 0, end_ms: 1 },
+    ],
     portfolio_chart: [
       { timestamp: 2, data_points: -5 },
       { timestamp: 1, data_points: -3 },
@@ -165,7 +168,7 @@ describe('Decibel account statistics', () => {
     const stats = await read();
     expect(stats.pnl['24h']).toBe(-2);
     expect(stats.streak?.currentStreak).toBe(3);
-    expect(isDecibelAccountStatsCompleteV1(stats)).toBe(true);
+    expect([stats.totalUsers, stats.tradingAmps7d, stats.btcBoost]).toEqual([900, 21, 1.5]);
   });
 
   it('shows the other parts when one answer fails', async () => {
@@ -174,7 +177,6 @@ describe('Decibel account statistics', () => {
     expect(missing).toEqual(['points/tier HTTP_500']);
     expect(stats.tier).toBeNull();
     expect(stats.amps?.total_amps).toBe(10);
-    expect(isDecibelAccountStatsCompleteV1(stats)).toBe(false);
   });
 });
 

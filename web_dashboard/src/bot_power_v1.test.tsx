@@ -68,19 +68,20 @@ describe('Account status', () => {
       graceDaysUsed: 0,
       qualifyingDates: ['2026-12-27'],
     },
-    pnl: { '24h': -2, '7d': null, '30d': 3, '90d': null },
-    streakDailyVolumeUsd: 5000,
+    pnl: { '24h': -2, '7d': null, '30d': 3 },
+    totalUsers: 12_000,
+    tradingAmps7d: 210.5,
+    btcBoost: 1,
     ampsGains: { trackedSince: 0, days: [{ date: '2026-12-28', amps: 12.5 }] },
   };
   const show = (value: decibel_account_stats_v1) =>
-    renderToStaticMarkup(
-      <AccountStatusView stats={value} todayVolumeUsd={1234.5} onShare={() => undefined} />,
-    );
+    renderToStaticMarkup(<AccountStatusView stats={value} onShare={() => undefined} />);
 
   it('shows the figures, the AMPs per day and what Decibel did not answer', () => {
     const markup = show(stats);
     for (const text of [
-      '$1,234.50 / $5,000.00',
+      'NOT YET',
+      '#7 of 12,000',
       '4 DAYS',
       '-$2.00',
       'UNKNOWN',
@@ -91,17 +92,29 @@ describe('Account status', () => {
     expect(show({ ...stats, ampsGains: null })).toContain('Starts after the next bot start');
   });
 
+  it('takes the streak of today from the days Decibel counted', () => {
+    const streak = { ...stats.streak!, qualifyingDates: ['2026-12-28', '2026-12-27'] };
+    const markup = show({ ...stats, streak });
+    expect(markup).toContain('DONE');
+    expect(markup).not.toContain('NOT YET');
+  });
+
+  it('shows a BTC boost only while there is one', () => {
+    expect(show(stats)).not.toContain('boost');
+    expect(show({ ...stats, btcBoost: 1.5 })).toContain('x1.5');
+  });
+
   it('shares each group without a balance or an address, and not without its main figure', () => {
-    const groups = getAccountStatusGroupsV1(stats, 1234.5);
+    const groups = getAccountStatusGroupsV1(stats);
     expect(groups.map(({ card }) => 'headline' in card!.data && card!.data.headline[1])).toEqual([
       '4,159.02',
-      '4 DAYS',
       '$88,000.00',
     ]);
+    expect(groups.every(({ card }) => card!.rows.length <= 5)).toBe(true);
     const shared = JSON.stringify(groups.map(({ card }) => card));
     for (const secret of ['77.77', '0xowner', '0xsubaccount', 'UNKNOWN'])
       expect(shared).not.toContain(secret);
-    const [amps] = getAccountStatusGroupsV1({ ...stats, amps: null }, null);
+    const [amps] = getAccountStatusGroupsV1({ ...stats, amps: null });
     expect(amps?.card).toBeNull();
   });
 });

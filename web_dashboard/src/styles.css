@@ -3278,9 +3278,9 @@ body:has(.settings-view:not([hidden])) {
 
 .wallet-subaccounts label {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 2px 10px;
   border: 1px solid transparent;
   padding: 7px 8px;
   cursor: pointer;
@@ -3296,10 +3296,20 @@ body:has(.settings-view:not([hidden])) {
 }
 
 .wallet-subaccounts span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 500;
 }
 
+.wallet-subaccounts input,
+.wallet-subaccounts em {
+  grid-row: span 2;
+}
+
+/* Under the name, which can be long. */
 .wallet-subaccounts code {
+  grid-area: 2 / 2;
   color: #9c9a92;
   font: inherit;
   font-size: 12px;
@@ -3390,11 +3400,12 @@ body:has(.settings-view:not([hidden])) {
   border-radius: 0;
   background: transparent;
   color: var(--surface-light);
-  padding: 9px 12px;
+  padding: 8px 10px;
   cursor: pointer;
   font: inherit;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .wallet-dropdown .wallet-actions > button:first-child:not(:disabled):hover {
@@ -3680,9 +3691,17 @@ body:has(.settings-view:not([hidden])) {
   gap: 34px 36px;
 }
 
-/* AMPs take the first column; streak and trading share the second. */
-.account-group:first-child {
-  grid-row: span 2;
+.account-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.account-title span {
+  color: #a8a69f;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .account-group > header {
@@ -3700,6 +3719,12 @@ body:has(.settings-view:not([hidden])) {
 }
 
 /* The share button of the overview, smaller. */
+.account-row[title] > span {
+  text-decoration: underline dotted #77736a;
+  text-underline-offset: 4px;
+  cursor: help;
+}
+
 .account-share {
   width: 30px;
   height: 30px;
@@ -3727,8 +3752,15 @@ body:has(.settings-view:not([hidden])) {
   cursor: not-allowed;
 }
 
-.account-headline {
+.account-headlines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 36px;
   margin: 16px 0 12px;
+}
+
+.account-headline {
+  margin: 0;
 }
 
 .account-headline strong {
@@ -3745,7 +3777,7 @@ body:has(.settings-view:not([hidden])) {
   font-size: 13px;
 }
 
-.account-group > div:not(.account-days),
+.account-row,
 .account-days li {
   display: flex;
   align-items: baseline;
@@ -3754,7 +3786,8 @@ body:has(.settings-view:not([hidden])) {
   padding: 7px 0;
 }
 
-.account-group > div > span,
+.account-row > span,
+.account-days > span,
 .account-days li span,
 .account-days small {
   color: #a8a69f;
@@ -3773,9 +3806,10 @@ body:has(.settings-view:not([hidden])) {
 }
 
 .account-days {
-  margin-top: 16px;
-  border-top: 1px solid #2c2e2d;
-  padding-top: 16px;
+  margin-bottom: 10px;
+  border: 1px solid #2c2e2d;
+  border-width: 1px 0;
+  padding: 12px 0 8px;
 }
 
 .account-days small {

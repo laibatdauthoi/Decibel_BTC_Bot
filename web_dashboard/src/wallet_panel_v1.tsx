@@ -1,4 +1,4 @@
-import { AccountStatus } from './account_stats_v1';
+import { AccountStatus, loadAccountStatsV1 } from './account_stats_v1';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { botApiPathV1 } from './bot_switcher_v1';
 import { ConfirmDialog } from './confirm_dialog_v1';
@@ -141,7 +141,7 @@ async function readSubaccounts(owner: string): Promise<wallet_subaccounts_v1> {
  * Wallet control in the top bar: connect Petra, pick the subaccount, confirm with one Petra
  * signature. The connection is restored on reload without a popup.
  */
-export const WalletMenu = (props: Readonly<{ todayVolumeUsd?: number | null }>) => {
+export const WalletMenu = () => {
   const [connected, setConnected] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<wallet_subaccounts_v1 | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -174,6 +174,8 @@ export const WalletMenu = (props: Readonly<{ todayVolumeUsd?: number | null }>) 
     return body;
   }, []);
 
+  // The account window then opens with figures at once and only refreshes them.
+  useEffect(() => void loadAccountStatsV1().catch(() => undefined), []);
   // Restore an existing Petra connection after a reload (no popup).
   useEffect(() => {
     let cancelled = false;
@@ -359,13 +361,14 @@ export const WalletMenu = (props: Readonly<{ todayVolumeUsd?: number | null }>) 
         className={`wallet-control ${authorized(inUseRow) ? 'authorized' : ''}`}
         aria-label="Wallet"
         aria-expanded={open}
+        onPointerEnter={() => void loadAccountStatsV1().catch(() => undefined)}
         onClick={() => setOpen((current) => !current)}
       >
         {connected === null ? 'WALLET' : shortAddressV1(connected)}
       </button>
       {open && (
         <div className="wallet-dropdown" role="dialog" aria-label="Account and wallet">
-          <AccountStatus todayVolumeUsd={props.todayVolumeUsd ?? null} />
+          <AccountStatus />
           <div className="wallet-side">
             <h2>YOUR WALLET</h2>
             {connected === null ? (
@@ -414,7 +417,9 @@ export const WalletMenu = (props: Readonly<{ todayVolumeUsd?: number | null }>) 
                             checked={row.address === selected}
                             onChange={() => setSelected(row.address)}
                           />
-                          <span>{row.label ?? (row.isPrimary ? 'Primary' : 'Subaccount')}</span>
+                          <span title={row.label ?? undefined}>
+                            {row.label?.trim() || (row.isPrimary ? 'Primary' : 'Subaccount')}
+                          </span>
                           <code title={row.address}>{shortAddressV1(row.address)}</code>
                           {row.address === accounts.inUse ? (
                             <em>IN USE</em>
@@ -440,7 +445,7 @@ export const WalletMenu = (props: Readonly<{ todayVolumeUsd?: number | null }>) 
                               : undefined
                           }
                         >
-                          Bot gas {formatAptV1(accounts.botGasOctas)}
+                          Bot gas: <b>{formatAptV1(accounts.botGasOctas)}</b>
                           {accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1 ? ' · LOW' : ''}
                         </span>
                         <button

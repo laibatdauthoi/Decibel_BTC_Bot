@@ -182,7 +182,6 @@ import {
 } from './decibel_persisted_execution_mode_v1.js';
 import { calculateDecibelSourceBuildFingerprintV1 } from './decibel_source_build_fingerprint_v1.js';
 import {
-  isDecibelAccountStatsCompleteV1,
   readDecibelAccountStatsV1,
   readDecibelAmpsTotalV1,
   type decibel_account_stats_v1,
@@ -1883,6 +1882,8 @@ export async function runDecibelProductionWebV1(
     apiKey: environment.DECIBEL_NODE_API_KEY,
     onMissing: (endpoint: string, reason: string) =>
       console.error(`DECIBEL_ACCOUNT_STATS=MISSING ENDPOINT=${endpoint} REASON=${reason}`),
+    onSlow: (endpoint: string, durationMs: number) =>
+      console.log(`DECIBEL_ACCOUNT_STATS=SLOW ENDPOINT=${endpoint} MS=${durationMs}`),
   };
   const AmpsLog = new decibel_amps_log_v1(
     `${web.DECIBEL_OPERATOR_SETTINGS_PATH.replace(/\.json$/, '')}_amps_log.json`,
@@ -1896,19 +1897,21 @@ export async function runDecibelProductionWebV1(
       console.error('DECIBEL_AMPS_LOG=WRITE_FAILED');
     }
   };
-  // Read only when the operator opens the account window, then reused for five minutes.
-  let accountStats: decibel_account_stats_v1 | null = null;
+  // Always read from Decibel, so the window never shows an old answer as a new one. Requests that
+  // arrive during a read share it.
+  let accountStatsRead: Promise<decibel_account_stats_v1> | null = null;
   const readAccountStats = async (): Promise<decibel_account_stats_v1 | null> => {
     const subaccount = environment.DECIBEL_SUBACCOUNT_ADDRESS?.trim();
     if (!statsOwner || !subaccount) return null;
-    if (accountStats === null || Date.now() - accountStats.observedAt >= 5 * 60_000) {
-      const stats = await readDecibelAccountStatsV1({ ...statsRequest, subaccount });
-      recordAmps(stats.amps?.total_amps);
-      // An incomplete answer is shown but not kept, so opening the window again retries it.
-      accountStats = isDecibelAccountStatsCompleteV1(stats) ? stats : null;
-      return { ...stats, ampsGains: AmpsLog.getGains() };
-    }
-    return { ...accountStats, ampsGains: AmpsLog.getGains() };
+    accountStatsRead ??= readDecibelAccountStatsV1({ ...statsRequest, subaccount })
+      .then((stats) => {
+        recordAmps(stats.amps?.total_amps);
+        return { ...stats, ampsGains: AmpsLog.getGains() };
+      })
+      .finally(() => {
+        accountStatsRead = null;
+      });
+    return accountStatsRead;
   };
   const Server = createServer((request, response) =>
     handleDecibelProductionWebRequestV1(
