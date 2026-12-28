@@ -1,192 +1,249 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { decibel_account_stats_v1 } from '../../src/decibel_account_stats_v1';
 import { botApiPathV1 } from './bot_switcher_v1';
 import { getPnlSemanticClassV1 } from './presentation';
-import { SessionModal } from './session_modal_v1';
+import { ShareIcon, useSessionSharePreviewV1, type share_card_v1 } from './share_preview_v1';
 
-const format = (value: number | null | undefined, digits = 2): string =>
-  value === null || value === undefined
-    ? 'UNKNOWN'
-    : value.toLocaleString('en-US', { maximumFractionDigits: digits });
-const formatUsd = (value: number | null | undefined): string =>
-  value === null || value === undefined
-    ? 'UNKNOWN'
-    : `${value < 0 ? '-' : ''}$${Math.abs(value).toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`;
+const SHOWN_DAYS_V1 = 5;
+
+const format = (value: number, digits = 2): string =>
+  value.toLocaleString('en-US', { maximumFractionDigits: digits });
+const formatUsd = (value: number, signed = false): string =>
+  `${value < 0 ? '-' : signed && value > 0 ? '+' : ''}$${Math.abs(value).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 const formatTier = (name: string): string => name.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase();
 const toUtcDate = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
-const Row = (props: Readonly<{ label: string; value: string; tone?: number | null }>) => (
-  <div>
-    <span>{props.label}</span>
-    <b className={getPnlSemanticClassV1(props.tone ?? null)}>{props.value}</b>
-  </div>
-);
+export type account_status_row_v1 = Readonly<{
+  label: string;
+  /** Null while Decibel did not answer. */
+  value: string | null;
+  tone?: number | null;
+}>;
+export type account_status_group_v1 = Readonly<{
+  id: 'amps' | 'streak' | 'trading';
+  title: string;
+  /** What the title counts, as a tooltip. */
+  scope: string;
+  /** Main figure, drawn large in the window and on the card. */
+  headline: readonly [string, string | null];
+  rows: readonly account_status_row_v1[];
+  /** Null while its main figure is missing. Never holds a balance or an address. */
+  card: share_card_v1 | null;
+}>;
 
-export const AccountStatsView = (
-  props: Readonly<{ stats: decibel_account_stats_v1; todayVolumeUsd: number | null }>,
-) => {
-  const { amps, daily, tier, streak, overview, pnl, streakDailyVolumeUsd } = props.stats;
-  const days = [...(daily?.days ?? [])].sort(
-    (left, right) => right.day_start_unix_ms - left.day_start_unix_ms,
-  );
-  const latest = days.find((day) => day.total_amps > 0);
+/** The three groups of the account window, each with the card its share button draws. */
+export function getAccountStatusGroupsV1(
+  stats: decibel_account_stats_v1,
+  todayVolumeUsd: number | null,
+): readonly account_status_group_v1[] {
+  const { amps, tier, streak, overview, pnl, observedAt } = stats;
+  const present = <value,>(
+    item: value | null | undefined,
+    show: (item: value) => string,
+  ): string | null => (item === null || item === undefined ? null : show(item));
+  const group = (
+    input: Omit<account_status_group_v1, 'card'> & Readonly<{ note: string }>,
+  ): account_status_group_v1 => {
+    const { note, ...rest } = input;
+    const [label, value] = input.headline;
+    return {
+      ...rest,
+      card:
+        value === null
+          ? null
+          : {
+              data: {
+                sessionId: `account_${input.id}`,
+                observedAt,
+                tag: input.title,
+                headline: [label, value],
+                note,
+              },
+              rows: input.rows.flatMap((row) =>
+                row.value === null ? [] : [[row.label, row.value] as const],
+              ),
+            },
+    };
+  };
   const nextTier = tier?.tiers.find((entry) => entry.progress < 100);
-  const today = toUtcDate(props.stats.observedAt);
-  const todayCounts = streak?.qualifyingDates.includes(today) === true;
+  const total = present(amps?.total_amps, (value) => format(value));
+  const days = present(streak?.currentStreak, (value) => `${format(value, 0)} DAYS`);
+  const volume = present(overview?.volume, (value) => formatUsd(value));
+  const todayCounts = streak?.qualifyingDates.includes(toUtcDate(observedAt)) === true;
+  const pnlRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
+    label,
+    value: present(value, (known) => formatUsd(known, true)),
+    tone: value ?? null,
+  });
+  return [
+    group({
+      id: 'amps',
+      title: 'AMPS',
+      scope: 'The whole wallet, all its subaccounts together.',
+      headline: ['Total AMPs', total],
+      note: 'AMPs of the whole wallet, reported by Decibel.',
+      rows: [
+        { label: 'Rank', value: present(amps?.rank, (value) => `#${format(value, 0)}`) },
+        {
+          label: 'Tier',
+          value: present(tier, ({ current_tier }) =>
+            current_tier ? formatTier(current_tier) : 'NONE',
+          ),
+        },
+        ...(nextTier === undefined
+          ? []
+          : [
+              {
+                label: `To ${formatTier(nextTier.name)}`,
+                value: `${format(nextTier.progress, 0)}%`,
+              },
+            ]),
+      ],
+    }),
+    group({
+      id: 'streak',
+      title: 'STREAK',
+      scope: 'The whole wallet. A day counts by its UTC date.',
+      headline: ['Current streak', days],
+      note: 'Trading streak of the whole wallet, reported by Decibel.',
+      rows: [
+        {
+          label: 'Today (UTC)',
+          value: todayCounts
+            ? 'COUNTED'
+            : present(
+                todayVolumeUsd,
+                (value) => `${formatUsd(value)} / ${formatUsd(stats.streakDailyVolumeUsd)}`,
+              ),
+          tone: todayCounts ? 1 : null,
+        },
+        {
+          label: 'AMPs from streak',
+          value: present(amps?.streak_amps, (value) => format(value)),
+        },
+        {
+          label: 'Grace days left',
+          value: present(streak?.graceDaysAvailable, (value) => format(value, 0)),
+        },
+      ],
+    }),
+    group({
+      id: 'trading',
+      title: 'TRADING',
+      scope: 'The subaccount this bot trades. PnL counts closed trades only.',
+      headline: ['Volume, last 30 days', volume],
+      note: 'One subaccount. PnL of closed trades, reported by Decibel.',
+      rows: [
+        pnlRow('Realized PnL 24H', pnl['24h']),
+        pnlRow('Realized PnL 7D', pnl['7d']),
+        pnlRow('Realized PnL 30D', pnl['30d']),
+        pnlRow('Realized PnL All Time', overview?.realized_pnl),
+      ],
+    }),
+  ];
+}
+
+export const AccountStatusView = (
+  props: Readonly<{
+    stats: decibel_account_stats_v1;
+    todayVolumeUsd: number | null;
+    onShare: (card: share_card_v1) => void;
+  }>,
+) => {
+  const gains = props.stats.ampsGains ?? null;
   return (
-    <div className="activity-modal-scroll account-stats">
-      <section>
-        <h3>AMPS (WHOLE WALLET)</h3>
-        <Row label="TOTAL" value={format(amps?.total_amps)} />
-        <Row label="RANK" value={amps?.rank == null ? 'UNKNOWN' : `#${format(amps.rank, 0)}`} />
-        <Row
-          label="LAST RECEIVED"
-          value={
-            daily === null
-              ? 'UNKNOWN'
-              : latest === undefined
-                ? 'NONE IN 14 DAYS'
-                : `+${format(latest.total_amps)} (${toUtcDate(latest.day_start_unix_ms)})`
-          }
-        />
-        <Row label="TRADING" value={format(amps?.trading_amps)} />
-        <Row label="STREAK" value={format(amps?.streak_amps)} />
-        <Row label="REFERRAL" value={format(amps?.referral_amps)} />
-        <Row label="VAULT" value={format(amps?.vault_amps)} />
-        <Row label="BONUS" value={format(amps?.bonus_amps)} />
-        <Row
-          label="TIER"
-          value={
-            tier === null ? 'UNKNOWN' : tier.current_tier ? formatTier(tier.current_tier) : 'NONE'
-          }
-        />
-        {nextTier !== undefined && (
-          <Row
-            label={`TO ${formatTier(nextTier.name)}`}
-            value={`${format(nextTier.progress, 1)}%`}
-          />
-        )}
-      </section>
-      <section>
-        <h3>STREAK (WHOLE WALLET)</h3>
-        <Row
-          label="CURRENT"
-          value={streak === null ? 'UNKNOWN' : `${format(streak.currentStreak, 0)} DAYS`}
-        />
-        <Row label="STREAK AMPS (ESTIMATE)" value={format(streak?.streakAmpsEstimate)} />
-        <Row
-          label="GRACE DAYS"
-          value={
-            streak === null
-              ? 'UNKNOWN'
-              : `${streak.graceDaysAvailable} LEFT, ${streak.graceDaysUsed} USED`
-          }
-        />
-        <Row
-          label="TODAY (UTC)"
-          value={
-            todayCounts
-              ? 'COUNTED'
-              : `${formatUsd(props.todayVolumeUsd)} / ${formatUsd(streakDailyVolumeUsd)}`
-          }
-        />
-        <h3>PNL (THIS SUBACCOUNT)</h3>
-        <Row label="EQUITY" value={formatUsd(overview?.perp_equity_balance)} />
-        <Row
-          label="UNREALIZED"
-          value={formatUsd(overview?.unrealized_pnl)}
-          tone={overview?.unrealized_pnl ?? null}
-        />
-        {(['24h', '7d', '30d', '90d'] as const).map((range) => (
-          <Row
-            key={range}
-            label={`REALIZED ${range.toUpperCase()}`}
-            value={formatUsd(pnl[range])}
-            tone={pnl[range]}
-          />
-        ))}
-        <Row
-          label="REALIZED ALL TIME"
-          value={formatUsd(overview?.realized_pnl)}
-          tone={overview?.realized_pnl ?? null}
-        />
-        <Row label="VOLUME 30D" value={formatUsd(overview?.volume)} />
-      </section>
-      <section>
-        <h3>AMPS PER DAY (UTC)</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>DAY</th>
-              <th>AMPS</th>
-              <th>STREAK DAY</th>
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((day) => {
-              const date = toUtcDate(day.day_start_unix_ms);
-              return (
-                <tr key={date}>
-                  <td>{date}</td>
-                  <td>{format(day.total_amps)}</td>
-                  <td>
-                    {streak === null ? '?' : streak.qualifyingDates.includes(date) ? 'YES' : '-'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {days.length === 0 && <p>UNKNOWN</p>}
-      </section>
-      <p className="account-stats-note">
-        From Decibel at {new Date(props.stats.observedAt).toLocaleTimeString()}, kept for 5 minutes.
-        Decibel gives AMPs per day only, not the time they arrive. Today counts the volume of this
-        bot only.
-      </p>
+    <div className="account-groups">
+      {getAccountStatusGroupsV1(props.stats, props.todayVolumeUsd).map((group) => (
+        <section key={group.id} className="account-group">
+          <header>
+            <h3 title={group.scope}>{group.title}</h3>
+            <button
+              type="button"
+              className="account-share"
+              title={group.card === null ? 'Decibel did not answer' : 'Share Card'}
+              aria-label={`Share ${group.title}`}
+              disabled={group.card === null}
+              onClick={() => group.card !== null && props.onShare(group.card)}
+            >
+              <ShareIcon />
+            </button>
+          </header>
+          <p className="account-headline">
+            <strong>{group.headline[1] ?? 'UNKNOWN'}</strong>
+            <span>{group.headline[0]}</span>
+          </p>
+          {group.rows.map((row) => (
+            <div key={row.label}>
+              <span>{row.label}</span>
+              <b className={row.tone ? getPnlSemanticClassV1(row.tone) : undefined}>
+                {row.value ?? 'UNKNOWN'}
+              </b>
+            </div>
+          ))}
+          {group.id === 'amps' && (
+            <div
+              className="account-days"
+              title="Counted by the bot from the wallet total, because Decibel does not give its key the list per day. What arrived while the bot was off counts on the next day it runs."
+            >
+              <span>Received per day</span>
+              {gains === null ? (
+                <small>Starts after the next bot start.</small>
+              ) : gains.days.length === 0 ? (
+                <small>Counting since {toUtcDate(gains.trackedSince)}, nothing new yet.</small>
+              ) : (
+                <ul>
+                  {gains.days.slice(0, SHOWN_DAYS_V1).map((day) => (
+                    <li key={day.date}>
+                      <span>{day.date}</span>
+                      <b>+{format(day.amps)}</b>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+      ))}
     </div>
   );
 };
 
-/** Reads Decibel only when it is opened, so it costs no data otherwise. */
-export const AccountStatsButton = (props: Readonly<{ todayVolumeUsd: number | null }>) => {
-  const [open, setOpen] = useState(false);
+/** Left side of the account window. Reads Decibel only when the window opens. */
+export const AccountStatus = (props: Readonly<{ todayVolumeUsd: number | null }>) => {
   const [stats, setStats] = useState<decibel_account_stats_v1 | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = (): void => {
-    setOpen(true);
-    setError(null);
-    void fetch(botApiPathV1('/api/account-stats'))
+  const { openShare, preview } = useSessionSharePreviewV1();
+  useEffect(() => {
+    const Abort = new AbortController();
+    void fetch(botApiPathV1('/api/account-stats'), { signal: Abort.signal })
       .then(async (response) => {
-        if (response.status === 404) throw new Error('Restart the bot once to use this window.');
-        if (!response.ok) throw new Error('Decibel did not answer. Try again in a moment.');
+        if (!response.ok) throw new Error('ACCOUNT_STATS_UNAVAILABLE');
         setStats((await response.json()) as decibel_account_stats_v1);
       })
-      .catch((reason: unknown) =>
-        setError(reason instanceof Error ? reason.message : 'Decibel did not answer.'),
-      );
-  };
+      .catch(() => {
+        if (!Abort.signal.aborted)
+          setError('Decibel did not answer. Open this window again in a moment.');
+      });
+    return () => Abort.abort();
+  }, []);
   return (
-    <>
-      <button type="button" className="wallet-control" title="AMPs, streak and PnL" onClick={load}>
-        AMPS
-      </button>
-      {open && (
-        <SessionModal title="DECIBEL ACCOUNT" close={() => setOpen(false)}>
-          {error !== null ? (
-            <p className="account-stats-note" role="alert">
-              {error}
-            </p>
-          ) : stats === null ? (
-            <p className="account-stats-note">READING DECIBEL...</p>
-          ) : (
-            <AccountStatsView stats={stats} todayVolumeUsd={props.todayVolumeUsd} />
-          )}
-        </SessionModal>
+    <div className="account-status">
+      <h2>ACCOUNT STATUS</h2>
+      {stats !== null ? (
+        <AccountStatusView
+          stats={stats}
+          todayVolumeUsd={props.todayVolumeUsd}
+          onShare={openShare}
+        />
+      ) : (
+        <p className="wallet-note" role={error === null ? 'status' : 'alert'}>
+          {error ?? 'Reading Decibel...'}
+        </p>
       )}
-    </>
+      {preview}
+    </div>
   );
 };

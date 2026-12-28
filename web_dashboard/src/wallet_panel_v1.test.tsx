@@ -76,7 +76,7 @@ describe('Wallet panel presentation', () => {
     const html = renderToStaticMarkup(<WalletMenu />);
     expect(html).toContain('aria-label="Wallet"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('>CONNECT WALLET<');
+    expect(html).toContain('>WALLET<');
     expect(html).not.toContain('wallet-dropdown');
     expect(html).not.toMatch(/private.?key/i);
   });

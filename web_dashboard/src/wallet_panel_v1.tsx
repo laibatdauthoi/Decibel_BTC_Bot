@@ -1,3 +1,4 @@
+import { AccountStatus } from './account_stats_v1';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { botApiPathV1 } from './bot_switcher_v1';
 import { ConfirmDialog } from './confirm_dialog_v1';
@@ -140,7 +141,7 @@ async function readSubaccounts(owner: string): Promise<wallet_subaccounts_v1> {
  * Wallet control in the top bar: connect Petra, pick the subaccount, confirm with one Petra
  * signature. The connection is restored on reload without a popup.
  */
-export const WalletMenu = () => {
+export const WalletMenu = (props: Readonly<{ todayVolumeUsd?: number | null }>) => {
   const [connected, setConnected] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<wallet_subaccounts_v1 | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -196,11 +197,13 @@ export const WalletMenu = () => {
   useEffect(() => {
     if (!open) return;
     const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!Root.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Element;
+      // A share preview opened from here lives outside this element.
+      if (!Root.current?.contains(target) && !target.closest('dialog')) setOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      // Escape inside the withdraw confirmation only closes that dialog.
-      if (event.key === 'Escape' && !Root.current?.querySelector('dialog[open]')) setOpen(false);
+      // Escape inside a dialog opened from here only closes that dialog.
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setOpen(false);
     };
     document.addEventListener('mousedown', closeOnOutsideClick);
     document.addEventListener('keydown', closeOnEscape);
@@ -356,252 +359,276 @@ export const WalletMenu = () => {
         className={`wallet-control ${authorized(inUseRow) ? 'authorized' : ''}`}
         aria-label="Wallet"
         aria-expanded={open}
-        disabled={busy && connected === null}
-        onClick={() => (connected === null ? connect() : setOpen((current) => !current))}
+        onClick={() => setOpen((current) => !current)}
       >
-        {connected === null ? (busy ? 'CONNECTING…' : 'CONNECT WALLET') : shortAddressV1(connected)}
+        {connected === null ? 'WALLET' : shortAddressV1(connected)}
       </button>
-      {open && connected !== null && (
-        <div className="wallet-dropdown" role="dialog" aria-label="Wallet">
-          <div className="wallet-head">
-            <strong title={connected}>{shortAddressV1(connected)}</strong>
-            <button
-              type="button"
-              className="wallet-link"
-              onClick={() => {
-                setConnected(null);
-                setAccounts(null);
-                setSelected(null);
-                setMessage(null);
-                setOpen(false);
-              }}
-            >
-              DISCONNECT
-            </button>
-          </div>
-          {accounts === null ? null : !accounts.whitelisted ? (
-            <p className="wallet-note">{describeWalletErrorV1('WALLET_NOT_WHITELISTED')}</p>
-          ) : accounts.subaccounts.length === 0 ? (
-            <p className="wallet-note">No Decibel subaccount on this wallet.</p>
-          ) : (
-            <>
-              <div className="wallet-subaccounts" role="radiogroup" aria-label="Subaccount">
-                {accounts.subaccounts.map((row) => (
-                  <label key={row.address} className={row.address === selected ? 'selected' : ''}>
-                    <input
-                      type="radio"
-                      name="wallet-subaccount"
-                      checked={row.address === selected}
-                      onChange={() => setSelected(row.address)}
-                    />
-                    <span>{row.label ?? (row.isPrimary ? 'Primary' : 'Subaccount')}</span>
-                    <code title={row.address}>{shortAddressV1(row.address)}</code>
-                    {row.address === accounts.inUse ? (
-                      <em>IN USE</em>
-                    ) : authorized(row) ? (
-                      <em className="positive">READY</em>
-                    ) : (
-                      <em />
-                    )}
-                  </label>
-                ))}
-              </div>
-              {accounts.botGasOctas !== null && (
-                <div className="wallet-gas">
-                  <span
-                    className={
-                      accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1
-                        ? 'wallet-gas-low'
-                        : undefined
-                    }
-                    title={
-                      accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1
-                        ? 'Below the 0.1 APT reserve: new entries are paused.'
-                        : undefined
-                    }
-                  >
-                    Bot gas {formatAptV1(accounts.botGasOctas)}
-                    {accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1 ? ' · LOW' : ''}
-                  </span>
-                  <button
-                    type="button"
-                    className="wallet-link"
-                    disabled={busy}
-                    onClick={() => {
-                      setTopUpText(WALLET_GAS_TOPUP_SUGGESTED_APT_V1);
-                      setConfirmingTopUp(true);
-                    }}
-                  >
-                    TOP UP GAS
-                  </button>
-                  <button
-                    type="button"
-                    className="wallet-link"
-                    disabled={busy || accounts.botGasOctas <= 0}
-                    onClick={() => {
-                      setWithdrawText('');
-                      setWithdrawAll(false);
-                      setConfirmingWithdraw(true);
-                    }}
-                  >
-                    WITHDRAW GAS
+      {open && (
+        <div className="wallet-dropdown" role="dialog" aria-label="Account and wallet">
+          <AccountStatus todayVolumeUsd={props.todayVolumeUsd ?? null} />
+          <div className="wallet-side">
+            <h2>YOUR WALLET</h2>
+            {connected === null ? (
+              <>
+                <p className="wallet-note">
+                  Connect the Petra wallet to choose a subaccount, manage bot access and gas.
+                </p>
+                <div className="wallet-actions">
+                  <button type="button" disabled={busy} onClick={connect}>
+                    {busy ? 'CONNECTING…' : 'CONNECT WALLET'}
                   </button>
                 </div>
-              )}
-              {confirmingWithdraw && accounts.botGasOctas !== null && (
-                <ConfirmDialog
-                  title="WITHDRAW GAS"
-                  message={
-                    `Send APT from the bot wallet back to ${shortAddressV1(connected)}. ` +
-                    'New entries pause while the bot wallet holds less than 0.1 APT (TOP UP GAS ' +
-                    'adds more).'
-                  }
-                  confirmLabel="WITHDRAW"
-                  confirmDisabled={withdrawCheck !== null}
-                  onConfirm={withdrawGas}
-                  onCancel={() => setConfirmingWithdraw(false)}
-                >
-                  <label className="confirm-dialog-field">
-                    <span>Amount</span>
-                    <span className="confirm-dialog-input">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder="0.1000"
-                        value={withdrawText}
-                        autoFocus
-                        aria-invalid={withdrawText !== '' && withdrawCheck !== null}
-                        onChange={(event) => {
-                          setWithdrawText(event.target.value.trim());
-                          setWithdrawAll(false);
-                        }}
-                      />
-                      <em>APT</em>
+              </>
+            ) : (
+              <>
+                <div className="wallet-head">
+                  <strong title={connected}>{shortAddressV1(connected)}</strong>
+                  <button
+                    type="button"
+                    className="wallet-link"
+                    onClick={() => {
+                      setConnected(null);
+                      setAccounts(null);
+                      setSelected(null);
+                      setMessage(null);
+                    }}
+                  >
+                    DISCONNECT
+                  </button>
+                </div>
+                {accounts === null ? null : !accounts.whitelisted ? (
+                  <p className="wallet-note">{describeWalletErrorV1('WALLET_NOT_WHITELISTED')}</p>
+                ) : accounts.subaccounts.length === 0 ? (
+                  <p className="wallet-note">No Decibel subaccount on this wallet.</p>
+                ) : (
+                  <>
+                    <div className="wallet-subaccounts" role="radiogroup" aria-label="Subaccount">
+                      {accounts.subaccounts.map((row) => (
+                        <label
+                          key={row.address}
+                          className={row.address === selected ? 'selected' : ''}
+                        >
+                          <input
+                            type="radio"
+                            name="wallet-subaccount"
+                            checked={row.address === selected}
+                            onChange={() => setSelected(row.address)}
+                          />
+                          <span>{row.label ?? (row.isPrimary ? 'Primary' : 'Subaccount')}</span>
+                          <code title={row.address}>{shortAddressV1(row.address)}</code>
+                          {row.address === accounts.inUse ? (
+                            <em>IN USE</em>
+                          ) : authorized(row) ? (
+                            <em className="positive">READY</em>
+                          ) : (
+                            <em />
+                          )}
+                        </label>
+                      ))}
+                    </div>
+                    {accounts.botGasOctas !== null && (
+                      <div className="wallet-gas">
+                        <span
+                          className={
+                            accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1
+                              ? 'wallet-gas-low'
+                              : undefined
+                          }
+                          title={
+                            accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1
+                              ? 'Below the 0.1 APT reserve: new entries are paused.'
+                              : undefined
+                          }
+                        >
+                          Bot gas {formatAptV1(accounts.botGasOctas)}
+                          {accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1 ? ' · LOW' : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="wallet-link"
+                          disabled={busy}
+                          onClick={() => {
+                            setTopUpText(WALLET_GAS_TOPUP_SUGGESTED_APT_V1);
+                            setConfirmingTopUp(true);
+                          }}
+                        >
+                          TOP UP GAS
+                        </button>
+                        <button
+                          type="button"
+                          className="wallet-link"
+                          disabled={busy || accounts.botGasOctas <= 0}
+                          onClick={() => {
+                            setWithdrawText('');
+                            setWithdrawAll(false);
+                            setConfirmingWithdraw(true);
+                          }}
+                        >
+                          WITHDRAW GAS
+                        </button>
+                      </div>
+                    )}
+                    {confirmingWithdraw && accounts.botGasOctas !== null && (
+                      <ConfirmDialog
+                        title="WITHDRAW GAS"
+                        message={
+                          `Send APT from the bot wallet back to ${shortAddressV1(connected)}. ` +
+                          'New entries pause while the bot wallet holds less than 0.1 APT (TOP UP GAS ' +
+                          'adds more).'
+                        }
+                        confirmLabel="WITHDRAW"
+                        confirmDisabled={withdrawCheck !== null}
+                        onConfirm={withdrawGas}
+                        onCancel={() => setConfirmingWithdraw(false)}
+                      >
+                        <label className="confirm-dialog-field">
+                          <span>Amount</span>
+                          <span className="confirm-dialog-input">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder="0.1000"
+                              value={withdrawText}
+                              autoFocus
+                              aria-invalid={withdrawText !== '' && withdrawCheck !== null}
+                              onChange={(event) => {
+                                setWithdrawText(event.target.value.trim());
+                                setWithdrawAll(false);
+                              }}
+                            />
+                            <em>APT</em>
+                            <button
+                              type="button"
+                              className="confirm-dialog-max"
+                              aria-pressed={withdrawAll}
+                              onClick={() => {
+                                setWithdrawText(
+                                  (accounts.botGasOctas ?? 0) > 0
+                                    ? ((accounts.botGasOctas ?? 0) / 100_000_000).toFixed(4)
+                                    : '',
+                                );
+                                setWithdrawAll(true);
+                              }}
+                            >
+                              MAX
+                            </button>
+                          </span>
+                        </label>
+                        <p
+                          className={`confirm-dialog-hint ${withdrawText !== '' && withdrawCheck ? 'invalid' : ''}`}
+                        >
+                          {withdrawText !== '' && withdrawCheck
+                            ? withdrawCheck
+                            : withdrawAll
+                              ? 'MAX sends everything except about 0.006 APT kept for the transfer fee.'
+                              : `Bot wallet holds ${formatAptV1(accounts.botGasOctas)}.`}
+                        </p>
+                      </ConfirmDialog>
+                    )}
+                    {confirmingTopUp && (
+                      <ConfirmDialog
+                        title="TOP UP GAS"
+                        message={
+                          `Send APT from ${shortAddressV1(connected)} to the bot wallet, which pays the ` +
+                          'fee of every order, cancel and exit. New entries pause below 0.1 APT.'
+                        }
+                        confirmLabel="TOP UP"
+                        confirmDisabled={topUpCheck !== null}
+                        onConfirm={topUpGas}
+                        onCancel={() => setConfirmingTopUp(false)}
+                      >
+                        <label className="confirm-dialog-field">
+                          <span>Amount</span>
+                          <span className="confirm-dialog-input">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder={WALLET_GAS_TOPUP_SUGGESTED_APT_V1}
+                              value={topUpText}
+                              autoFocus
+                              aria-invalid={topUpText !== '' && topUpCheck !== null}
+                              onChange={(event) => setTopUpText(event.target.value.trim())}
+                            />
+                            <em>APT</em>
+                          </span>
+                        </label>
+                        <p
+                          className={`confirm-dialog-hint ${topUpText !== '' && topUpCheck ? 'invalid' : ''}`}
+                        >
+                          {topUpText !== '' && topUpCheck
+                            ? topUpCheck
+                            : `Bot wallet holds ${formatAptV1(accounts.botGasOctas ?? 0)}. About 0.05 APT a day at recent activity; Petra asks you to sign.`}
+                        </p>
+                      </ConfirmDialog>
+                    )}
+                    <p className={`wallet-state ${selectedAuthorized ? 'positive' : 'warning'}`}>
+                      {selectedAuthorized
+                        ? `Bot authorized${expiry ? ` until ${expiry}` : ''}`
+                        : 'Bot not authorized on this subaccount'}
+                    </p>
+                    <div className="wallet-actions">
                       <button
                         type="button"
-                        className="confirm-dialog-max"
-                        aria-pressed={withdrawAll}
-                        onClick={() => {
-                          setWithdrawText(
-                            (accounts.botGasOctas ?? 0) > 0
-                              ? ((accounts.botGasOctas ?? 0) / 100_000_000).toFixed(4)
-                              : '',
-                          );
-                          setWithdrawAll(true);
-                        }}
+                        disabled={busy || selected === null}
+                        onClick={action.run}
                       >
-                        MAX
+                        {busy ? 'WAITING FOR PETRA…' : action.label}
                       </button>
-                    </span>
-                  </label>
-                  <p
-                    className={`confirm-dialog-hint ${withdrawText !== '' && withdrawCheck ? 'invalid' : ''}`}
-                  >
-                    {withdrawText !== '' && withdrawCheck
-                      ? withdrawCheck
-                      : withdrawAll
-                        ? 'MAX sends everything except about 0.006 APT kept for the transfer fee.'
-                        : `Bot wallet holds ${formatAptV1(accounts.botGasOctas)}.`}
-                  </p>
-                </ConfirmDialog>
-              )}
-              {confirmingTopUp && (
-                <ConfirmDialog
-                  title="TOP UP GAS"
-                  message={
-                    `Send APT from ${shortAddressV1(connected)} to the bot wallet, which pays the ` +
-                    'fee of every order, cancel and exit. New entries pause below 0.1 APT.'
-                  }
-                  confirmLabel="TOP UP"
-                  confirmDisabled={topUpCheck !== null}
-                  onConfirm={topUpGas}
-                  onCancel={() => setConfirmingTopUp(false)}
-                >
-                  <label className="confirm-dialog-field">
-                    <span>Amount</span>
-                    <span className="confirm-dialog-input">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder={WALLET_GAS_TOPUP_SUGGESTED_APT_V1}
-                        value={topUpText}
-                        autoFocus
-                        aria-invalid={topUpText !== '' && topUpCheck !== null}
-                        onChange={(event) => setTopUpText(event.target.value.trim())}
-                      />
-                      <em>APT</em>
-                    </span>
-                  </label>
-                  <p
-                    className={`confirm-dialog-hint ${topUpText !== '' && topUpCheck ? 'invalid' : ''}`}
-                  >
-                    {topUpText !== '' && topUpCheck
-                      ? topUpCheck
-                      : `Bot wallet holds ${formatAptV1(accounts.botGasOctas ?? 0)}. About 0.05 APT a day at recent activity; Petra asks you to sign.`}
-                  </p>
-                </ConfirmDialog>
-              )}
-              <p className={`wallet-state ${selectedAuthorized ? 'positive' : 'warning'}`}>
-                {selectedAuthorized
-                  ? `Bot authorized${expiry ? ` until ${expiry}` : ''}`
-                  : 'Bot not authorized on this subaccount'}
-              </p>
-              <div className="wallet-actions">
-                <button type="button" disabled={busy || selected === null} onClick={action.run}>
-                  {busy ? 'WAITING FOR PETRA…' : action.label}
-                </button>
-                <button
-                  type="button"
-                  className="wallet-link wallet-danger"
-                  disabled={busy || !selectedAuthorized}
-                  title={selectedAuthorized ? undefined : 'The bot has no access to revoke.'}
-                  onClick={revoke}
-                >
-                  {selected !== null && revoked.has(selected) ? 'REVOKED' : 'REVOKE'}
-                </button>
-              </div>
-            </>
-          )}
-          {signedIn && (
-            <button
-              type="button"
-              className="wallet-link wallet-signout"
-              onClick={() =>
-                void fetch('/api/auth/logout', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: '{}',
-                }).then(() => window.location.reload())
-              }
-            >
-              SIGN OUT
-            </button>
-          )}
-          {message && (
-            <div
-              className={`wallet-notice wallet-notice-${message.tone}`}
-              role={message.tone === 'error' ? 'alert' : 'status'}
-            >
-              <p>{message.text}</p>
+                      <button
+                        type="button"
+                        className="wallet-link wallet-danger"
+                        disabled={busy || !selectedAuthorized}
+                        title={selectedAuthorized ? undefined : 'The bot has no access to revoke.'}
+                        onClick={revoke}
+                      >
+                        {selected !== null && revoked.has(selected) ? 'REVOKED' : 'REVOKE'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+            {signedIn && (
               <button
                 type="button"
-                className="wallet-notice-close"
-                aria-label="Dismiss"
-                onClick={() => setMessage(null)}
+                className="wallet-link wallet-signout"
+                onClick={() =>
+                  void fetch('/api/auth/logout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: '{}',
+                  }).then(() => window.location.reload())
+                }
               >
-                ×
+                SIGN OUT
               </button>
-              {noticeLifetimeMsV1(message.tone) !== null && (
-                // Shrinks over the notice's lifetime so it is clear it will hide by itself.
-                <span
-                  className="wallet-notice-timer"
-                  style={{ animationDuration: `${noticeLifetimeMsV1(message.tone)}ms` }}
-                />
-              )}
-            </div>
-          )}
+            )}
+            {message && (
+              <div
+                className={`wallet-notice wallet-notice-${message.tone}`}
+                role={message.tone === 'error' ? 'alert' : 'status'}
+              >
+                <p>{message.text}</p>
+                <button
+                  type="button"
+                  className="wallet-notice-close"
+                  aria-label="Dismiss"
+                  onClick={() => setMessage(null)}
+                >
+                  ×
+                </button>
+                {noticeLifetimeMsV1(message.tone) !== null && (
+                  // Shrinks over the notice's lifetime so it is clear it will hide by itself.
+                  <span
+                    className="wallet-notice-timer"
+                    style={{ animationDuration: `${noticeLifetimeMsV1(message.tone)}ms` }}
+                  />
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   isDecibelAccountStatsCompleteV1,
   readDecibelAccountStatsV1,
 } from '../src/decibel_account_stats_v1.js';
+import { decibel_amps_log_v1 } from '../src/decibel_amps_log_v1.js';
 import {
   DECIBEL_AUTO_OFF_DELAY_MS_V1,
   decibel_bot_power_v1,
@@ -128,7 +129,6 @@ describe('Decibel account statistics', () => {
       realized_pnl: -1,
       rank: null,
     },
-    'points/amps/daily': { season: '1', days: [] },
     'points/tier': { current_tier: null, tiers: [] },
     'streaks/account': {
       currentStreak: 3,
@@ -176,6 +176,27 @@ describe('Decibel account statistics', () => {
     expect(stats.amps?.total_amps).toBe(10);
     expect(isDecibelAccountStatsCompleteV1(stats)).toBe(false);
   });
+});
+
+it('counts the AMPs received per day from the wallet total, per owner', () => {
+  const path = join(root, 'amps.json');
+  const at = (day: number) => Date.UTC(2026, 11, day, 12);
+  const log = new decibel_amps_log_v1(path, '0x1');
+  expect(log.getGains()).toBeNull();
+  log.record(100, at(26));
+  expect(log.getGains()).toEqual({ trackedSince: at(26), days: [] });
+  log.record(110, at(27));
+  log.record(112.5, at(27));
+  log.record(112.5, at(28));
+  // A correction downwards is no gain, and the next gain counts from it.
+  log.record(90, at(28));
+  log.record(95, at(29));
+  const days = [
+    { date: '2026-12-29', amps: 5 },
+    { date: '2026-12-27', amps: 12.5 },
+  ];
+  expect(new decibel_amps_log_v1(path, '0x1').getGains()?.days).toEqual(days);
+  expect(new decibel_amps_log_v1(path, '0x2').getGains()).toBeNull();
 });
 
 it('stores decision snapshots compressed and still reads the plain rows of older versions', () => {

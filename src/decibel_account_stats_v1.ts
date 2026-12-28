@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { decibel_amps_gains_v1 } from './decibel_amps_log_v1.js';
 
 /** Volume a day needs to count for the streak: the operator's figure (2026-12-28). */
 export const DECIBEL_STREAK_DAILY_VOLUME_USD_V1 = 5_000;
@@ -12,17 +13,6 @@ const AmpsSchema = z.object({
   referral_amps: z.number(),
   vault_amps: z.number(),
   realized_pnl: z.number(),
-});
-const DailySchema = z.object({
-  season: z.string(),
-  days: z.array(
-    z.object({
-      day_start_unix_ms: z.number(),
-      total_amps: z.number(),
-      trading_amps: z.number(),
-      streak_amps: z.number(),
-    }),
-  ),
 });
 const TierSchema = z.object({
   current_tier: z.string().nullish(),
@@ -52,58 +42,74 @@ export type decibel_account_stats_v1 = Readonly<{
   subaccount: string;
   /** Each part is null when Decibel did not answer it. */
   amps: Readonly<z.infer<typeof AmpsSchema>> | null;
-  daily: Readonly<z.infer<typeof DailySchema>> | null;
   tier: Readonly<z.infer<typeof TierSchema>> | null;
   streak: Readonly<z.infer<typeof StreakSchema>> | null;
   overview: Readonly<z.infer<typeof OverviewSchema>> | null;
   /** Realized PnL of the subaccount per range: the change of Decibel's cumulative series. */
   pnl: Readonly<Record<(typeof DECIBEL_ACCOUNT_PNL_RANGES_V1)[number], number | null>>;
   streakDailyVolumeUsd: number;
+  /** Measured by the bot; missing until it has read the total once. */
+  ampsGains?: decibel_amps_gains_v1 | null;
 }>;
 
 export function isDecibelAccountStatsCompleteV1(stats: decibel_account_stats_v1): boolean {
   return (
-    [stats.amps, stats.daily, stats.tier, stats.streak, stats.overview].every(
-      (part) => part !== null,
-    ) && Object.values(stats.pnl).every((value) => value !== null)
+    [stats.amps, stats.tier, stats.streak, stats.overview].every((part) => part !== null) &&
+    Object.values(stats.pnl).every((value) => value !== null)
   );
+}
+
+type stats_request_v1 = Readonly<{
+  tradingHttpUrl: string;
+  owner: string;
+  apiKey?: string | undefined;
+  fetchImpl?: typeof fetch;
+  /** Told which endpoint gave no usable answer and why; carries no address and no key. */
+  onMissing?: (endpoint: string, reason: string) => void;
+}>;
+
+async function readPart<value>(
+  input: stats_request_v1,
+  path: string,
+  schema: z.ZodType<value>,
+): Promise<value | null> {
+  const miss = (reason: string): null => {
+    input.onMissing?.(path.split('?')[0]!, reason);
+    return null;
+  };
+  try {
+    const response = await (input.fetchImpl ?? fetch)(
+      `${input.tradingHttpUrl.replace(/\/+$/, '')}/api/v1/${path}`,
+      {
+        headers: input.apiKey ? { Authorization: `Bearer ${input.apiKey}` } : {},
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok) return miss(`HTTP_${response.status}`);
+    const parsed = schema.safeParse(await response.json());
+    return parsed.success
+      ? parsed.data
+      : miss(`UNEXPECTED_FIELD_${parsed.error.issues[0]?.path.join('.') ?? ''}`);
+  } catch (error) {
+    return miss(error instanceof Error ? error.name : 'READ_FAILED');
+  }
+}
+
+/** The AMPs total alone, for the per-day log. */
+export async function readDecibelAmpsTotalV1(input: stats_request_v1): Promise<number | null> {
+  const amps = await readPart(
+    input,
+    `points/amps?owner=${encodeURIComponent(input.owner)}`,
+    AmpsSchema,
+  );
+  return amps?.total_amps ?? null;
 }
 
 /** Reads the public Decibel statistics of the wallet and of the subaccount in use. */
 export async function readDecibelAccountStatsV1(
-  input: Readonly<{
-    tradingHttpUrl: string;
-    owner: string;
-    subaccount: string;
-    apiKey?: string | undefined;
-    fetchImpl?: typeof fetch;
-    now?: () => number;
-    /** Told which endpoint gave no usable answer and why; carries no address and no key. */
-    onMissing?: (endpoint: string, reason: string) => void;
-  }>,
+  input: stats_request_v1 & Readonly<{ subaccount: string; now?: () => number }>,
 ): Promise<decibel_account_stats_v1> {
-  const read = async <value>(path: string, schema: z.ZodType<value>): Promise<value | null> => {
-    const miss = (reason: string): null => {
-      input.onMissing?.(path.split('?')[0]!, reason);
-      return null;
-    };
-    try {
-      const response = await (input.fetchImpl ?? fetch)(
-        `${input.tradingHttpUrl.replace(/\/+$/, '')}/api/v1/${path}`,
-        {
-          headers: input.apiKey ? { Authorization: `Bearer ${input.apiKey}` } : {},
-          signal: AbortSignal.timeout(10_000),
-        },
-      );
-      if (!response.ok) return miss(`HTTP_${response.status}`);
-      const parsed = schema.safeParse(await response.json());
-      return parsed.success
-        ? parsed.data
-        : miss(`UNEXPECTED_FIELD_${parsed.error.issues[0]?.path.join('.') ?? ''}`);
-    } catch (error) {
-      return miss(error instanceof Error ? error.name : 'READ_FAILED');
-    }
-  };
+  const read = <value>(path: string, schema: z.ZodType<value>) => readPart(input, path, schema);
   const owner = encodeURIComponent(input.owner);
   const account = encodeURIComponent(input.subaccount);
   const readPnl = async (range: string): Promise<number | null> => {
@@ -115,9 +121,8 @@ export async function readDecibelAccountStatsV1(
     const sorted = [...points].sort((left, right) => left.timestamp - right.timestamp);
     return sorted.at(-1)!.data_points - sorted[0]!.data_points;
   };
-  const [amps, daily, tier, streak, overview, pnl] = await Promise.all([
+  const [amps, tier, streak, overview, pnl] = await Promise.all([
     read(`points/amps?owner=${owner}`, AmpsSchema),
-    read(`points/amps/daily?owner=${owner}&days=14`, DailySchema),
     read(`points/tier?owner=${owner}`, TierSchema),
     read(`streaks/account?owner=${owner}`, StreakSchema),
     read(
@@ -131,7 +136,6 @@ export async function readDecibelAccountStatsV1(
     owner: input.owner,
     subaccount: input.subaccount,
     amps,
-    daily,
     tier,
     streak,
     overview,

@@ -184,8 +184,10 @@ import { calculateDecibelSourceBuildFingerprintV1 } from './decibel_source_build
 import {
   isDecibelAccountStatsCompleteV1,
   readDecibelAccountStatsV1,
+  readDecibelAmpsTotalV1,
   type decibel_account_stats_v1,
 } from './decibel_account_stats_v1.js';
+import { decibel_amps_log_v1 } from './decibel_amps_log_v1.js';
 import { decibel_bot_power_v1, type decibel_bot_power_state_v1 } from './decibel_bot_power_v1.js';
 import { DECIBEL_MAINNET_ENDPOINTS_V1 } from './decibel_mainnet_endpoints_v1.js';
 
@@ -1874,25 +1876,39 @@ export async function runDecibelProductionWebV1(
   const BotPower = new decibel_bot_power_v1(
     `${web.DECIBEL_OPERATOR_SETTINGS_PATH.replace(/\.json$/, '')}_bot_power.json`,
   );
+  const statsOwner = environment.DECIBEL_OWNER_ADDRESS?.trim() ?? '';
+  const statsRequest = {
+    tradingHttpUrl: DECIBEL_MAINNET_ENDPOINTS_V1.tradingHttpUrl,
+    owner: statsOwner,
+    apiKey: environment.DECIBEL_NODE_API_KEY,
+    onMissing: (endpoint: string, reason: string) =>
+      console.error(`DECIBEL_ACCOUNT_STATS=MISSING ENDPOINT=${endpoint} REASON=${reason}`),
+  };
+  const AmpsLog = new decibel_amps_log_v1(
+    `${web.DECIBEL_OPERATOR_SETTINGS_PATH.replace(/\.json$/, '')}_amps_log.json`,
+    statsOwner,
+  );
+  const recordAmps = (total: number | null | undefined): void => {
+    if (total == null) return;
+    try {
+      AmpsLog.record(total, Date.now());
+    } catch {
+      console.error('DECIBEL_AMPS_LOG=WRITE_FAILED');
+    }
+  };
   // Read only when the operator opens the account window, then reused for five minutes.
   let accountStats: decibel_account_stats_v1 | null = null;
   const readAccountStats = async (): Promise<decibel_account_stats_v1 | null> => {
-    const owner = environment.DECIBEL_OWNER_ADDRESS?.trim();
     const subaccount = environment.DECIBEL_SUBACCOUNT_ADDRESS?.trim();
-    if (!owner || !subaccount) return null;
-    if (accountStats !== null && Date.now() - accountStats.observedAt < 5 * 60_000)
-      return accountStats;
-    const stats = await readDecibelAccountStatsV1({
-      tradingHttpUrl: DECIBEL_MAINNET_ENDPOINTS_V1.tradingHttpUrl,
-      owner,
-      subaccount,
-      apiKey: environment.DECIBEL_NODE_API_KEY,
-      onMissing: (endpoint, reason) =>
-        console.error(`DECIBEL_ACCOUNT_STATS=MISSING ENDPOINT=${endpoint} REASON=${reason}`),
-    });
-    // An incomplete answer is shown but not kept, so opening the window again retries it.
-    if (isDecibelAccountStatsCompleteV1(stats)) accountStats = stats;
-    return stats;
+    if (!statsOwner || !subaccount) return null;
+    if (accountStats === null || Date.now() - accountStats.observedAt >= 5 * 60_000) {
+      const stats = await readDecibelAccountStatsV1({ ...statsRequest, subaccount });
+      recordAmps(stats.amps?.total_amps);
+      // An incomplete answer is shown but not kept, so opening the window again retries it.
+      accountStats = isDecibelAccountStatsCompleteV1(stats) ? stats : null;
+      return { ...stats, ampsGains: AmpsLog.getGains() };
+    }
+    return { ...accountStats, ampsGains: AmpsLog.getGains() };
   };
   const Server = createServer((request, response) =>
     handleDecibelProductionWebRequestV1(
@@ -2286,6 +2302,15 @@ export async function runDecibelProductionWebV1(
       const activeSessionId = SessionController.getState().activeSession?.sessionId ?? null;
       if (BotPower.tick(readPowerState(), activeSessionId, Date.now())) await turnBotOff();
     });
+    // One small read an hour, so AMPs count on the day they arrive.
+    if (statsOwner)
+      RuntimeSupervisor.scheduleRecurring(
+        'amps-log',
+        60 * 60_000,
+        // Not awaited: a slow answer must not hold back the other jobs. The read never rejects.
+        () => void readDecibelAmpsTotalV1(statsRequest).then(recordAmps),
+        60_000,
+      );
     RuntimeSupervisor.scheduleRecurring('event-loop-telemetry', 30_000, () => {
       console.log(
         `DECIBEL_PRODUCTION_EVENT_LOOP_LAG_MS P50=${(EventLoopDelay.percentile(50) / 1_000_000).toFixed(3)} P95=${(EventLoopDelay.percentile(95) / 1_000_000).toFixed(3)} MAX=${(EventLoopDelay.max / 1_000_000).toFixed(3)}`,

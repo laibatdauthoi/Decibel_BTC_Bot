@@ -1,4 +1,5 @@
 import {
+  ShareIcon,
   useSessionSharePreviewV1,
   type share_card_v1,
   type share_option_v1,
@@ -6,8 +7,13 @@ import {
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1.js';
 import { calculateDecibelPreferredEntrySizeUsdV1 } from '../../src/decibel_entry_size_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
-import { AccountStatsButton } from './account_stats_v1';
-import { AutoOffNotice, BotOffScreen, AutoOffSwitch, useBotPowerV1 } from './bot_power_v1';
+import {
+  AUTO_OFF_ALERT_ID_V1,
+  AutoOffSwitch,
+  BotOffScreen,
+  getAutoOffAlertV1,
+  useBotPowerV1,
+} from './bot_power_v1';
 import { noticeLifetimeMsV1, useDismissNoticeV1 } from './notice_timing_v1';
 import {
   isPageHiddenV1,
@@ -362,24 +368,6 @@ const QuoteLine = (props: Readonly<{ level: Telemetry['ladder'][number] }>) => (
     <strong>{formatNumber(props.level.desiredPrice, 1)}</strong>
     <span>{formatNumber(props.level.desiredQuantity, 8)}</span>
   </div>
-);
-
-const ShareIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2.5"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    focusable="false"
-  >
-    <circle cx="18" cy="5" r="3" />
-    <circle cx="6" cy="12" r="3" />
-    <circle cx="18" cy="19" r="3" />
-    <path d="m8.59 13.51 6.82 3.98M15.41 6.51l-6.82 3.98" />
-  </svg>
 );
 
 export const OverviewView = (
@@ -870,6 +858,7 @@ const AlertDrawer = (
   props: Readonly<{
     active: readonly operator_alert_v1[];
     recent: readonly operator_alert_v1[];
+    onKeepOn: () => void;
     close: () => void;
   }>,
 ) => (
@@ -889,7 +878,15 @@ const AlertDrawer = (
         {props.active.length === 0 ? (
           <div className="positions-empty">NONE</div>
         ) : (
-          props.active.map((alert) => <AlertRow key={alert.id} alert={alert} />)
+          props.active.map((alert) => (
+            <AlertRow key={alert.id} alert={alert}>
+              {alert.id === AUTO_OFF_ALERT_ID_V1 && (
+                <button type="button" className="alert-action" onClick={props.onKeepOn}>
+                  KEEP IT ON
+                </button>
+              )}
+            </AlertRow>
+          ))
         )}
         <div className="section-label">[ RECENT ]</div>
         {props.recent.length === 0 ? (
@@ -940,7 +937,7 @@ export const AlertBell = (
   );
 };
 
-const AlertRow = (props: Readonly<{ alert: operator_alert_v1 }>) => (
+const AlertRow = (props: Readonly<{ alert: operator_alert_v1; children?: ReactNode }>) => (
   <div
     className={`alert-row ${props.alert.severity.toLowerCase()} ${props.alert.active ? 'active' : 'cleared'}`}
   >
@@ -952,6 +949,7 @@ const AlertRow = (props: Readonly<{ alert: operator_alert_v1 }>) => (
       {props.alert.code ?? ''}
       {props.alert.relatedId === undefined ? '' : ` / ${props.alert.relatedId}`}
     </span>
+    {props.children}
   </div>
 );
 
@@ -2025,6 +2023,8 @@ const App = () => {
         true,
   });
   AlertHistory.current = trackAlertHistoryV1(AlertHistory.current, alerts.active, now);
+  const autoOffAlert = getAutoOffAlertV1(power.status, now);
+  const bellAlerts = autoOffAlert === null ? alerts.active : [...alerts.active, autoOffAlert];
   const currentAlert = selectHighestPriorityOperatorAlertV1(alerts.active);
   const sessionStartGate = deriveSessionStartGateV1({
     runtimeBlocked: presentation.abnormal,
@@ -2059,21 +2059,18 @@ const App = () => {
           <span>{telemetry.runtime.network}</span>
           <i className={presentation.status.toLowerCase()} />
           <BotSwitcher />
-          <AccountStatsButton
-            todayVolumeUsd={telemetry.overviewHistory?.volumeSinceUTCStartUsd ?? null}
-          />
-          <WalletMenu />
+          <WalletMenu todayVolumeUsd={telemetry.overviewHistory?.volumeSinceUTCStartUsd ?? null} />
         </div>
       </header>
       <AlertBell
-        alerts={alerts.active}
+        alerts={bellAlerts}
         open={alertDrawerOpen}
         onOpen={() => setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))}
       />
-      <AutoOffNotice power={power} now={now} />
       {alertDrawerOpen && (
         <AlertDrawer
-          active={alerts.active}
+          active={bellAlerts}
+          onKeepOn={() => power.send('keep-on')}
           recent={[...AlertHistory.current.cleared, ...alerts.recent].sort(
             (left, right) => right.timestamp - left.timestamp,
           )}

@@ -76,6 +76,24 @@ export async function decodeSessionPngV1(blob: Blob): Promise<{ blob: Blob; url:
   }
 }
 
+export const ShareIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <path d="m8.59 13.51 6.82 3.98M15.41 6.51l-6.82 3.98" />
+  </svg>
+);
+
 export const SharePreview = (
   props: Readonly<{
     request: share_preview_request_v1;

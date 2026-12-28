@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { botApiPathV1 } from './bot_switcher_v1';
+import type { operator_alert_v1 } from './presentation';
 import { isPageHiddenV1, usePageVisibilityV1 } from './page_visibility_v1';
 
 export type bot_power_status_v1 = Readonly<{
@@ -95,22 +96,28 @@ export const AutoOffSwitch = (props: Readonly<{ power: bot_power_v1 }>) => {
   );
 };
 
-export const AutoOffNotice = (props: Readonly<{ power: bot_power_v1; now: number }>) => {
-  const turnOffAt = props.power.status?.turnOffAt ?? null;
+export const AUTO_OFF_ALERT_ID_V1 = 'auto-turn-off';
+/** Same as DECIBEL_AUTO_OFF_DELAY_MS_V1 of the bot; gives the time the countdown began. */
+const COUNTDOWN_MS_V1 = 5 * 60_000;
+
+/** The countdown after a session, listed in the bell while it runs. */
+export function getAutoOffAlertV1(
+  status: bot_power_status_v1 | null,
+  now: number,
+): operator_alert_v1 | null {
+  const turnOffAt = status?.turnOffAt ?? null;
   if (turnOffAt === null) return null;
-  const seconds = Math.max(0, Math.ceil((turnOffAt - props.now) / 1000));
-  return (
-    <div className="auto-off-notice" role="status">
-      <span>
-        SESSION FINISHED. THE BOT TURNS OFF IN {Math.floor(seconds / 60)}:
-        {String(seconds % 60).padStart(2, '0')}
-      </span>
-      <button type="button" onClick={() => props.power.send('keep-on')}>
-        KEEP IT ON
-      </button>
-    </div>
-  );
-};
+  const seconds = Math.max(0, Math.ceil((turnOffAt - now) / 1000));
+  return {
+    id: AUTO_OFF_ALERT_ID_V1,
+    timestamp: turnOffAt - COUNTDOWN_MS_V1,
+    severity: 'WARNING',
+    source: 'SESSION',
+    message: `Session finished. The bot turns off in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.`,
+    code: 'AUTO_TURN_OFF',
+    active: true,
+  };
+}
 
 export const BotOffScreen = () => (
   <main className="loading bot-off">

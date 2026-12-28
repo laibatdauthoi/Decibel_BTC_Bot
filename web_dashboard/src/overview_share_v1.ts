@@ -19,6 +19,8 @@ export type headline_share_data_v1 = Readonly<{
   observedAt: number;
   tag: string;
   headline: readonly [string, string];
+  /** Line under the rows; the note about trading cost by default. */
+  note?: string;
 }>;
 export type share_card_data_v1 = overview_share_data_v1 | headline_share_data_v1;
 
@@ -128,7 +130,8 @@ const SIGNED_SHARE_LABELS_V1 = new Set(['SESSION PNL', 'ALL-TIME PNL', 'NET PNL'
 
 /** PnL-like rows are red when negative and green when positive, like the dashboard. */
 export function getShareValueColorV1(label: string, value: string): string {
-  if (SIGNED_SHARE_LABELS_V1.has(label.toUpperCase())) {
+  const name = label.toUpperCase();
+  if (SIGNED_SHARE_LABELS_V1.has(name) || name.startsWith('REALIZED PNL')) {
     if (value.startsWith('-')) return '#dc2753';
     if (value.startsWith('+')) return '#16835f';
   }
@@ -232,7 +235,8 @@ export async function createSessionSharePngV1(
   Context.fillStyle = '#77766f';
   Context.font = '400 18px Fredoka, sans-serif';
   Context.fillText(
-    'Net trading cost uses canonical PnL after trading fees; funding and gas excluded.',
+    ('note' in data ? data.note : undefined) ??
+      'Net trading cost uses canonical PnL after trading fees; funding and gas excluded.',
     48,
     800,
   );
