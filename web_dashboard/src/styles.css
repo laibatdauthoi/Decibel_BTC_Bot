@@ -3873,3 +3873,38 @@ body:has(.settings-view:not([hidden])) {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* One distance for both titles: BOT STATE stays level with LIVE QUOTES at every window size. */
+.market-view {
+  --overview-title-top: 32px;
+}
+
+.market-view > .bot-state-panel,
+.market-view > .quote-section {
+  padding-top: var(--overview-title-top);
+}
+
+.market-view .overview-bot-group,
+.market-view .overview-quotes-group {
+  margin-top: 0;
+}
+
+@media (min-width: 1181px) {
+  .market-view {
+    --overview-title-top: 8.5vh;
+  }
+}
+
+@media (max-height: 800px) and (min-width: 1181px) {
+  .market-view {
+    --overview-title-top: clamp(20px, calc(100vh - 670px), 50px);
+  }
+}
+
+/* A low window: the last bot state row stays above the summary. */
+@media (max-height: 700px) and (min-width: 1181px) {
+  .bot-state-panel .runtime-status-panel {
+    margin-top: 8px;
+    padding-block: 6px;
+  }
+}
