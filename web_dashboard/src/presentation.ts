@@ -776,14 +776,14 @@ export type action_warning_v1 = Readonly<{
   severe: boolean;
 }>;
 
-/** The bot is stopped or at risk until the operator acts: the bell blinks. */
+/** The operator has to act: a fault, low gas, or bot access that ended or ends soon. The bell blinks. */
 export function isUrgentAlertV1(alert: operator_alert_v1): boolean {
   return (
     alert.active &&
     (alert.severity === 'CRITICAL' ||
       alert.severity === 'ERROR' ||
       alert.id === 'gas-entry-reserve' ||
-      alert.code === 'BOT_ACCESS_ENDED')
+      alert.id === 'bot-access')
   );
 }
 

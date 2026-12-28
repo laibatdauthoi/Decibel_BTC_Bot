@@ -533,6 +533,8 @@ it('blinks the bell only for an alert the operator has to act on', () => {
   expect(bell({ gasEntryPaused: true })).toContain('blinking');
   expect(bell({ gasEntryPaused: true }, true)).not.toContain('blinking');
   expect(bell({ botAccess: { status: 'EXPIRED', expiresAtMs: 0 } })).toContain('blinking');
+  expect(bell({ botAccess: { status: 'EXPIRING_SOON', expiresAtMs: 1e9 } })).toContain('blinking');
+  expect(bell({ botAccess: { status: 'ACTIVE', expiresAtMs: 1e9 } })).not.toContain('blinking');
   expect(bell({ connected: false })).toContain('blinking');
 });
 
