@@ -78,9 +78,15 @@ export async function readDecibelAccountStatsV1(
     apiKey?: string | undefined;
     fetchImpl?: typeof fetch;
     now?: () => number;
+    /** Told which endpoint gave no usable answer and why; carries no address and no key. */
+    onMissing?: (endpoint: string, reason: string) => void;
   }>,
 ): Promise<decibel_account_stats_v1> {
   const read = async <value>(path: string, schema: z.ZodType<value>): Promise<value | null> => {
+    const miss = (reason: string): null => {
+      input.onMissing?.(path.split('?')[0]!, reason);
+      return null;
+    };
     try {
       const response = await (input.fetchImpl ?? fetch)(
         `${input.tradingHttpUrl.replace(/\/+$/, '')}/api/v1/${path}`,
@@ -89,11 +95,13 @@ export async function readDecibelAccountStatsV1(
           signal: AbortSignal.timeout(10_000),
         },
       );
-      if (!response.ok) return null;
+      if (!response.ok) return miss(`HTTP_${response.status}`);
       const parsed = schema.safeParse(await response.json());
-      return parsed.success ? parsed.data : null;
-    } catch {
-      return null;
+      return parsed.success
+        ? parsed.data
+        : miss(`UNEXPECTED_FIELD_${parsed.error.issues[0]?.path.join('.') ?? ''}`);
+    } catch (error) {
+      return miss(error instanceof Error ? error.name : 'READ_FAILED');
     }
   };
   const owner = encodeURIComponent(input.owner);

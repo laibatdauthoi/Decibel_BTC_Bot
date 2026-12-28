@@ -24,6 +24,24 @@ describe('Bot power', () => {
     expect(show(null)).not.toContain('aria-pressed="true"');
   });
 
+  it('does not claim that no points arrived when the daily answer is missing', () => {
+    const stats = {
+      observedAt: 0,
+      owner: '0x1',
+      subaccount: '0x2',
+      amps: null,
+      daily: null,
+      tier: null,
+      streak: null,
+      overview: null,
+      pnl: { '24h': null, '7d': null, '30d': null, '90d': null },
+      streakDailyVolumeUsd: 5_000,
+    };
+    expect(
+      renderToStaticMarkup(<AccountStatsView stats={stats} todayVolumeUsd={null} />),
+    ).not.toContain('NONE IN 14 DAYS');
+  });
+
   it('shows the countdown and tells an automatic turn-off from a lost bot', () => {
     const status = { autoOff: true, turnOffAt: 200_000, blocker: null };
     expect(renderToStaticMarkup(<AutoOffNotice power={power(status)} now={75_000} />)).toContain(

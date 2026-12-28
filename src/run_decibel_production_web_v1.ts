@@ -1887,6 +1887,8 @@ export async function runDecibelProductionWebV1(
       owner,
       subaccount,
       apiKey: environment.DECIBEL_NODE_API_KEY,
+      onMissing: (endpoint, reason) =>
+        console.error(`DECIBEL_ACCOUNT_STATS=MISSING ENDPOINT=${endpoint} REASON=${reason}`),
     });
     // An incomplete answer is shown but not kept, so opening the window again retries it.
     if (isDecibelAccountStatsCompleteV1(stats)) accountStats = stats;

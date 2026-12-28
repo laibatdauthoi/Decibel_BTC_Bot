@@ -148,6 +148,7 @@ describe('Decibel account statistics', () => {
       tradingHttpUrl: 'https://example.test/',
       owner: '0x1',
       subaccount: '0x2',
+      onMissing: (endpoint, reason) => missing.push(`${endpoint} ${reason}`),
       fetchImpl: ((url: string) => {
         const path = new URL(url).pathname.replace('/api/v1/', '');
         return Promise.resolve(
@@ -158,6 +159,8 @@ describe('Decibel account statistics', () => {
       }) as typeof fetch,
     });
 
+  const missing: string[] = [];
+
   it('gives the PnL of a range as the change of the cumulative series', async () => {
     const stats = await read();
     expect(stats.pnl['24h']).toBe(-2);
@@ -166,7 +169,9 @@ describe('Decibel account statistics', () => {
   });
 
   it('shows the other parts when one answer fails', async () => {
+    missing.length = 0;
     const stats = await read('points/tier');
+    expect(missing).toEqual(['points/tier HTTP_500']);
     expect(stats.tier).toBeNull();
     expect(stats.amps?.total_amps).toBe(10);
     expect(isDecibelAccountStatsCompleteV1(stats)).toBe(false);

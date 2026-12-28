@@ -45,9 +45,11 @@ export const AccountStatsView = (
         <Row
           label="LAST RECEIVED"
           value={
-            latest === undefined
-              ? 'NONE IN 14 DAYS'
-              : `+${format(latest.total_amps)} (${toUtcDate(latest.day_start_unix_ms)})`
+            daily === null
+              ? 'UNKNOWN'
+              : latest === undefined
+                ? 'NONE IN 14 DAYS'
+                : `+${format(latest.total_amps)} (${toUtcDate(latest.day_start_unix_ms)})`
           }
         />
         <Row label="TRADING" value={format(amps?.trading_amps)} />
