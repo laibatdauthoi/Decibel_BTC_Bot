@@ -135,8 +135,6 @@ describe('Entry trend filter', () => {
   it('is a normal entry wait for the dashboard, not a fault', () => {
     expect(classifyDecibelRuntimeConditionV1('ENTRY_AGAINST_TREND')).toBe('WAITING');
     expect(isDecibelEntryOnlyReasonV1('ENTRY_AGAINST_TREND')).toBe(true);
-    expect(describeDecibelRuntimeConditionV1('ENTRY_AGAINST_TREND')).toMatch(
-      /150 bps in the last 4 hours/,
-    );
+    expect(describeDecibelRuntimeConditionV1('ENTRY_AGAINST_TREND')).toMatch(/150 bps in 4 hours/);
   });
 });

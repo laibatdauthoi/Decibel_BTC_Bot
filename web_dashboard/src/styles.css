@@ -2453,7 +2453,7 @@ body:has(.settings-view:not([hidden])) {
 .overview-notice-slot {
   position: relative;
   flex: none;
-  height: clamp(68px, 11vh, 104px);
+  height: clamp(76px, 10vh, 92px);
   margin-top: 14px;
 }
 .overview-notice {
@@ -3892,15 +3892,23 @@ body:has(.settings-view:not([hidden])) {
 
 @media (max-height: 800px) and (min-width: 1181px) {
   .market-view {
-    --overview-title-top: clamp(20px, calc(100vh - 670px), 50px);
+    --overview-title-top: 50px; /* the line of the header lies 20px inside it */
   }
 }
 
 /* A low window: the last bot state row stays above the summary. */
 @media (max-height: 700px) and (min-width: 1181px) {
-  .bot-state-panel .runtime-status-panel {
+  .overview-bot-group > .section-label {
+    margin-bottom: 10px;
+  }
+
+  .bot-state-panel .overview-progress-cell,
+  .bot-state-panel .overview-notice-slot {
     margin-top: 8px;
-    padding-block: 6px;
+  }
+
+  .bot-state-panel .runtime-status-panel {
+    padding-block: 10px 4px;
   }
 }
 
@@ -3919,7 +3927,27 @@ body:has(.settings-view:not([hidden])) {
   }
 }
 
-/* Only a hint of a line between the notice and the fields; the page borders stay dark. */
+/* The notice uses the whole width, so it needs fewer lines and the fields can start higher.
+ * Under it only a hint of a line; the page borders stay dark. */
+.market-view .overview-bot-group {
+  width: 100%;
+}
+
+.bot-state-panel .overview-notice-slot {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 22%, transparent);
+  padding-bottom: 12px;
+}
+
 .bot-state-panel .runtime-status-panel {
-  border-top-color: color-mix(in srgb, var(--line) 22%, transparent);
+  width: min(100%, 560px);
+  align-content: start;
+  margin-top: 0;
+  border-top: 0;
+}
+
+/* Too low for all fields: they scroll instead of being cut. */
+@media (max-height: 639px) and (min-width: 1181px) {
+  .market-view > .bot-state-panel {
+    overflow-y: auto;
+  }
 }
