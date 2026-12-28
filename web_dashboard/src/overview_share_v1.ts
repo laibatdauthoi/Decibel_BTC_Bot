@@ -185,8 +185,14 @@ export async function createSessionSharePngV1(
     Context.fillText(data.tag, Canvas.width - 48, 71);
     Context.textAlign = 'left';
   }
-  const headlineFont = '500 92px Fredoka, sans-serif';
-  Context.font = headlineFont;
+  /** Sets the font, smaller when the text is wider than its place. */
+  const fitFont = (text: string, size: number, maxWidth: number): void => {
+    Context.font = `500 ${size}px Fredoka, sans-serif`;
+    const { width } = Context.measureText(text);
+    if (width > maxWidth)
+      Context.font = `500 ${Math.floor((size * maxWidth) / width)}px Fredoka, sans-serif`;
+  };
+  Context.font = '500 92px Fredoka, sans-serif';
   const headlineRight =
     headline === null ? 0 : 48 + Math.min(Context.measureText(headline[1]).width, 700);
   // Long labels of the account cards push the values to the right.
@@ -201,8 +207,8 @@ export async function createSessionSharePngV1(
       )
     : 475;
   const valueMaxWidth = Canvas.width * 0.75 - 24 - valueLeft;
-  const valueFont = `500 ${dark ? 34 : 27}px Fredoka, sans-serif`;
-  Context.font = valueFont;
+  const valueSize = dark ? 34 : 27;
+  Context.font = `500 ${valueSize}px Fredoka, sans-serif`;
   const valueRight = Math.max(
     valueLeft,
     headlineRight,
@@ -235,7 +241,7 @@ export async function createSessionSharePngV1(
     Context.font = `400 ${dark ? 30 : 26}px Fredoka, sans-serif`;
     Context.fillText(headline[0].toUpperCase(), 48, 210);
     Context.fillStyle = dark ? '#ffd84d' : '#0a0b0c';
-    Context.font = headlineFont;
+    fitFont(headline[1], 92, 700);
     Context.fillText(headline[1], 48, 312, 700);
   }
   for (const [index, [label, value]] of rows.entries()) {
@@ -247,7 +253,7 @@ export async function createSessionSharePngV1(
     Context.font = `400 ${dark ? 28 : 23}px Fredoka, sans-serif`;
     Context.fillText(label.toUpperCase(), 48, y, valueLeft - 75);
     Context.fillStyle = getShareValueColorV1(label, value, dark);
-    Context.font = valueFont;
+    fitFont(value, valueSize, valueMaxWidth);
     Context.fillText(value, valueLeft, y, valueMaxWidth);
   }
   Context.fillStyle = mutedColor;

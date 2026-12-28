@@ -3765,13 +3765,16 @@ body:has(.settings-view:not([hidden])) {
 }
 
 .account-headline {
+  container-type: inline-size;
   margin: 16px 0 12px;
 }
 
 .account-headline strong {
   display: block;
   color: #ffd84d;
-  font-size: 32px;
+  /* A character is about half as wide as the font size: long figures shrink to fit. */
+  font-size: clamp(14px, calc(100cqw / (var(--characters) * 0.54)), 32px);
+  white-space: nowrap;
   font-weight: 600;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;

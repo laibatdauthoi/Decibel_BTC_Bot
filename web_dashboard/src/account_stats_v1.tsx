@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { decibel_account_stats_v1 } from '../../src/decibel_account_stats_v1';
 import { botApiPathV1 } from './bot_switcher_v1';
 import { getPnlSemanticClassV1 } from './presentation';
@@ -214,7 +214,11 @@ export const AccountStatusView = (
             <h3 title={group.scope}>{group.title}</h3>
           </header>
           <p className="account-headline">
-            <strong>{group.headline[1] ?? 'UNKNOWN'}</strong>
+            <strong
+              style={{ '--characters': (group.headline[1] ?? 'UNKNOWN').length } as CSSProperties}
+            >
+              {group.headline[1] ?? 'UNKNOWN'}
+            </strong>
             <span>{group.headline[0]}</span>
           </p>
           {group.rows.map((row) => (
