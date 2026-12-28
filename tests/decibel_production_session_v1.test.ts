@@ -1141,6 +1141,32 @@ describe('Decibel production session V1', () => {
     Fixture.Sessions.close();
   });
 
+  it('takes over at once when the owner process is gone, even with a fresh heartbeat', async () => {
+    const Fixture = createFixture();
+    const running = await Fixture.Controller.start(0);
+    const recoverAs = (instanceId: string, ownerIsGone: boolean) =>
+      new decibel_production_session_controller_v1(
+        Fixture.Sessions,
+        Fixture.Settings,
+        Fixture.start,
+        () => 2_000,
+        () => undefined,
+        () => undefined,
+        { pid: process.pid, instanceId },
+        () => ownerIsGone,
+      ).recoverStartup();
+    await expect(recoverAs('too-early', false)).rejects.toThrow(
+      'SESSION_RUNTIME_OWNER_NOT_PROVEN_ABSENT',
+    );
+    await expect(recoverAs('after-crash', true)).resolves.toBe(1);
+    expect(Fixture.Sessions.get(running.sessionId)).toMatchObject({
+      status: 'RUNNING',
+      ownerState: 'OWNED',
+      ownerInstanceId: 'after-crash',
+    });
+    Fixture.Sessions.close();
+  });
+
   it('never lets a recovery-blocked non-owner refresh the session heartbeat', async () => {
     const Fixture = createFixture();
     const running = await Fixture.Controller.start(0);

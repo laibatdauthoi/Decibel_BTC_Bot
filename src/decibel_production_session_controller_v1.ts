@@ -478,12 +478,14 @@ export class decibel_production_session_controller_v1 {
   }
 
   private assertPriorOwnerAbsent(active: decibel_production_session_record_v1): void {
-    if (active.takeoverPaused && active.ownerPid !== null) {
+    // A dead process sends no more orders, so its last heartbeat needs no 30 s to go stale: an
+    // open position would only wait longer for its exit order.
+    if (active.ownerPid !== null) {
       if (!this.proveOwnerProcessAbsent(active.ownerPid))
         throw new Error('SESSION_RUNTIME_OWNER_NOT_PROVEN_ABSENT');
       return;
     }
-    if (active.ownerPid === null && this.legacyOwnerPid !== null) {
+    if (this.legacyOwnerPid !== null) {
       if (!this.proveOwnerProcessAbsent(this.legacyOwnerPid))
         throw new Error('SESSION_RUNTIME_OWNER_NOT_PROVEN_ABSENT');
       return;
@@ -493,9 +495,6 @@ export class decibel_production_session_controller_v1 {
       active.lastHeartbeatAt > now ||
       now - active.lastHeartbeatAt <= DECIBEL_PRODUCTION_SESSION_HEARTBEAT_STALE_MS_V1
     )
-      throw new Error('SESSION_RUNTIME_OWNER_NOT_PROVEN_ABSENT');
-    if (active.ownerPid === null) return;
-    if (!this.proveOwnerProcessAbsent(active.ownerPid))
       throw new Error('SESSION_RUNTIME_OWNER_NOT_PROVEN_ABSENT');
   }
 
