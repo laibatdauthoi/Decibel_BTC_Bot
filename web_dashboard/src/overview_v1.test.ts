@@ -427,6 +427,32 @@ it('renders reduce-only venue protection while keeping plans separate', () => {
   expect(html).toContain('HOLD');
 });
 
+it('names the reason of a HOLD in the running session only while no trade is decided', () => {
+  const p = createProps();
+  activateSession(p);
+  const bot = () => getSection(renderOverview(p), 'bot-state-panel');
+  const decision = {
+    state: 'WAIT' as const,
+    primaryReason: 'ENTRY_LOSS_PAUSE',
+    detailedReasons: ['ENTRY_LOSS_PAUSE'],
+    executablePositionLimitUsd: null,
+    perOrder: { BUY: null, SELL: null },
+    evidence: { accountObservedAt: null },
+    recoveryStatus: 'NOT_REQUIRED' as const,
+  };
+  p.telemetry.runtime.tradingDecision = decision;
+  expect(bot()).toContain('(<i>ENTRY_LOSS_PAUSE</i>)</em>');
+  expect(bot()).toMatch(
+    /role="tooltip"[^>]*><strong>ENTRY_LOSS_PAUSE<\/strong>The last trade lost/,
+  );
+  p.telemetry.runtime.tradingDecision = { ...decision, state: 'TRADE' };
+  expect(bot()).toContain('<b>HOLD</b>');
+  // Without a running session the old decision says nothing about the bot.
+  const idle = createProps();
+  idle.telemetry.runtime.tradingDecision = decision;
+  expect(getSection(renderOverview(idle), 'bot-state-panel')).not.toContain('ENTRY_LOSS_PAUSE');
+});
+
 it('renders the requested operational/session fields without duplicate status and optional offline visual fixtures', () => {
   const p = createProps();
   activateSession(p);

@@ -2440,6 +2440,57 @@ body:has(.settings-view:not([hidden])) {
   font-size: 14.586px;
   line-height: 19.8px;
 }
+/* HOLD (reason): the reason is cut with an ellipsis; hover or focus shows all of it. */
+.runtime-status-grid .overview-hold {
+  position: relative;
+  display: flex;
+  gap: 5px;
+  overflow: visible;
+  cursor: help;
+}
+.overview-hold > em {
+  display: flex;
+  min-width: 0;
+  color: var(--color-warning);
+  font-style: normal;
+}
+.overview-hold > em > i {
+  overflow: hidden;
+  font-style: inherit;
+  text-overflow: ellipsis;
+}
+.overview-hold > [role='tooltip'] {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 4;
+  width: max-content;
+  max-width: 300px;
+  border: 1px solid var(--line);
+  background: var(--surface-dark);
+  color: var(--surface-light);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  opacity: 0;
+  padding: 7px 9px;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+  visibility: hidden;
+  white-space: normal;
+}
+.overview-hold > [role='tooltip'] > strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+.overview-hold:hover > [role='tooltip'],
+.overview-hold:focus-visible > [role='tooltip'] {
+  opacity: 1;
+  visibility: visible;
+}
 .overview-progress-cell {
   display: flex;
   align-items: center;

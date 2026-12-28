@@ -1,5 +1,6 @@
 import { useSessionSharePreviewV1 } from './share_preview_v1';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1.js';
+import { describeDecibelRuntimeConditionV1 } from '../../src/decibel_runtime_condition_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import { noticeLifetimeMsV1, useDismissNoticeV1 } from './notice_timing_v1';
 import {
@@ -443,6 +444,12 @@ export const OverviewView = (
           : status === 'STOPPED' || status === 'RUNNING'
             ? 'HOLD'
             : 'WAIT';
+  // Why a running bot holds: the same code as the Settings status (none while it trades).
+  const decision = t.runtime.tradingDecision;
+  const holdReason =
+    action === 'HOLD' && status === 'RUNNING' && decision && decision.state !== 'TRADE'
+      ? getSessionStatusCodeV1({ sessionState: 'RUNNING', active: true, blocker: null, decision })
+      : null;
   const asks = t.ladder
     .filter(
       (level) =>
@@ -627,7 +634,20 @@ export const OverviewView = (
               </div>
               <div className="runtime-status-grid">
                 <span>CURRENT ACTION</span>
-                <b>{action}</b>
+                {holdReason === null ? (
+                  <b>{action}</b>
+                ) : (
+                  <b className="overview-hold" tabIndex={0} aria-describedby="overview-hold-reason">
+                    {action}
+                    <em>
+                      (<i>{holdReason}</i>)
+                    </em>
+                    <small role="tooltip" id="overview-hold-reason">
+                      <strong>{holdReason}</strong>
+                      {describeDecibelRuntimeConditionV1(holdReason)}
+                    </small>
+                  </b>
+                )}
                 <span>POSITION</span>
                 <b>
                   {accountFresh
