@@ -2035,6 +2035,7 @@ const App = () => {
           )
         : null,
     gasEntryPaused:
+      telemetry.runtime.idleGasBlocker === 'ENTRY_GAS_BALANCE_LOW' ||
       telemetry.runtime.tradingDecision?.detailedReasons?.includes('ENTRY_GAS_BALANCE_LOW') ===
         true ||
       telemetry.runtime.strategy?.rules.some(({ reason }) => reason === 'ENTRY_GAS_BALANCE_LOW') ===

@@ -135,6 +135,8 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
     rateLimitBackoff: boolean;
     /** The bot key's access to the subaccount in use; null until it was read. */
     botAccess: decibel_agent_delegation_status_v1 | null;
+    /** Low gas while no session runs; a running session reports it in `strategy`. */
+    idleGasBlocker: string | null;
     authenticatedReadError: string | null;
     lastError: string | null;
     readiness: Readonly<{
@@ -1152,6 +1154,7 @@ export function mapDecibelProductionWebTelemetryV1(
     lastSuccessfulCycleAt: number | null;
     connectionError: string | null;
     botAccess?: decibel_agent_delegation_status_v1 | null;
+    idleGasBlocker?: string | null;
     recoveryBlocker?: string | null;
     protectiveRecoveryAdmission?: Readonly<{ allowed: boolean; blocker: string | null }>;
     authenticatedStateAgeMs?: number | null;
@@ -1548,6 +1551,7 @@ export function mapDecibelProductionWebTelemetryV1(
       lifecycleBlocker: reconciliationBlocker ?? input.execution?.blocker ?? null,
       rateLimitBackoff: activeBlockers.includes('PRODUCTION_DECIBEL_HTTP_RATE_LIMITED'),
       botAccess: input.botAccess ?? null,
+      idleGasBlocker: input.idleGasBlocker ?? null,
       authenticatedReadError: input.connectionError,
       lastError,
       readiness: Object.freeze(

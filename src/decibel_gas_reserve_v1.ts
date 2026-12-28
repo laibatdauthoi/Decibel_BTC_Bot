@@ -21,3 +21,40 @@ export function getDecibelGasEntryBlockerV1(balanceApt: number | null | undefine
     ? 'ENTRY_GAS_BALANCE_LOW'
     : null;
 }
+
+/**
+ * The gas status while no session runs, when no orchestrator reads the wallet (2026-12-28).
+ * A session makes it forget the balance, so the first tick after the session reads it again.
+ * For the operator only: the entry gate keeps its own read.
+ */
+export function createDecibelIdleGasStatusV1(
+  input: Readonly<{
+    isIdle: () => boolean;
+    /** null when the balance does not matter (no bot key, or sponsored gas). */
+    readBalanceApt: () => Promise<number | null>;
+    now?: () => number;
+    onReadFailure?: (error: unknown) => void;
+  }>,
+): Readonly<{ tick: () => Promise<void>; getBlocker: () => string | null }> {
+  const now = input.now ?? Date.now;
+  let balanceApt: number | null = null;
+  let checkedAt = Number.NEGATIVE_INFINITY;
+  return Object.freeze({
+    tick: async () => {
+      if (!input.isIdle()) {
+        balanceApt = null;
+        checkedAt = Number.NEGATIVE_INFINITY;
+        return;
+      }
+      if (now() - checkedAt < DECIBEL_GAS_BALANCE_REFRESH_MS_V1) return;
+      checkedAt = now();
+      try {
+        balanceApt = await input.readBalanceApt();
+      } catch (error) {
+        // Keep the last known balance: an outage neither warns nor clears a warning.
+        input.onReadFailure?.(error);
+      }
+    },
+    getBlocker: () => (input.isIdle() ? getDecibelGasEntryBlockerV1(balanceApt) : null),
+  });
+}

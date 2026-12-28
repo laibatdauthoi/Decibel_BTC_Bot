@@ -113,7 +113,9 @@ import {
   readDecibelDelegationsV1,
   type decibel_agent_delegation_status_v1,
 } from './decibel_agent_delegation_v1.js';
-import { readDecibelBotAccessV1 } from './decibel_executor_signer_v1.js';
+import { readDecibelBotAccessV1, readDecibelBotAddressV1 } from './decibel_executor_signer_v1.js';
+import { createDecibelIdleGasStatusV1 } from './decibel_gas_reserve_v1.js';
+import { readDecibelAptBalanceOctasV1 } from './decibel_wallet_routes_v1.js';
 import { loadDecibelProductionExecutorV1 } from './decibel_production_execution_v1.js';
 import { decibel_production_session_controller_v1 } from './decibel_production_session_controller_v1.js';
 import {
@@ -840,6 +842,7 @@ export async function runDecibelProductionWebV1(
       sessionId: null,
       blocker: null,
       tradingDecision: null,
+      strategy: null,
     };
     snapshotOwnerRevision += 1;
     snapshot = null;
@@ -1697,6 +1700,24 @@ export async function runDecibelProductionWebV1(
   const clients = new Set<ServerResponse>();
   let historyCache: ReturnType<typeof readDecibelProductionWebHistoryV1> | null = null;
   let historyFingerprint = '';
+  const IdleGasStatus = createDecibelIdleGasStatusV1({
+    isIdle: () => SessionStore.getActive() === null,
+    readBalanceApt: async () => {
+      const address = readDecibelBotAddressV1(environment);
+      if (address === null || environment.DECIBEL_GAS_STATION_API_KEY?.trim()) return null;
+      const { MAINNET_CONFIG } = await loadDecibelSdkRuntimeV1();
+      const octas = await readDecibelAptBalanceOctasV1({
+        fullnodeUrl: MAINNET_CONFIG.fullnodeUrl,
+        address,
+        nodeApiKey: environment.DECIBEL_NODE_API_KEY,
+      });
+      return octas / 1e8;
+    },
+    onReadFailure: (error) =>
+      console.error(
+        `DECIBEL_IDLE_GAS_READ=FAILED DETAIL=${error instanceof Error ? error.message : 'UNKNOWN'}`,
+      ),
+  });
   const readHistory = (): ReturnType<typeof readDecibelProductionWebHistoryV1> => {
     const fingerprint = [configuration.journalPath, `${configuration.journalPath}-wal`]
       .map((path) => {
@@ -1781,6 +1802,7 @@ export async function runDecibelProductionWebV1(
       lastSuccessfulCycleAt,
       connectionError,
       botAccess,
+      idleGasBlocker: IdleGasStatus.getBlocker(),
       protectiveRecoveryAdmission:
         SessionController.getState().protectiveOnly && snapshot !== null
           ? assessDecibelProtectiveRecoveryV1(TelemetryJournal, snapshot, Date.now())
@@ -2288,6 +2310,13 @@ export async function runDecibelProductionWebV1(
       'bot-access-refresh',
       DECIBEL_BOT_ACCESS_REFRESH_MS_V1,
       refreshBotAccess,
+      0,
+    );
+    // Reads once a minute, but only without a session; not awaited, and it never rejects.
+    RuntimeSupervisor.scheduleRecurring(
+      'idle-gas-refresh',
+      5_000,
+      () => void IdleGasStatus.tick(),
       0,
     );
     RuntimeSupervisor.scheduleRecurring(

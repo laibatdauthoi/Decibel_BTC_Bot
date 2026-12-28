@@ -68,6 +68,7 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
    (-2.36 vs -2.35 bps), about 11 more cancels a day.
 3. **Gas reserve.** No new entry or DCA while the gas wallet holds < 0.1 APT
    (`ENTRY_GAS_BALANCE_LOW`). Exits are never blocked.
+   Without a session the server reads the balance every minute, for the notice only.
 4. **Size.** Preferred entry = target × 3/20, raised to the venue minimum, floored to the lot,
    capped by margin and by the risk capacity. Near the end each side may rest the remaining
    target, the preferred size or the venue minimum, whichever is largest: the two flat entries

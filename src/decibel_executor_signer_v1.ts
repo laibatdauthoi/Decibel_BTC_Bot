@@ -61,17 +61,24 @@ export async function checkDecibelBotAuthorizationV1(
     : null;
 }
 
+/** Address of the wallet's bot key, read without unlocking it; null when there is none. */
+export function readDecibelBotAddressV1(
+  environment: decibel_executor_signer_environment_v1,
+): string | null {
+  const keystorePath = resolveDecibelAgentKeystorePathFromEnvironmentV1(environment);
+  return keystorePath === null ? null : (readDecibelAgentKeystoreV1(keystorePath)?.address ?? null);
+}
+
 /** The bot key's access to the subaccount now; null when the wallet has no bot key. */
 export async function readDecibelBotAccessV1(
   environment: decibel_executor_signer_environment_v1,
   readDelegations: () => Promise<readonly decibel_delegation_v1[]>,
   now: () => number = Date.now,
 ): Promise<decibel_agent_delegation_status_v1 | null> {
-  const keystorePath = resolveDecibelAgentKeystorePathFromEnvironmentV1(environment);
-  const record = keystorePath === null ? null : readDecibelAgentKeystoreV1(keystorePath);
-  return record === null
+  const address = readDecibelBotAddressV1(environment);
+  return address === null
     ? null
-    : assessDecibelAgentDelegationV1(await readDelegations(), record.address, now());
+    : assessDecibelAgentDelegationV1(await readDelegations(), address, now());
 }
 
 export async function resolveDecibelExecutorSignerV1(
