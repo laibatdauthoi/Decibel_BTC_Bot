@@ -55,6 +55,13 @@ export class decibel_execution_lifecycle_journal_v1 {
       CREATE INDEX IF NOT EXISTS execution_intents_status ON execution_intents(status);
       CREATE INDEX IF NOT EXISTS execution_intents_session ON execution_intents(json_extract(body_json,'$.sessionId'));
       CREATE INDEX IF NOT EXISTS execution_intents_cancel_reason ON execution_intents(json_extract(body_json,'$.cancelReason'));
+      CREATE INDEX IF NOT EXISTS execution_intents_client_order ON execution_intents(json_extract(body_json,'$.clientOrderId'));
+      -- Session accounting reads the session's fills once per fill, every cycle.
+      CREATE INDEX IF NOT EXISTS authenticated_fills_intent ON authenticated_fills(intent_id);
+      CREATE INDEX IF NOT EXISTS authenticated_fills_observed ON authenticated_fills(observed_at);
+      CREATE INDEX IF NOT EXISTS execution_intents_updated ON execution_intents(updated_at);
+      CREATE INDEX IF NOT EXISTS mutation_attempts_intent ON mutation_attempts(intent_id);
+      CREATE INDEX IF NOT EXISTS mutation_attempts_attempted ON mutation_attempts(attempted_at);
       INSERT OR IGNORE INTO reconciliation_identity_conflicts(intent_id,blocker,first_observed_at,last_observed_at,status,resolved_at,resolution)
       SELECT b.intent_id,b.blocker,MIN(b.observed_at),MAX(b.observed_at),'ACTIVE',NULL,NULL
       FROM lifecycle_blockers b
@@ -1271,12 +1278,13 @@ export class decibel_execution_lifecycle_journal_v1 {
   getSessionCapacityTransactionManifest(sessionId: string): readonly { hash: string | null }[] {
     const rows = this.Database.prepare(
       `SELECT DISTINCT i.intent_id intentId FROM execution_intents i
-      JOIN mutation_attempts m ON m.intent_id=i.intent_id WHERE json_extract(i.body_json,'$.sessionId')=?`,
+      CROSS JOIN mutation_attempts m ON m.intent_id=i.intent_id WHERE json_extract(i.body_json,'$.sessionId')=?`,
     ).all(sessionId) as { intentId: string }[];
     return rows.map((row) => ({
       hash: this.getSubmissionTelemetry(row.intentId)?.transactionHash ?? null,
     }));
   }
+  /** CROSS JOIN fixes the join order: the session's intents first, then their fills by index. */
   getSessionFills(sessionId: string): readonly Readonly<{
     fillId: string;
     side: 'BUY' | 'SELL';
@@ -1288,7 +1296,7 @@ export class decibel_execution_lifecycle_journal_v1 {
     return this.Database.prepare(
       `
       SELECT f.fill_id fillId,f.side,f.quantity,f.price,f.maker_proven maker,f.observed_at timestamp
-      FROM authenticated_fills f JOIN execution_intents i ON i.intent_id=f.intent_id
+      FROM execution_intents i CROSS JOIN authenticated_fills f ON f.intent_id=i.intent_id
       WHERE json_extract(i.body_json,'$.sessionId')=? AND f.strategy_lineage=1
         AND f.external_counterparty=1 ORDER BY f.observed_at,f.fill_id
     `,
@@ -1307,7 +1315,7 @@ export class decibel_execution_lifecycle_journal_v1 {
     return this.Database.prepare(
       `
       SELECT f.fill_id fillId,f.intent_id intentId,f.side,f.quantity,f.price,f.observed_at timestamp
-      FROM authenticated_fills f JOIN execution_intents i ON i.intent_id=f.intent_id
+      FROM execution_intents i CROSS JOIN authenticated_fills f ON f.intent_id=i.intent_id
       WHERE json_extract(i.body_json,'$.sessionId')=? AND f.strategy_lineage=1
         AND f.external_counterparty=1 ORDER BY f.observed_at,f.fill_id
     `,

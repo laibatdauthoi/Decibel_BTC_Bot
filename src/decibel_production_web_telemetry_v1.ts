@@ -894,13 +894,16 @@ export function readDecibelProductionWebHistoryV1(
          END`
       : `(SELECT blocker FROM lifecycle_blockers b
           WHERE b.intent_id=i.intent_id ORDER BY b.id DESC LIMIT 1)`;
+    // The limit comes first: the lookups per intent then run for the shown rows only, not for
+    // every stored intent (93 ms on each refresh with 5,000 intents).
     const intentRows = Reader.prepare(
       `SELECT i.intent_id intentId,i.body_json bodyJson,i.status,i.venue_order_id venueOrderId,
        i.updated_at updatedAt,
        (SELECT outcome_json FROM executor_outcomes o WHERE o.intent_id=i.intent_id ORDER BY o.id DESC LIMIT 1) outcomeJson,
        ${projectedBlocker} blocker,
        (SELECT state FROM reconciliation_observations r WHERE r.intent_id=i.intent_id ORDER BY r.id DESC LIMIT 1) reconciliationResult
-       FROM execution_intents i ORDER BY i.updated_at DESC LIMIT ?`,
+       FROM (SELECT * FROM execution_intents ORDER BY updated_at DESC LIMIT ?) i
+       ORDER BY i.updated_at DESC`,
     ).all(limit) as Array<Record<string, unknown>>;
     const intents = intentRows.map((row): decibel_production_web_intent_v1 => {
       const body = parseBody(String(row.bodyJson));
