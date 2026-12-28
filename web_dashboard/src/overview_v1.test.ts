@@ -372,7 +372,7 @@ describe('Overview evidence and original presentation', () => {
     p.telemetry.runtime.executionBlocker = 'ENTRY_AGAINST_TREND';
     p.telemetry.runtime.executionBlockerKind = 'WAITING';
     expect(renderOverview(p)).toContain('WAITING');
-    expect(renderOverview(p)).toContain('ENTRY_AGAINST_TREND');
+    expect(renderOverview(p)).toContain('STRONG TREND');
     p.telemetry.runtime.lastError = 'STRATEGY_ACTIVITY_EXCLUSIVITY_LOST';
     expect(renderOverview(p)).toContain('ERROR');
   });
@@ -445,7 +445,7 @@ it('renders reduce-only venue protection while keeping plans separate', () => {
   const html = renderOverview(p);
   expect(getSection(html, 'bot-state-panel')).toContain('<span>OPEN ORDERS</span><b>1</b>');
   expect(getSection(html, 'quote-section')).toContain('99,999.0');
-  expect(html).toContain('HOLD');
+  expect(getSection(html, 'bot-state-panel')).toContain('RUNNING');
 });
 
 it('names the reason of a HOLD in the running session only while no trade is decided', () => {
@@ -462,16 +462,13 @@ it('names the reason of a HOLD in the running session only while no trade is dec
     recoveryStatus: 'NOT_REQUIRED' as const,
   };
   p.telemetry.runtime.tradingDecision = decision;
-  expect(bot()).toContain('(<i>LOSS_PAUSE</i>)</em>');
-  expect(bot()).toMatch(
-    /role="tooltip"[^>]*><span><strong>ENTRY_LOSS_PAUSE<\/strong>The last trade lost/,
-  );
+  expect(bot()).toContain('<b>PAUSE AFTER A LOSS</b><p>The last trade lost');
   p.telemetry.runtime.tradingDecision = { ...decision, state: 'TRADE' };
-  expect(bot()).toContain('<b>HOLD</b>');
+  expect(bot()).not.toContain('overview-notice "');
   // Without a running session the old decision says nothing about the bot.
   const idle = createProps();
   idle.telemetry.runtime.tradingDecision = decision;
-  expect(getSection(renderOverview(idle), 'bot-state-panel')).not.toContain('ENTRY_LOSS_PAUSE');
+  expect(getSection(renderOverview(idle), 'bot-state-panel')).not.toContain('PAUSE AFTER A LOSS');
 });
 
 it('shows the alerts that affect the current action and leaves the others to the bell', () => {
@@ -510,19 +507,18 @@ it('shows the alerts that affect the current action and leaves the others to the
       botAccess: { status: 'EXPIRING_SOON', expiresAtMs: p.now + 1e8 },
       sessionAdmissionError: 'OLD_START',
     }),
-  ).toContain('HOLD(VOLATILITY_PAUSE)ENTRY_VOLATILITY_PAUSE');
+  ).toContain('THE PRICE MOVES TOO MUCHThe 5-minute price range');
   // The operator has to act on it, so it comes before the rule that waits.
   const gas = show({ gasEntryPaused: true });
-  expect(gas).toContain('HOLD(GAS_BALANCE_LOW\u00a0+1)');
-  expect(gas).toContain('ENTRY_GAS_BALANCE_LOWBot gas wallet is below 0.1 APT');
-  expect(gas).toContain('ENTRY_VOLATILITY_PAUSE');
-  expect(show({ lossUtilization: 1 })).toContain('HOLD(MAX_LOSS_UTILIZATION');
+  expect(gas).toContain('LOW GAS+1Bot gas wallet is below 0.1 APT');
+  expect(gas).toContain('THE PRICE MOVES TOO MUCH');
+  expect(show({ lossUtilization: 1 })).toContain('MAX LOSS UTILIZATION');
   // Gas is reported even while another rule is the first reason, and only once.
   p.telemetry.runtime.strategy = {
     rules: [{ rule: 'GAS_RESERVE', state: 'BLOCK', reason: 'ENTRY_GAS_BALANCE_LOW' }],
   };
-  expect(show({})).toContain('HOLD(GAS_BALANCE_LOW\u00a0+1)');
-  expect(show({ gasEntryPaused: true })).toContain('HOLD(GAS_BALANCE_LOW\u00a0+1)');
+  expect(show({})).toContain('LOW GAS+1');
+  expect(show({ gasEntryPaused: true })).toContain('LOW GAS+1');
 });
 
 it('blinks the bell only for an alert the operator has to act on', () => {
@@ -630,15 +626,18 @@ it('says which single side a flat bot can enter on and why the other waits', () 
   };
   const open = { eligible: true, reason: 'EXECUTABLE' };
   const blocked = { eligible: false, reason: 'ENTRY_AGAINST_TREND', resting: false };
-  expect(show(blocked, open)).toContain('SELL ONLY(BUY: AGAINST_TREND)NO BUY: ENTRY_AGAINST');
-  expect(show(open, blocked)).toContain('BUY ONLY(SELL: AGAINST_TREND)');
+  expect(show(blocked, open)).toContain('RUNNING SELL ONLY');
+  expect(show(blocked, open)).toContain('NO BUY: STRONG TRENDTrend filter');
+  expect(show(open, blocked)).toContain('RUNNING BUY ONLY');
+  expect(show(open, blocked)).toContain('NO SELL: STRONG TREND');
   // An order that still rests can fill, although its side takes no new entry.
-  expect(show(blocked, { ...blocked, resting: true })).toContain('SELL ONLY(BUY:');
-  expect(show(blocked, blocked)).toContain('HOLD(AGAINST_TREND)ENTRY_AGAINST_TREND');
-  expect(show(open, open)).toContain('CURRENT ACTIONHOLDPOSITION');
+  expect(show(blocked, { ...blocked, resting: true })).toContain('RUNNING SELL ONLY');
+  expect(show(blocked, blocked)).toContain('STRONG TREND');
+  expect(show(blocked, blocked)).not.toContain('ONLY');
+  expect(show(open, open)).not.toContain('STRONG TREND');
   // With a position the bot works on its exit: no entry side to name.
   p.telemetry.inventory = { ...p.telemetry.inventory, direction: 'LONG', positionBase: 0.001 };
-  expect(show(blocked, open)).toContain('CURRENT ACTIONHOLDPOSITION');
+  expect(show(blocked, open)).not.toMatch(/ONLY|STRONG TREND/);
 });
 
 it('renders the requested operational/session fields without duplicate status and optional offline visual fixtures', () => {
@@ -646,13 +645,9 @@ it('renders the requested operational/session fields without duplicate status an
   activateSession(p);
   const bot = getSection(renderOverview(p), 'bot-state-panel');
   for (const label of [
-    'CURRENT ACTION',
     'POSITION',
     'OPEN ORDERS',
     'LAST ACTION',
-    'REASON',
-    'TARGET VOLUME',
-    'PROGRESS',
     'ELAPSED TIME',
     'CAPITAL',
     'SESSION PNL',
@@ -742,17 +737,13 @@ it('prioritizes session fields, removes volume subtext and binds lifetime totals
   const bot = getSection(html, 'bot-state-panel');
   const labels = [...bot.matchAll(/<span>([^<]+)<\/span>/g)].map((match) => match[1]);
   expect(labels).toEqual([
-    'TARGET VOLUME',
-    'PROGRESS',
     'ELAPSED TIME',
     'CAPITAL',
     'SESSION PNL',
     'MAX LOSS',
-    'CURRENT ACTION',
     'POSITION',
     'OPEN ORDERS',
     'LAST ACTION',
-    'REASON',
   ]);
   const cards = getSection(html, 'inventory-strip');
   // Lifetime volume (all sessions), not the current session's volume.
@@ -815,7 +806,7 @@ it('keeps progress inline with a ring at zero and full progress and hides unavai
     const bot = getSection(renderOverview(p), 'bot-state-panel');
     expect(bot).toContain(percent);
     expect(bot).toContain(`stroke-dashoffset="${offset}"`);
-    expect(bot).toMatch(/class="overview-progress-cell"[^>]*>[^<]+<svg/);
+    expect(bot).toMatch(/class="overview-progress-cell"[^>]*><svg/);
     expect(bot).not.toContain('<progress');
   }
   p.telemetry.overviewEvidence!.totalExecutedVolumeUsd = null;

@@ -371,6 +371,23 @@ const QuoteLine = (props: Readonly<{ level: Telemetry['ladder'][number] }>) => (
   </div>
 );
 
+/** Part of the target that is done, as a ring. */
+const ProgressRing = ({ ratio }: Readonly<{ ratio: number }>) => (
+  <svg className="overview-session-progress" viewBox="0 0 20 20" aria-hidden="true">
+    <circle className="overview-progress-track" cx="10" cy="10" r="8" />
+    <circle
+      className="overview-progress-fill"
+      cx="10"
+      cy="10"
+      r="8"
+      pathLength="100"
+      strokeDasharray="100"
+      strokeDashoffset={100 - Math.min(100, Math.max(0, ratio * 100))}
+      transform="rotate(-90 10 10)"
+    />
+  </svg>
+);
+
 export const OverviewView = (
   props: Readonly<{
     telemetry: Telemetry;
@@ -489,6 +506,15 @@ export const OverviewView = (
       ? t.runtime.strategy?.rules.find(({ rule }) => rule === 'GAS_RESERVE')
       : undefined;
   const [warning, ...moreWarnings] = getActionWarningsV1(props.alerts ?? [], [
+    ...(status === 'WAITING' || status === 'ERROR'
+      ? [
+          {
+            code: reason ?? 'WAITING FOR EXECUTION EVIDENCE',
+            blockedSide: null,
+            severe: status === 'ERROR',
+          },
+        ]
+      : []),
     ...(reserve?.state === 'BLOCK' && reserve.reason
       ? [{ code: reserve.reason, blockedSide: null }]
       : []),
@@ -593,6 +619,7 @@ export const OverviewView = (
       status,
       action,
       progress: progressText,
+      progressRatio,
       elapsed,
       capital: formatNumber(capital, 2, '$'),
       pnl: pnl === null ? sessionMetric(pnl) : formatOperatorPnlV1(pnl),
@@ -648,35 +675,46 @@ export const OverviewView = (
       <section className="bot-state-panel">
         <div className="overview-bot-group">
           <div className="section-label">[ BOT STATE ]</div>
-          <strong>{status}</strong>
+          <strong>
+            {status}
+            {action !== 'HOLD' && action !== 'WAIT' && <em> {action}</em>}
+          </strong>
+          <b
+            className="overview-progress-cell"
+            title="Executed volume / target volume of the session"
+          >
+            {progressRatio !== null && <ProgressRing ratio={progressRatio} />}
+            {progressText}
+          </b>
+          {/* Always there, so that the fields below do not move when a notice comes or goes. */}
+          <div className="overview-notice-slot">
+            {warning !== undefined && (
+              <div className={`overview-notice ${warning.severe ? 'severe' : ''}`}>
+                <b>
+                  {warning.title}
+                  {moreWarnings.length > 0 && (
+                    <i tabIndex={0} aria-describedby="overview-more-notices">
+                      +{moreWarnings.length}
+                    </i>
+                  )}
+                </b>
+                <p>{warning.text}</p>
+              </div>
+            )}
+            {moreWarnings.length > 0 && (
+              <small role="tooltip" id="overview-more-notices">
+                {moreWarnings.map((item) => (
+                  <span key={item.code}>
+                    <strong>{item.title}</strong>
+                    {item.text}
+                  </span>
+                ))}
+              </small>
+            )}
+          </div>
           <div className="runtime-status-panel">
             <div className="overview-state-fields">
               <div className="runtime-status-grid overview-session-grid">
-                <span>TARGET VOLUME</span>
-                <b title="Session total executed volume target">{targetText}</b>
-                <span>PROGRESS</span>
-                <b className="overview-progress-cell" title={progressText}>
-                  {progressText}
-                  {progressRatio !== null && (
-                    <svg
-                      className="overview-session-progress"
-                      viewBox="0 0 20 20"
-                      aria-hidden="true"
-                    >
-                      <circle className="overview-progress-track" cx="10" cy="10" r="8" />
-                      <circle
-                        className="overview-progress-fill"
-                        cx="10"
-                        cy="10"
-                        r="8"
-                        pathLength="100"
-                        strokeDasharray="100"
-                        strokeDashoffset={100 - Math.min(100, Math.max(0, progressRatio * 100))}
-                        transform="rotate(-90 10 10)"
-                      />
-                    </svg>
-                  )}
-                </b>
                 <span>ELAPSED TIME</span>
                 <b>{elapsed}</b>
                 <span>CAPITAL</span>
@@ -699,26 +737,6 @@ export const OverviewView = (
                 </b>
               </div>
               <div className="runtime-status-grid">
-                <span>CURRENT ACTION</span>
-                {warning === undefined ? (
-                  <b>{action}</b>
-                ) : (
-                  <b className="overview-warning" tabIndex={0} aria-describedby="overview-warnings">
-                    {action}
-                    <em className={warning.severe ? 'severe' : undefined}>
-                      (<i>{warning.label}</i>
-                      {moreWarnings.length > 0 && <span>&nbsp;+{moreWarnings.length}</span>})
-                    </em>
-                    <small role="tooltip" id="overview-warnings">
-                      {[warning, ...moreWarnings].map((item) => (
-                        <span key={item.code}>
-                          <strong>{item.title}</strong>
-                          {item.text}
-                        </span>
-                      ))}
-                    </small>
-                  </b>
-                )}
                 <span>POSITION</span>
                 <b>
                   {accountFresh
@@ -732,12 +750,6 @@ export const OverviewView = (
                   {last
                     ? `${formatTime(last.timestamp)} ${last.action} ${last.side} / ${last.status}`
                     : 'NOT VERIFIED'}
-                </b>
-                <span>REASON</span>
-                <b>
-                  {status === 'RUNNING' || status === 'STOPPED'
-                    ? 'NONE'
-                    : (reason ?? 'WAITING FOR EXECUTION EVIDENCE')}
                 </b>
               </div>
             </div>

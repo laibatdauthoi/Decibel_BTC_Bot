@@ -825,8 +825,7 @@ export function getOneSidedEntryV1(
 
 export type action_warning_v1 = Readonly<{
   code: string;
-  /** Short form for the row; the tooltip shows the title and the text. */
-  label: string;
+  /** Plain name; the text explains it. */
   title: string;
   text: string;
   severe: boolean;
@@ -855,15 +854,38 @@ function affectsCurrentActionV1(alert: operator_alert_v1): boolean {
   );
 }
 
+/** Plain names of the usual reasons; any other code is shown without its underscores. */
+const WARNING_NAMES_V1: Readonly<Record<string, string>> = {
+  ENTRY_AGAINST_TREND: 'STRONG TREND',
+  ENTRY_CHASES_MOVE: 'THE PRICE MOVED TOO FAR',
+  ENTRY_LOSS_PAUSE: 'PAUSE AFTER A LOSS',
+  ENTRY_AGAINST_BOOK: 'ORDER BOOK PRESSURE',
+  ENTRY_VOLATILITY_PAUSE: 'THE PRICE MOVES TOO MUCH',
+  ENTRY_GAS_BALANCE_LOW: 'LOW GAS',
+  ENTRY_BOT_ACCESS_EXPIRING: 'BOT ACCESS ENDS SOON',
+  NO_NEW_QUOTE_HEADROOM: 'NO FREE MARGIN',
+};
+/** Reasons only the dashboard knows. */
+const DASHBOARD_REASONS_V1: Readonly<Record<string, string>> = {
+  'SESSION STATE UNAVAILABLE': 'The dashboard has no fresh session state. It keeps asking.',
+  'EXECUTION DATA STALE': 'The last data of the bot is too old. Waiting for a new one.',
+  'WAITING FOR EXECUTION EVIDENCE': 'Waiting for the bot to report its first trading cycle.',
+};
+
 /**
- * What holds the bot back, shown next to Current Action: the alerts that affect it, most
+ * What holds the bot back, shown under the bot state: the alerts that affect it, most
  * severe first, then the entry rules that wait. A code is listed once.
  */
 export function getActionWarningsV1(
   alerts: readonly operator_alert_v1[],
-  waits: readonly Readonly<{ code: string; blockedSide: 'BUY' | 'SELL' | null }>[],
+  waits: readonly Readonly<{
+    code: string;
+    blockedSide: 'BUY' | 'SELL' | null;
+    severe?: boolean;
+  }>[],
 ): readonly action_warning_v1[] {
-  const short = (code: string) => code.replace(/^ENTRY_/u, '');
+  const name = (code: string) =>
+    WARNING_NAMES_V1[code] ?? code.replace(/^ENTRY_/u, '').replaceAll('_', ' ');
   const warnings: action_warning_v1[] = [
     ...alerts
       .filter(affectsCurrentActionV1)
@@ -872,18 +894,16 @@ export function getActionWarningsV1(
         const code = alert.code ?? alert.source;
         return {
           code,
-          label: short(code),
-          title: code,
+          title: name(code),
           text: alert.message,
           severe: alert.severity === 'CRITICAL' || alert.severity === 'ERROR',
         };
       }),
-    ...waits.map(({ code, blockedSide }) => ({
+    ...waits.map(({ code, blockedSide, severe = false }) => ({
       code,
-      label: (blockedSide === null ? '' : `${blockedSide}: `) + short(code),
-      title: (blockedSide === null ? '' : `NO ${blockedSide}: `) + code,
-      text: describeDecibelRuntimeConditionV1(code),
-      severe: false,
+      title: (blockedSide === null ? '' : `NO ${blockedSide}: `) + name(code),
+      text: DASHBOARD_REASONS_V1[code] ?? describeDecibelRuntimeConditionV1(code),
+      severe,
     })),
   ];
   return warnings.filter(

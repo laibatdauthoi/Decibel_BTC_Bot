@@ -3,6 +3,8 @@
   status: string;
   action: string;
   progress: string;
+  /** Drawn as a ring before the progress; none without a target. */
+  progressRatio?: number | null;
   elapsed: string;
   capital: string;
   pnl: string;
@@ -138,6 +140,22 @@ export function getShareValueColorV1(label: string, value: string, dark = false)
   return dark ? '#f5f1e7' : '#0a0b0c';
 }
 
+/** The progress ring of the Overview. */
+function drawRing(Context: CanvasRenderingContext2D, x: number, y: number, ratio: number): void {
+  const top = -Math.PI / 2;
+  const part = Math.min(1, Math.max(0, ratio));
+  for (const [color, end] of [
+    ['#d7d3c8', 1],
+    ['#16835f', part],
+  ] as const) {
+    Context.beginPath();
+    Context.arc(x, y, 11, top, top + 2 * Math.PI * end);
+    Context.lineWidth = 3.5;
+    Context.strokeStyle = color;
+    Context.stroke();
+  }
+}
+
 /** One PNG renderer for Overview, Activity, preview, clipboard and explicit downloads. */
 export async function createSessionSharePngV1(
   data: share_card_data_v1,
@@ -207,13 +225,16 @@ export async function createSessionSharePngV1(
       )
     : 475;
   const valueMaxWidth = Canvas.width * 0.75 - 24 - valueLeft;
+  const ratio = 'progressRatio' in data ? (data.progressRatio ?? null) : null;
+  const getIndent = (label: string): number => (ratio !== null && label === 'Progress' ? 38 : 0);
   const valueSize = dark ? 34 : 27;
   Context.font = `500 ${valueSize}px Fredoka, sans-serif`;
   const valueRight = Math.max(
     valueLeft,
     headlineRight,
     ...rows.map(
-      ([, value]) => valueLeft + Math.min(Context.measureText(value).width, valueMaxWidth),
+      ([label, value]) =>
+        valueLeft + Math.min(getIndent(label) + Context.measureText(value).width, valueMaxWidth),
     ),
   );
   const bodyLogoLeft = Math.max(Canvas.width * 0.55, valueRight + 32);
@@ -252,9 +273,11 @@ export async function createSessionSharePngV1(
     Context.fillStyle = mutedColor;
     Context.font = `400 ${dark ? 28 : 23}px Fredoka, sans-serif`;
     Context.fillText(label.toUpperCase(), 48, y, valueLeft - 75);
+    const indent = getIndent(label);
+    if (ratio !== null && indent > 0) drawRing(Context, valueLeft + 13, y - 9, ratio);
     Context.fillStyle = getShareValueColorV1(label, value, dark);
-    fitFont(value, valueSize, valueMaxWidth);
-    Context.fillText(value, valueLeft, y, valueMaxWidth);
+    fitFont(value, valueSize, valueMaxWidth - indent);
+    Context.fillText(value, valueLeft + indent, y, valueMaxWidth - indent);
   }
   Context.fillStyle = mutedColor;
   const snapshot = new Date(data.observedAt).toISOString();

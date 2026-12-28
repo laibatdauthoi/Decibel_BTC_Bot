@@ -2414,7 +2414,7 @@ body:has(.settings-view:not([hidden])) {
 }
 .bot-state-panel .runtime-status-panel {
   --overview-share-size: 4.125rem;
-  /* Moves the share button into the free space; the warning gets most of it. */
+  /* Moves the share button into the free space. */
   --overview-share-shift: clamp(24px, calc(24px + (100vw - 1200px) * 0.3), 96px);
 
   display: grid;
@@ -2442,79 +2442,93 @@ body:has(.settings-view:not([hidden])) {
   font-size: 14.586px;
   line-height: 19.8px;
 }
-/* ACTION (warning +n): the first warning is cut with an ellipsis; hover or focus shows all. */
-.runtime-status-grid .overview-warning {
-  position: relative;
-  display: flex;
-  gap: 5px;
-  margin-right: calc(24px - var(--overview-share-shift));
-  padding-right: 24px; /* keeps the reason clear of the share button */
-  overflow: visible;
-  cursor: help;
-}
-.overview-warning > em {
-  display: flex;
-  min-width: 0;
-  color: var(--color-warning);
+.overview-bot-group > strong > em {
+  margin-left: 10px;
+  color: var(--muted);
+  font-size: 0.8em;
   font-style: normal;
+  font-weight: 500;
 }
-.overview-warning > em.severe {
+/* What holds the bot back. Its height is kept free; a long text shrinks (fit_figures_v1). */
+.overview-notice-slot {
+  position: relative;
+  flex: none;
+  height: clamp(68px, 10vh, 96px);
+  margin-top: 14px;
+}
+.overview-notice {
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow: hidden;
+  border-left: 3px solid var(--color-warning);
+  padding-left: 14px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.overview-notice.severe {
+  border-color: var(--color-negative);
+}
+.overview-notice b {
+  color: var(--color-warning);
+  font-size: 1.07em;
+  font-weight: 600;
+}
+.overview-notice.severe b {
   color: var(--color-negative);
 }
-.runtime-status-grid .overview-warning span {
-  color: inherit;
-  font: inherit;
+.overview-notice i {
+  margin-left: 8px;
+  color: var(--muted);
+  cursor: help;
+  font-style: normal;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
 }
-.overview-warning > em > span {
-  flex: none; /* "+n" stays whole inside the brackets; only the label is cut */
+.overview-notice p {
+  margin: 2px 0 0;
+  color: #55524b;
 }
-.overview-warning > [role='tooltip'] > span {
-  display: block;
-}
-.overview-warning > [role='tooltip'] > span + span {
-  margin-top: 8px;
-}
-.overview-warning > em > i {
-  overflow: hidden;
-  font-style: inherit;
-  text-overflow: ellipsis;
-}
-.overview-warning > [role='tooltip'] {
+.overview-notice-slot > [role='tooltip'] {
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 6px);
+  top: calc(100% + 6px);
+  left: 0;
   z-index: 4;
-  width: max-content;
-  max-width: 300px;
+  max-width: 420px;
   border: 1px solid var(--line);
   background: var(--surface-dark);
   color: var(--surface-light);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.4;
   opacity: 0;
-  padding: 7px 9px;
+  padding: 10px 12px;
   pointer-events: none;
   transition: opacity 120ms ease;
   visibility: hidden;
-  white-space: normal;
 }
-.overview-warning > [role='tooltip'] strong {
+.overview-notice-slot > [role='tooltip'] > span {
   display: block;
-  margin-bottom: 3px;
-  font-size: inherit;
-  line-height: inherit;
-  overflow-wrap: anywhere;
 }
-.overview-warning:hover > [role='tooltip'],
-.overview-warning:focus-visible > [role='tooltip'] {
+.overview-notice-slot > [role='tooltip'] > span + span {
+  margin-top: 8px;
+}
+.overview-notice-slot > [role='tooltip'] strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.overview-notice-slot:has(i:hover, i:focus-visible) > [role='tooltip'] {
   opacity: 1;
   visibility: visible;
 }
 .overview-progress-cell {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
+  margin-top: 14px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
 }
 .overview-session-progress {
@@ -3645,6 +3659,11 @@ body:has(.settings-view:not([hidden])) {
 
     min-height: calc(100vh - 118px);
     grid-template-rows: 84px minmax(max-content, 1fr) var(--overview-summary-row-height);
+  }
+
+  .overview-bot-group > strong {
+    font-size: 26px;
+    line-height: 1.2;
   }
 
   .bot-state-panel {

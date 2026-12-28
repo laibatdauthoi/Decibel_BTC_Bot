@@ -3,10 +3,12 @@ import { useEffect, useLayoutEffect } from 'react';
 /** Never smaller than this part of the normal size. */
 const SMALLEST_SCALE_V1 = 0.5;
 /** Boxes that must not overflow, and the figures in them that shrink together. */
-const FITTED_V1: readonly (readonly [box: string, figures: string | null])[] = [
+const FITTED_V1: readonly (readonly [box: string, figures: string | null, wraps?: true])[] = [
   ['.inventory-strip', 'strong'],
   ['.market-copy', 'strong, b'],
-  ['.runtime-status-grid b:not(.overview-warning)', null],
+  ['.runtime-status-grid b', null],
+  ['.overview-progress-cell', null],
+  ['.overview-notice', null, true],
   ['.summary-list > div', 'strong'],
   ['.inline-session-summary > *', 'b'],
   ['.settings-form input', null],
@@ -27,7 +29,7 @@ export function findFigureScaleV1(width: number, measure: (scale: number) => num
 
 function fitFigures(): void {
   const view = `${window.innerWidth}|${window.innerHeight}|${document.fonts.status}`;
-  for (const [selector, inner] of FITTED_V1)
+  for (const [selector, inner, wraps] of FITTED_V1)
     for (const box of document.querySelectorAll<HTMLElement>(selector)) {
       if (box.clientWidth === 0) continue;
       const text = box instanceof HTMLInputElement ? box.value : (box.textContent ?? '');
@@ -36,14 +38,17 @@ function fitFigures(): void {
       if (LastFit.get(box) === key) continue;
       const figures = inner === null ? [box] : [...box.querySelectorAll<HTMLElement>(inner)];
       for (const figure of figures) figure.style.fontSize = '';
-      if (box.scrollWidth > box.clientWidth) {
+      const limit = wraps ? box.clientHeight : box.clientWidth;
+      // Smaller text that wraps gets longer lines too: its height falls with the square.
+      const measure = () => (wraps ? Math.sqrt(box.scrollHeight * limit) : box.scrollWidth);
+      if (measure() > limit) {
         const sizes = figures.map((figure) => parseFloat(getComputedStyle(figure).fontSize));
-        findFigureScaleV1(box.clientWidth, (scale) => {
+        findFigureScaleV1(limit, (scale) => {
           if (scale < 1)
             figures.forEach((figure, index) => {
               figure.style.fontSize = `${sizes[index] * scale}px`;
             });
-          return box.scrollWidth;
+          return measure();
         });
       }
       LastFit.set(box, key);
