@@ -482,6 +482,14 @@ function diffSide(
   });
 }
 
+/** Entry rules that also withdraw an entry already resting on the venue. */
+const ENTRY_WITHDRAWAL_BLOCKERS_V1: ReadonlySet<string> = new Set([
+  'ENTRY_VOLATILITY_PAUSE',
+  'ENTRY_LOSS_PAUSE',
+  'ENTRY_AGAINST_TREND',
+  'ENTRY_CHASES_MOVE',
+]);
+
 export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
   input: decibel_authenticated_passive_recycling_input_v1,
   sizing?: Readonly<{
@@ -1942,6 +1950,31 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
             current: currentOrder,
             desired: null,
             reason: `RECONCILE:${unavailableEvidence}`,
+          });
+        // A market rule that forbids a new entry also withdraws the resting one: it could
+        // still fill. The book filter (it flips often) and the gas reserve keep the order,
+        // because a cancel costs gas.
+        const withdrawal =
+          input.actualInventoryBase !== 0 && side === exitSide
+            ? null
+            : ([
+                entryPause,
+                input.actualInventoryBase === 0 ? (candleBlockers?.[side] ?? null) : null,
+              ].find((blocker) => blocker !== null && ENTRY_WITHDRAWAL_BLOCKERS_V1.has(blocker)) ??
+              null);
+        if (
+          withdrawal !== null &&
+          currentOrder?.reduceOnly === false &&
+          !reductionMode &&
+          !sessionUnwind &&
+          index === 0
+        )
+          return Object.freeze({
+            action: 'WOULD_CANCEL' as const,
+            side,
+            current: currentOrder,
+            desired: null,
+            reason: `INVENTORY_INVALID:${withdrawal}`,
           });
         let entryEconomics: ReturnType<typeof assessDecibelRestingEntryEconomicsV1> | undefined;
         if (

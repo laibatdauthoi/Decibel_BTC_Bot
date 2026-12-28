@@ -62,6 +62,10 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
    periods, about 24% less volume.
    The setting was picked from about 30 tried ones, so expect less live. The backtest flag
    `--no-loss-pause` removes it.
+   A resting entry is cancelled when the volatility pause, the trend, no-chase or loss pause rule
+   starts to forbid its side (since 2026-12-28; before, it stayed and could fill). The order book
+   filter and the gas reserve only stop new orders. Backtest: no difference in loss per volume
+   (-2.36 vs -2.35 bps), about 11 more cancels a day.
 3. **Gas reserve.** No new entry or DCA while the gas wallet holds < 0.1 APT
    (`ENTRY_GAS_BALANCE_LOW`). Exits are never blocked.
 4. **Size.** Preferred entry = target × 3/20, raised to the venue minimum, floored to the lot,

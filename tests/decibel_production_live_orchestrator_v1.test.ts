@@ -16015,6 +16015,45 @@ describe('Authenticated inventory coverage and TP preservation', () => {
     expect(desiredEntry(near)).toBeNull();
     expect(reason(near)).toBe('DCA_ADVERSE_DISTANCE_REQUIRED');
   });
+  it.each(['BUY', 'SELL'] as const)('withdraws a resting %s entry its rule forbids', (side) => {
+    const source = fixture(side === 'SELL' ? 0.005 : -0.005, 0.005);
+    const resting = {
+      ...source,
+      actualInventoryBase: 0,
+      openOrders: source.openOrders.map((order) => ({
+        ...order,
+        venueOrderId: 'resting-entry',
+        reduceOnly: false,
+      })),
+    };
+    const evaluate = (rules: {
+      entryPauseReason?: string;
+      entryCandleBlockers?: { BUY: string | null; SELL: string | null };
+    }) =>
+      evaluateDecibelAuthenticatedPassiveRecyclingV1(resting, { ...sizing, ...rules }).actions.find(
+        (a) => a.current?.venueOrderId === 'resting-entry',
+      );
+    const only = (reason: string, blocked: 'BUY' | 'SELL' = side) => ({
+      entryCandleBlockers: {
+        BUY: blocked === 'BUY' ? reason : null,
+        SELL: blocked === 'SELL' ? reason : null,
+      },
+    });
+    for (const reason of ['ENTRY_AGAINST_TREND', 'ENTRY_CHASES_MOVE', 'ENTRY_LOSS_PAUSE'])
+      expect(evaluate(only(reason))).toMatchObject({
+        action: 'WOULD_CANCEL',
+        desired: null,
+        reason: `INVENTORY_INVALID:${reason}`,
+      });
+    expect(evaluate({ entryPauseReason: 'ENTRY_VOLATILITY_PAUSE' })?.action).toBe('WOULD_CANCEL');
+    // The other side's rule, the book filter and the gas reserve leave it on the venue.
+    const other = side === 'BUY' ? 'SELL' : 'BUY';
+    expect(evaluate(only('ENTRY_AGAINST_TREND', other))?.action).not.toBe('WOULD_CANCEL');
+    expect(evaluate(only('ENTRY_AGAINST_BOOK'))?.action).not.toBe('WOULD_CANCEL');
+    expect(evaluate({ entryPauseReason: 'ENTRY_GAS_BALANCE_LOW' })?.action).not.toBe(
+      'WOULD_CANCEL',
+    );
+  });
   it.each([1, -1])('keeps the exit and ignores the entry filter with a position (%s)', (sign) => {
     const covered = fixture(sign * 0.005, 0.005);
     const exitSide = sign > 0 ? 'SELL' : 'BUY';
