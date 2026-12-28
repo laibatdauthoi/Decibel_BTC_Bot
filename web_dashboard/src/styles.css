@@ -2453,7 +2453,7 @@ body:has(.settings-view:not([hidden])) {
 .overview-notice-slot {
   position: relative;
   flex: none;
-  height: clamp(68px, 10vh, 96px);
+  height: clamp(68px, 11vh, 104px);
   margin-top: 14px;
 }
 .overview-notice {
@@ -2462,7 +2462,7 @@ body:has(.settings-view:not([hidden])) {
   overflow: hidden;
   border-left: 3px solid var(--color-warning);
   padding-left: 14px;
-  font-size: 15px;
+  font-size: 16.5px;
   line-height: 1.35;
 }
 .overview-notice.severe {
@@ -2526,7 +2526,7 @@ body:has(.settings-view:not([hidden])) {
   align-items: center;
   gap: 9px;
   margin-top: 12px;
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -3908,4 +3908,18 @@ body:has(.settings-view:not([hidden])) {
 .market-view .overview-bot-group > strong {
   font-size: 20px;
   line-height: 1.2;
+}
+
+/* The room goes to the fields instead; a low window keeps their smaller size. */
+@media (min-height: 701px) {
+  .bot-state-panel .runtime-status-grid span,
+  .bot-state-panel .runtime-status-grid b {
+    font-size: 16px;
+    line-height: 21px;
+  }
+}
+
+/* Only a hint of a line between the notice and the fields; the page borders stay dark. */
+.bot-state-panel .runtime-status-panel {
+  border-top-color: color-mix(in srgb, var(--line) 22%, transparent);
 }
