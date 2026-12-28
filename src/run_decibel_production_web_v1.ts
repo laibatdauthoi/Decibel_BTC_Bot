@@ -185,6 +185,7 @@ import {
 import { calculateDecibelSourceBuildFingerprintV1 } from './decibel_source_build_fingerprint_v1.js';
 import {
   readDecibelAccountStatsV1,
+  readDecibelTradingAmpsV1,
   readDecibelAmpsV1,
   type decibel_account_stats_v1,
 } from './decibel_account_stats_v1.js';
@@ -1935,6 +1936,17 @@ export async function runDecibelProductionWebV1(
       });
     return accountStatsRead;
   };
+  // One trial read after the start-up; a refusal is logged by onMissing. Changes nothing else.
+  if (statsOwner)
+    setTimeout(() => {
+      for (const days of [1, 7])
+        void readDecibelTradingAmpsV1(statsRequest, days).then((answer) => {
+          if (answer !== null)
+            console.log(
+              `DECIBEL_TRADING_AMPS_TRIAL=OK DAYS=${days} TOTAL=${answer.total_amps} SUBACCOUNTS=${answer.breakdown?.length ?? 0}`,
+            );
+        });
+    }, 20_000).unref();
   const Server = createServer((request, response) =>
     handleDecibelProductionWebRequestV1(
       {

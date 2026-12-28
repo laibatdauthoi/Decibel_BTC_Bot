@@ -42,6 +42,10 @@ const BoostsSchema = z.array(
     end_ms: z.number(),
   }),
 );
+const TradingAmpsSchema = z.object({
+  total_amps: z.number(),
+  breakdown: z.array(z.object({ account: z.string(), total_amps: z.number() })).nullish(),
+});
 const ChartSchema = z.array(z.object({ timestamp: z.number(), data_points: z.number() }));
 export const DECIBEL_ACCOUNT_PNL_RANGES_V1 = ['24h', '7d', '30d'] as const;
 
@@ -110,6 +114,21 @@ export function readDecibelAmpsV1(
   input: stats_request_v1,
 ): Promise<decibel_account_stats_v1['amps']> {
   return readPart(input, `points/amps?owner=${encodeURIComponent(input.owner)}`, AmpsSchema);
+}
+
+/**
+ * Trial read: AMPs from trading in the last `days` days, in total and per subaccount. The website
+ * of Decibel uses this endpoint; whether the key of the bot may read it is not known yet.
+ */
+export function readDecibelTradingAmpsV1(
+  input: stats_request_v1,
+  days: number,
+): Promise<Readonly<z.infer<typeof TradingAmpsSchema>> | null> {
+  return readPart(
+    input,
+    `points/trading/amps?owner=${encodeURIComponent(input.owner)}&days=${days}`,
+    TradingAmpsSchema,
+  );
 }
 
 /** Reads the public Decibel statistics of the wallet and of the subaccount in use. */

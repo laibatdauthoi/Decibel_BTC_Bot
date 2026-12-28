@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readDecibelAccountStatsV1 } from '../src/decibel_account_stats_v1.js';
+import {
+  readDecibelAccountStatsV1,
+  readDecibelTradingAmpsV1,
+} from '../src/decibel_account_stats_v1.js';
 import { decibel_amps_log_v1 } from '../src/decibel_amps_log_v1.js';
 import {
   DECIBEL_AUTO_OFF_DELAY_MS_V1,
@@ -168,6 +171,30 @@ describe('Decibel account statistics', () => {
     expect(stats.pnl['24h']).toBe(-2);
     expect(stats.streak?.currentStreak).toBe(3);
     expect([stats.totalUsers, stats.btcBoost]).toEqual([900, 1.5]);
+  });
+
+  it('reads the trading AMPs of a number of days, and null when refused', async () => {
+    const urls: string[] = [];
+    const reasons: string[] = [];
+    const readTrading = (status: number) =>
+      readDecibelTradingAmpsV1(
+        {
+          tradingHttpUrl: 'https://example.test',
+          owner: '0x1',
+          onMissing: (endpoint, reason) => reasons.push(`${endpoint} ${reason}`),
+          fetchImpl: ((url: string) => {
+            urls.push(url);
+            return Promise.resolve(
+              new Response(JSON.stringify({ total_amps: 4, breakdown: null }), { status }),
+            );
+          }) as typeof fetch,
+        },
+        7,
+      );
+    expect((await readTrading(200))?.total_amps).toBe(4);
+    expect(urls[0]).toBe('https://example.test/api/v1/points/trading/amps?owner=0x1&days=7');
+    expect(await readTrading(403)).toBeNull();
+    expect(reasons).toEqual(['points/trading/amps HTTP_403']);
   });
 
   it('shows the other parts when one answer fails', async () => {
