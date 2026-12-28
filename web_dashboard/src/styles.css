@@ -2568,39 +2568,20 @@ body:has(.settings-view:not([hidden])) {
   cursor: default;
 }
 
-/* All-time card: at the start of the strip, because the alert bell covers its end. */
-.market-view .inventory-strip {
-  grid-template-columns: auto repeat(5, 1fr);
+/* The alert bell stands beside the share button; below it where the quotes start too close. */
+.overview-share-actions .alert-bell {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 12px);
 }
-.all-time-share {
-  align-self: center;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-left: 18px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  padding: 0;
-  cursor: pointer;
-}
-.all-time-share svg {
-  width: 1.4rem;
-  height: 1.4rem;
-}
-.all-time-share:not(:disabled):hover {
-  color: var(--surface-light);
-  background: var(--surface-dark);
-}
-.all-time-share:focus-visible {
-  outline: 2px solid var(--foreground);
-  outline-offset: 3px;
-}
-.all-time-share:disabled {
-  opacity: 0.45;
-  cursor: default;
+@media (max-width: 1199px) {
+  .overview-share-actions {
+    translate: 0 calc(var(--overview-share-size) / -2 - 6px);
+  }
+  .overview-share-actions .alert-bell {
+    top: calc(100% + 12px);
+    left: 0;
+  }
 }
 
 .session-start-tooltip {
@@ -3494,9 +3475,9 @@ body:has(.settings-view:not([hidden])) {
   color: #8fe3c2;
 }
 
-/* Alerts: bell in the bottom-right corner, above the system footer, styled like the share
-   button (square, thin line, inverted on hover). */
-.alert-bell {
+/* All-time card: bottom-right corner of every tab, above the system footer, styled like the
+   session share button (square, thin line, inverted on hover). */
+.all-time-share {
   position: fixed;
   right: 18px;
   bottom: 42px;
@@ -3509,17 +3490,31 @@ body:has(.settings-view:not([hidden])) {
   border-radius: 0;
   background: var(--surface-light);
   color: var(--foreground);
+  padding: 0;
   cursor: pointer;
 }
 
-.alert-bell:hover {
+.all-time-share:not(:disabled):hover {
   background: var(--surface-dark);
   color: var(--surface-light);
 }
 
-.alert-bell svg {
+.all-time-share:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+.all-time-share:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.all-time-share svg {
   width: 22px;
   height: 22px;
+}
+
+.alert-bell svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;

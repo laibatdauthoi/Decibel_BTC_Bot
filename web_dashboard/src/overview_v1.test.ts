@@ -4,9 +4,9 @@ import { selectNewerSnapshotV1 } from './snapshot_v1';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AlertBell, OverviewView } from './main.js';
+import { AlertBell, AllTimeShareButton, OverviewView } from './main.js';
 import { getAllTimeShareCardV1 } from './overview_share_v1.js';
-import { buildOperatorAlertsV1 } from './presentation.js';
+import { buildOperatorAlertsV1, getMissingProtectionV1 } from './presentation.js';
 
 type Props = {
   -readonly [K in keyof Parameters<typeof OverviewView>[0]]: Parameters<typeof OverviewView>[0][K];
@@ -197,9 +197,9 @@ describe('Overview evidence and original presentation', () => {
     const expectedLabels = [
       'TOTAL SESSIONS EXECUTED',
       'TOTAL EXECUTED VOLUME',
+      'TODAY VOL (UTC)',
       'ALL-TIME PNL',
       'COST / 1M VOL',
-      'TODAY VOL (UTC)',
     ];
     expect([...cards.matchAll(/<small>(.*?)<\/small>/g)].map((match) => match[1])).toEqual(
       expectedLabels,
@@ -507,7 +507,11 @@ it('shows the alerts that affect the current action and leaves the others to the
 });
 
 it('blinks the bell only for an alert the operator has to act on', () => {
-  const bell = (alerts: Partial<Parameters<typeof buildOperatorAlertsV1>[0]>, open = false) =>
+  const bell = (
+    alerts: Partial<Parameters<typeof buildOperatorAlertsV1>[0]>,
+    open = false,
+    seen: readonly string[] = [],
+  ) =>
     renderToStaticMarkup(
       createElement(AlertBell, {
         alerts: buildOperatorAlertsV1({
@@ -524,6 +528,8 @@ it('blinks the bell only for an alert the operator has to act on', () => {
         }).active,
         open,
         onOpen: () => undefined,
+        seen,
+        setSeen: () => undefined,
       }),
     );
   expect(bell({})).not.toContain('blinking');
@@ -536,13 +542,45 @@ it('blinks the bell only for an alert the operator has to act on', () => {
   expect(bell({ botAccess: { status: 'EXPIRING_SOON', expiresAtMs: 1e9 } })).toContain('blinking');
   expect(bell({ botAccess: { status: 'ACTIVE', expiresAtMs: 1e9 } })).not.toContain('blinking');
   expect(bell({ connected: false })).toContain('blinking');
+  // Seen on the Overview: it does not blink again after a visit to another tab.
+  expect(bell({ gasEntryPaused: true }, false, ['gas-entry-reserve'])).not.toContain('blinking');
+  // A position without protection, only once the gap has lasted a minute.
+  const minute = 60_000;
+  expect(bell({ now: 2 * minute, tpMissingSince: minute + 1 })).not.toContain('has-alerts');
+  expect(bell({ now: 2 * minute, tpMissingSince: minute })).toContain('critical');
+  expect(bell({ now: 2 * minute, stopMissingSince: minute })).toContain('blinking');
+  // No fill for an hour is listed, without blinking.
+  expect(bell({ now: 60 * minute, lastTradeAt: 1 })).not.toContain('has-alerts');
+  expect(bell({ now: 60 * minute, lastTradeAt: 0 })).toContain('has-alerts');
+  expect(bell({ now: 60 * minute, lastTradeAt: 0 })).not.toContain('blinking');
 });
 
-it('offers the all-time card at the start of the strip once the figures are verified', () => {
+it('finds the protection an open position lacks', () => {
+  const coverage = {
+    POSITION_QTY: 0.005,
+    UNCOVERED_INVENTORY_QTY: 0.005,
+    uncoveredBelowMinimum: false,
+  };
+  const tp = (exitCoverage: typeof coverage) =>
+    getMissingProtectionV1({ tradingDecision: { exitCoverage } }).tp;
+  expect(tp(coverage)).toBe(true);
+  expect(tp({ ...coverage, UNCOVERED_INVENTORY_QTY: 0 })).toBe(false);
+  expect(tp({ ...coverage, uncoveredBelowMinimum: true })).toBe(false);
+  expect(tp({ ...coverage, POSITION_QTY: 0 })).toBe(false);
+  const stop = (reason: string) =>
+    getMissingProtectionV1({ strategy: { rules: [{ rule: 'CATASTROPHE_STOP', reason }] } }).stop;
+  expect(stop('CATASTROPHE_STOP_MISSING')).toBe(true);
+  expect(stop('STOP_RESTING')).toBe(false);
+  expect(getMissingProtectionV1(null)).toEqual({ stop: false, tp: false });
+});
+
+it('offers the all-time card once the figures are verified', () => {
   const p = createProps();
-  const strip = () => getSection(renderOverview(p), 'inventory-strip');
-  expect(strip()).toMatch(/^<button[^>]*class="all-time-share"/);
-  expect(strip()).not.toContain('disabled=""');
+  const button = (fresh = true) =>
+    renderToStaticMarkup(createElement(AllTimeShareButton, { telemetry: p.telemetry, fresh }));
+  expect(button()).toContain('class="all-time-share"');
+  expect(button()).not.toContain('disabled=""');
+  expect(button(false)).toContain('disabled=""');
   expect(getAllTimeShareCardV1(p.telemetry.overviewHistory, 1)).toEqual({
     data: {
       sessionId: 'all_time',
@@ -558,7 +596,7 @@ it('offers the all-time card at the start of the strip once the figures are veri
     ],
   });
   p.telemetry.overviewHistory = { ...p.telemetry.overviewHistory!, allTimeNetPnlUsd: null };
-  expect(strip()).toContain('disabled=""');
+  expect(button()).toContain('disabled=""');
 });
 
 it('says which single side a flat bot can enter on and why the other waits', () => {

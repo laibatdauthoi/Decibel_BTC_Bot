@@ -161,6 +161,35 @@ export async function readSessionHistoryV1(
   return result;
 }
 
+const HISTORY_CACHE_LIMIT_V1 = 10;
+const LIVE_HISTORY_AGE_MS_V1 = 10_000;
+const HistoryCache = new Map<string, { at: number; result: Promise<activity_history_v1> }>();
+
+/**
+ * One read for both windows of a session. A finished session does not change any more, so it
+ * is read once; a live one is read again after 10 seconds. A failed read is not kept.
+ */
+export function loadSessionHistoryV1(
+  session: Pick<ProductionSession, 'sessionId' | 'endedAt' | 'pnlComplete'>,
+  fetcher: typeof fetch = fetch,
+  now: number = Date.now(),
+): Promise<activity_history_v1> {
+  const final = session.endedAt !== null && session.pnlComplete;
+  const key = `${botApiPathV1('/api/activity-history')}|${session.sessionId}|${final}`;
+  const cached = HistoryCache.get(key);
+  if (cached !== undefined && (final || now - cached.at < LIVE_HISTORY_AGE_MS_V1))
+    return cached.result;
+  const result = readSessionHistoryV1(session.sessionId, new AbortController().signal, fetcher);
+  HistoryCache.delete(key);
+  if (HistoryCache.size >= HISTORY_CACHE_LIMIT_V1)
+    HistoryCache.delete(HistoryCache.keys().next().value!);
+  HistoryCache.set(key, { at: now, result });
+  result.catch(() => {
+    if (HistoryCache.get(key)?.result === result) HistoryCache.delete(key);
+  });
+  return result;
+}
+
 export const SessionHistoryModal = (
   props: Readonly<{ kind: 'error' | 'trade'; session: ProductionSession; close: () => void }>,
 ) => {
@@ -170,15 +199,15 @@ export const SessionHistoryModal = (
     message: string;
   } | null>(null);
   useEffect(() => {
-    const Abort = new AbortController();
+    let active = true;
     setHistory(null);
     setFailure(null);
-    void readSessionHistoryV1(props.session.sessionId, Abort.signal)
+    void loadSessionHistoryV1(props.session)
       .then((result) => {
-        if (!Abort.signal.aborted) setHistory(result);
+        if (active) setHistory(result);
       })
       .catch((error: unknown) => {
-        if (Abort.signal.aborted) return;
+        if (!active) return;
         const unavailable =
           error instanceof Error && error.message.startsWith('HISTORY_API_UNAVAILABLE');
         setFailure({
@@ -188,7 +217,10 @@ export const SessionHistoryModal = (
             : 'History request or schema validation failed. Retry by reopening this modal.',
         });
       });
-    return () => Abort.abort();
+    return () => {
+      active = false;
+    };
+    // The parent passes a new session object on every poll.
   }, [props.session.sessionId]);
   return (
     <SessionModal
@@ -394,6 +426,10 @@ export const SessionHistoryActions = (
   const [modal, setModal] = useState<'error' | 'trade' | null>(null);
   const { openShare, preview } = useSessionSharePreviewV1();
   const share = buildSessionShareV1(props.session, props.observedAt);
+  // Opening a session row loads its history, so both windows open at once.
+  useEffect(() => {
+    void loadSessionHistoryV1(props.session).catch(() => undefined);
+  }, [props.session.sessionId]);
   const exportShare = () => {
     if (share) openShare(share.data, share.rows);
   };

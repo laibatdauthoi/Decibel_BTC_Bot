@@ -7,6 +7,7 @@ import {
   hasCompleteSessionTradesV1,
   SessionHistoryModal,
   SessionHistoryContent,
+  loadSessionHistoryV1,
   readSessionHistoryV1,
 } from './activity_actions_v1';
 import { ActivityHistorySchemaV1 } from '../../src/decibel_activity_history_schema_v1';
@@ -269,6 +270,29 @@ describe('Historical modal API flow', () => {
     await expect(readSessionHistoryV1(Session.sessionId, Abort.signal, fetcher)).rejects.toThrow(
       'SESSION_MISMATCH',
     );
+  });
+  it('reads a finished session once, a live one again after 10 seconds, and retries a failure', async () => {
+    const respond = (sessionId: string) => () =>
+      Promise.resolve(new Response(JSON.stringify({ ...history, sessionId }), { status: 200 }));
+    const done = { sessionId: 'cache-done', endedAt: 1, pnlComplete: true };
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(respond('cache-done'));
+    await loadSessionHistoryV1(done, fetcher, 0);
+    await loadSessionHistoryV1(done, fetcher, 1e9);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const live = { sessionId: 'cache-live', endedAt: null, pnlComplete: false };
+    const liveFetcher = vi.fn<typeof fetch>().mockImplementation(respond('cache-live'));
+    await loadSessionHistoryV1(live, liveFetcher, 0);
+    await loadSessionHistoryV1(live, liveFetcher, 9_999);
+    expect(liveFetcher).toHaveBeenCalledTimes(1);
+    await loadSessionHistoryV1(live, liveFetcher, 10_000);
+    expect(liveFetcher).toHaveBeenCalledTimes(2);
+    const failing = { ...done, sessionId: 'cache-failed' };
+    const failed = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+      .mockImplementation(respond('cache-failed'));
+    await expect(loadSessionHistoryV1(failing, failed, 0)).rejects.toThrow('HTTP_503');
+    expect((await loadSessionHistoryV1(failing, failed, 1)).sessionId).toBe('cache-failed');
   });
   it('rejects a late old-session response after cancellation while allowing the new session', async () => {
     const Old = new AbortController();

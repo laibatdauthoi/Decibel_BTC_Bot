@@ -312,6 +312,32 @@ export function classifyOperatorEvidenceV1(
   };
 }
 
+/** Repricing a TP leaves short gaps, so only a gap that lasts is an alert. */
+export const PROTECTION_GAP_ALERT_MS_V1 = 60_000;
+export const NO_FILL_ALERT_MS_V1 = 60 * 60_000;
+
+/** Which protection the open position lacks now, from the bot's own telemetry. */
+export function getMissingProtectionV1(
+  runtime: Readonly<{
+    strategy?: Readonly<{
+      rules: readonly Readonly<{ rule: string; reason: string | null }>[];
+    }> | null;
+    tradingDecision?: Pick<trading_decision_display_v1, 'exitCoverage'> | null;
+  }> | null,
+): Readonly<{ stop: boolean; tp: boolean }> {
+  const coverage = runtime?.tradingDecision?.exitCoverage ?? null;
+  return {
+    stop:
+      runtime?.strategy?.rules.some(({ reason }) => reason === 'CATASTROPHE_STOP_MISSING') === true,
+    // Dust below the venue minimum cannot be covered by any order.
+    tp:
+      coverage !== null &&
+      coverage.POSITION_QTY !== 0 &&
+      coverage.UNCOVERED_INVENTORY_QTY > 0 &&
+      !coverage.uncoveredBelowMinimum,
+  };
+}
+
 export function buildOperatorAlertsV1(
   input: Readonly<{
     now: number;
@@ -340,6 +366,11 @@ export function buildOperatorAlertsV1(
     gasEntryPaused?: boolean;
     /** Trading access of the bot key on the subaccount in use. */
     botAccess?: Readonly<{ status: string; expiresAtMs: number | null }> | null;
+    /** Since when the open position has had no protective stop / no full TP; null if covered. */
+    stopMissingSince?: number | null;
+    tpMissingSince?: number | null;
+    /** Last fill of the running session, or its start; null when no session runs. */
+    lastTradeAt?: number | null;
   }>,
 ): Readonly<{ active: readonly operator_alert_v1[]; recent: readonly operator_alert_v1[] }> {
   // Normal waits and routine order confirmation are not alerts (decibel_runtime_condition_v1).
@@ -422,6 +453,44 @@ export function buildOperatorAlertsV1(
       }),
     );
   }
+  for (const [id, since, code, message] of [
+    [
+      'stop-missing',
+      input.stopMissingSince,
+      'POSITION_WITHOUT_STOP',
+      'The open position has had no protective stop on the venue for more than 1 minute.',
+    ],
+    [
+      'tp-missing',
+      input.tpMissingSince,
+      'POSITION_WITHOUT_TP',
+      'The open position has not been fully covered by a TP order for more than 1 minute.',
+    ],
+  ] as const)
+    if (since != null && input.now - since >= PROTECTION_GAP_ALERT_MS_V1)
+      active.push(
+        Object.freeze({
+          id,
+          timestamp: since,
+          severity: 'ERROR' as const,
+          source: 'PROTECTION',
+          message,
+          code,
+          active: true,
+        }),
+      );
+  if (input.lastTradeAt != null && input.now - input.lastTradeAt >= NO_FILL_ALERT_MS_V1)
+    active.push(
+      Object.freeze({
+        id: 'no-fill',
+        timestamp: input.lastTradeAt,
+        severity: 'WARNING' as const,
+        source: 'EXECUTION',
+        message: `The bot is running but had no fill for ${Math.floor((input.now - input.lastTradeAt) / 60_000)} minutes. Current Action shows what it waits for.`,
+        code: 'NO_RECENT_FILL',
+        active: true,
+      }),
+    );
   if (!input.connected || input.degraded)
     active.push(
       Object.freeze({
@@ -748,6 +817,11 @@ export type trading_decision_display_v1 = Readonly<{
   actionPlan?: Readonly<
     Record<'BUY' | 'SELL', Readonly<{ eligible: boolean; reason: string; resting?: boolean }>>
   >;
+  exitCoverage?: Readonly<{
+    POSITION_QTY: number;
+    UNCOVERED_INVENTORY_QTY: number;
+    uncoveredBelowMinimum: boolean;
+  }> | null;
   recoveryStatus: 'NOT_REQUIRED' | 'REFRESHING' | 'RECONCILIATION_REQUIRED' | 'TERMINAL';
 }>;
 

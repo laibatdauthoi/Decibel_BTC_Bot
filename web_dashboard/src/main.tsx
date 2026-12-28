@@ -44,7 +44,16 @@ import {
   type session_start_request_state_v1,
 } from './session_start_request_v1';
 import type { decibel_quote_size_assessment_v1 } from '../../src/decibel_dynamic_quote_size_v1.js';
-import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  StrictMode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '@fontsource/fredoka/latin-400.css';
@@ -58,6 +67,7 @@ import {
   formatSettingsSessionEtaV1,
   type session_volume_sample_v1,
   getOneSidedEntryV1,
+  getMissingProtectionV1,
   getActionWarningsV1,
   isUrgentAlertV1,
   getSessionStatusCodeV1,
@@ -381,6 +391,8 @@ export const OverviewView = (
     now: number;
     sessionObservedAt?: number | null;
     alerts?: readonly operator_alert_v1[];
+    /** The alert bell, shown next to the session share button. */
+    bell?: ReactNode;
   }>,
 ) => {
   const { openShare, preview } = useSessionSharePreviewV1();
@@ -559,7 +571,6 @@ export const OverviewView = (
     history?.allTimeNetPnlUsd ?? null,
     history?.lifetimeVolumeUsd ?? null,
   );
-  const allTimeShare = frameFresh ? getAllTimeShareCardV1(history, t.generatedAt) : null;
   const todayStart = Math.floor(props.now / 86400000) * 86400000;
   const shareEnabled =
     sessionFresh &&
@@ -735,6 +746,7 @@ export const OverviewView = (
               >
                 <ShareIcon />
               </button>
+              {props.bell}
             </div>
             {preview}
           </div>
@@ -758,20 +770,6 @@ export const OverviewView = (
         </div>
       </section>
       <section className="inventory-strip">
-        <button
-          type="button"
-          className="all-time-share"
-          aria-label="Share All-Time Card"
-          onClick={() => allTimeShare && openShare(allTimeShare.data, allTimeShare.rows)}
-          disabled={allTimeShare === null}
-          title={
-            allTimeShare === null
-              ? 'All-time Share Card: verified all-time figures are required'
-              : 'All-time Share Card: preview the all-time PNG'
-          }
-        >
-          <ShareIcon />
-        </button>
         <div>
           <small>TOTAL SESSIONS EXECUTED</small>
           <strong title="All persisted sessions that reached RUNNING, including the current session; failed starts excluded">
@@ -790,6 +788,20 @@ export const OverviewView = (
               : history?.lifetimeVolumeUsd == null
                 ? 'UNVERIFIED'
                 : formatNumber(history.lifetimeVolumeUsd, 2, '$')}
+          </strong>
+        </div>
+        <div>
+          <small>TODAY VOL (UTC)</small>
+          <strong title="All verified bot fills in the canonical ledger for the current UTC day; independent of session reset">
+            {!frameFresh
+              ? 'STALE'
+              : !history
+                ? 'UNVERIFIED'
+                : history.utcDayStart !== todayStart
+                  ? 'STALE'
+                  : history.volumeSinceUTCStartUsd === null
+                    ? 'UNVERIFIED'
+                    : formatNumber(history.volumeSinceUTCStartUsd, 2, '$')}
           </strong>
         </div>
         <div>
@@ -828,20 +840,6 @@ export const OverviewView = (
               : allTimeCost === null
                 ? 'UNVERIFIED'
                 : formatOperatorPnlV1(getCostPerMillionDisplayValueV1(allTimeCost))}
-          </strong>
-        </div>
-        <div>
-          <small>TODAY VOL (UTC)</small>
-          <strong title="All verified bot fills in the canonical ledger for the current UTC day; independent of session reset">
-            {!frameFresh
-              ? 'STALE'
-              : !history
-                ? 'UNVERIFIED'
-                : history.utcDayStart !== todayStart
-                  ? 'STALE'
-                  : history.volumeSinceUTCStartUsd === null
-                    ? 'UNVERIFIED'
-                    : formatNumber(history.volumeSinceUTCStartUsd, 2, '$')}
           </strong>
         </div>
       </section>
@@ -887,15 +885,22 @@ const AlertDrawer = (
 
 /** Blinks for an urgent alert until the drawer is opened; a new or returning one blinks again. */
 export const AlertBell = (
-  props: Readonly<{ alerts: readonly operator_alert_v1[]; open: boolean; onOpen: () => void }>,
+  props: Readonly<{
+    alerts: readonly operator_alert_v1[];
+    open: boolean;
+    onOpen: () => void;
+    /** Kept by the app: the bell is not mounted on the other tabs. */
+    seen: readonly string[];
+    setSeen: Dispatch<SetStateAction<readonly string[]>>;
+  }>,
 ) => {
-  const [seen, setSeen] = useState<readonly string[]>([]);
+  const { seen, setSeen } = props;
   const urgent = props.alerts.filter(isUrgentAlertV1).map((alert) => alert.id);
   const urgentKey = urgent.join('|');
   useEffect(() => {
     const ids = urgentKey === '' ? [] : urgentKey.split('|');
     setSeen((current) => (props.open ? ids : current.filter((id) => ids.includes(id))));
-  }, [urgentKey, props.open]);
+  }, [urgentKey, props.open, setSeen]);
   const critical = props.alerts.some(
     (alert) => alert.severity === 'CRITICAL' || alert.severity === 'ERROR',
   );
@@ -1799,6 +1804,42 @@ export const SettingsView = (
   );
 };
 
+/** The time at which a condition last became true; null while it is false. */
+function useConditionSinceV1(active: boolean, at: number | null): number | null {
+  const [since, setSince] = useState<number | null>(null);
+  const Latest = useRef(at);
+  Latest.current = at;
+  useEffect(() => setSince(active ? Latest.current : null), [active]);
+  return since;
+}
+
+/** The all-time card, in the bottom-right corner of every tab. */
+export const AllTimeShareButton = (props: Readonly<{ telemetry: Telemetry; fresh: boolean }>) => {
+  const { openShare, preview } = useSessionSharePreviewV1();
+  const card = props.fresh
+    ? getAllTimeShareCardV1(props.telemetry.overviewHistory, props.telemetry.generatedAt)
+    : null;
+  return (
+    <>
+      <button
+        type="button"
+        className="all-time-share"
+        aria-label="Share All-Time Card"
+        onClick={() => card && openShare(card.data, card.rows)}
+        disabled={card === null}
+        title={
+          card === null
+            ? 'All-time Share Card: verified all-time figures are required'
+            : 'All-time Share Card: preview the all-time PNG'
+        }
+      >
+        <ShareIcon />
+      </button>
+      {preview}
+    </>
+  );
+};
+
 const App = () => {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [connected, setConnected] = useState(false);
@@ -1813,6 +1854,10 @@ const App = () => {
   const [sessions, setSessions] = useState<ProductionSession[]>([]);
   const [sessionWarning, setSessionWarning] = useState<string | null>(null);
   const [alertDrawerOpen, setAlertDrawerOpen] = useState(false);
+  const [seenAlerts, setSeenAlerts] = useState<readonly string[]>([]);
+  const missing = getMissingProtectionV1(telemetry?.runtime ?? null);
+  const stopMissingSince = useConditionSinceV1(missing.stop, telemetry?.generatedAt ?? null);
+  const tpMissingSince = useConditionSinceV1(missing.tp, telemetry?.generatedAt ?? null);
   const refreshSettings = async (confirmed?: OperatorSettings): Promise<void> => {
     if (confirmed !== undefined) {
       setSettings((previous) => selectSavedSettingsV1(previous, parseSavedSettingsV1(confirmed)));
@@ -1971,6 +2016,15 @@ const App = () => {
     lastStartAttempt: session?.lastStartAttempt,
     admissionReadinessBlocker: telemetry.runtime.readiness.blockingReason,
     botAccess: telemetry.runtime.botAccess ?? null,
+    stopMissingSince,
+    tpMissingSince,
+    lastTradeAt:
+      session?.state === 'RUNNING' && session.activeSession?.startedAt != null
+        ? Math.max(
+            session.activeSession.startedAt,
+            ...telemetry.fills.map((fill) => fill.timestamp),
+          )
+        : null,
     gasEntryPaused:
       telemetry.runtime.tradingDecision?.detailedReasons?.includes('ENTRY_GAS_BALANCE_LOW') ===
         true ||
@@ -2014,10 +2068,9 @@ const App = () => {
           <WalletMenu />
         </div>
       </header>
-      <AlertBell
-        alerts={alerts.active}
-        open={alertDrawerOpen}
-        onOpen={() => setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))}
+      <AllTimeShareButton
+        telemetry={telemetry}
+        fresh={connected && now - telemetry.generatedAt <= DASHBOARD_FRESHNESS_MS_V1}
       />
       {alertDrawerOpen && (
         <AlertDrawer
@@ -2035,6 +2088,17 @@ const App = () => {
           now={now}
           sessionObservedAt={sessionObservedAt}
           alerts={alerts.active}
+          bell={
+            <AlertBell
+              alerts={alerts.active}
+              open={alertDrawerOpen}
+              onOpen={() =>
+                setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))
+              }
+              seen={seenAlerts}
+              setSeen={setSeenAlerts}
+            />
+          }
         />
       ) : view === 'ACTIVITY' ? (
         <ActivityView telemetry={telemetry} sessions={sessions} />
