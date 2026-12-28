@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { decibel_amps_yesterday_v1 } from './decibel_amps_log_v1.js';
+import type { decibel_amps_last_day_v1 } from './decibel_amps_log_v1.js';
 
 /** One slow endpoint must not hold back the whole account window for longer than this. */
 const READ_TIMEOUT_MS = 6_000;
@@ -61,7 +61,7 @@ export type decibel_account_stats_v1 = Readonly<{
   /** AMPs multiplier of BTC/USD now; 1 without a boost. */
   btcBoost: number | null;
   /** Measured by the bot, see decibel_amps_log_v1. */
-  ampsYesterday?: decibel_amps_yesterday_v1;
+  ampsLastDay?: decibel_amps_last_day_v1 | null;
 }>;
 
 type stats_request_v1 = Readonly<{

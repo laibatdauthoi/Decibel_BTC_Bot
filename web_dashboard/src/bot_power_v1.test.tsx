@@ -71,12 +71,12 @@ describe('Account status', () => {
     pnl: { '24h': -2, '7d': null, '30d': 3 },
     totalUsers: 12_000,
     btcBoost: 1,
-    ampsYesterday: { from: '2026-12-27', to: '2026-12-27', amps: 12.5, streak: 8 },
+    ampsLastDay: { from: '2026-12-27', to: '2026-12-27', amps: 12.5, streak: 8 },
   };
   const show = (value: decibel_account_stats_v1) =>
     renderToStaticMarkup(<AccountStatusView stats={value} onShare={() => undefined} />);
 
-  it('shows the figures, the AMPs of yesterday and what Decibel did not answer', () => {
+  it('shows the figures, the AMPs of the last day and what Decibel did not answer', () => {
     const markup = show(stats);
     for (const text of [
       'NOT YET',
@@ -85,17 +85,20 @@ describe('Account status', () => {
       '4 DAYS',
       '-$2.00',
       'UNKNOWN',
-      '<small>27/12</small>',
+      '<small>27/12/2026</small>',
       '+12.5',
       '+8',
     ])
       expect(markup).toContain(text);
     const missed = { from: '2026-12-25', to: '2026-12-27', amps: 30, streak: null };
-    expect(show({ ...stats, ampsYesterday: missed })).toContain('<small>25/12 - 27/12</small>');
-    const [group] = getAccountStatusGroupsV1({ ...stats, ampsYesterday: missed });
-    expect(group.card!.rows).toContainEqual(['AMPs from 25/12 - 27/12', '+30']);
+    expect(show({ ...stats, ampsLastDay: missed })).toContain('<small>25/12 - 27/12/2026</small>');
+    const newYear = { ...missed, from: '2026-12-31', to: '2027-01-01' };
+    expect(show({ ...stats, ampsLastDay: newYear })).toContain('31/12/2026 - 01/01/2027');
+    expect(show({ ...stats, ampsLastDay: null })).toContain('NO DATA YET');
+    const [group] = getAccountStatusGroupsV1({ ...stats, ampsLastDay: missed });
+    expect(group.card!.rows).toContainEqual(['AMPs from 25/12 - 27/12/2026', '+30']);
     const [complete] = getAccountStatusGroupsV1(stats);
-    expect(complete?.card?.rows).toContainEqual(['Streak AMPs from 27/12', '+8']);
+    expect(complete?.card?.rows).toContainEqual(['Streak AMPs from 27/12/2026', '+8']);
   });
 
   it('takes the streak of today from the days Decibel counted', () => {

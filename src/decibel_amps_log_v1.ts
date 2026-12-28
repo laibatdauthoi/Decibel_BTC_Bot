@@ -34,12 +34,13 @@ const toDate = (at: number): string => new Date(at).toISOString().slice(0, 10);
 const getUpdateDate = (at: number): string => toDate(at - DAILY_UPDATE_MS);
 const getDayBefore = (date: string): string => toDate(Date.parse(date) - DAY_MS);
 
-/** AMPs of the last update; the figures are null while the bot has not measured it. */
-export type decibel_amps_yesterday_v1 = Readonly<{
+/** AMPs of the last update that added some. */
+export type decibel_amps_last_day_v1 = Readonly<{
   /** First and last UTC day they were earned on; the same day unless updates were missed. */
   from: string;
   to: string;
-  amps: number | null;
+  amps: number;
+  /** Null when only the total was recorded before it. */
   streak: number | null;
 }>;
 
@@ -108,15 +109,16 @@ export class decibel_amps_log_v1 {
     this.log = next;
   }
 
-  public getYesterday(now: number): decibel_amps_yesterday_v1 {
-    const date = getUpdateDate(now);
-    const day = this.log?.days.find((entry) => entry.date === date);
-    const to = getDayBefore(date);
+  /** The latest measured day, always before today; null until the bot has seen one update. */
+  public getLastDay(): decibel_amps_last_day_v1 | null {
+    const day = this.log?.days[0];
+    if (day === undefined) return null;
+    const to = getDayBefore(day.date);
     return Object.freeze({
-      from: day?.from ?? to,
+      from: day.from ?? to,
       to,
-      amps: day?.amps ?? null,
-      streak: day?.streak ?? null,
+      amps: day.amps,
+      streak: day.streak ?? null,
     });
   }
 }

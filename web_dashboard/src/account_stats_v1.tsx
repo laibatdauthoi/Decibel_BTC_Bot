@@ -12,8 +12,14 @@ const formatUsd = (value: number, signed = false): string =>
     maximumFractionDigits: 2,
   })}`;
 const formatTier = (name: string): string => name.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase();
-/** 2026-12-27 as 27/12. */
-const formatDay = (date: string): string => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+/** 2026-12-27 as 27/12/2026. */
+const formatDay = (date: string): string => date.split('-').reverse().join('/');
+/** 25/12 - 27/12/2026; the first year only when it is another one. */
+const formatDays = (from: string, to: string): string => {
+  if (from === to) return formatDay(to);
+  const first = formatDay(from);
+  return `${from.slice(0, 4) === to.slice(0, 4) ? first.slice(0, 5) : first} - ${formatDay(to)}`;
+};
 const toUtcDate = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
 export type account_status_row_v1 = Readonly<{
@@ -21,7 +27,7 @@ export type account_status_row_v1 = Readonly<{
   /** Null while Decibel did not answer. */
   value: string | null;
   tone?: number | null;
-  /** Second line under the label. */
+  /** Goes on after the label, on a new line when there is no room. */
   detail?: string;
   /** Drawn in the colour of the main figures. */
   highlight?: boolean;
@@ -78,26 +84,25 @@ export function getAccountStatusGroupsV1(
   const nextTier = tier?.tiers.find((entry) => entry.progress < 100);
   // Decibel's own list of counted days decides, not the volume seen by the bot.
   const todayDone = streak?.qualifyingDates.includes(toUtcDate(observedAt)) === true;
-  const yesterday = stats.ampsYesterday;
-  const range =
-    yesterday === undefined
-      ? ''
-      : yesterday.from === yesterday.to
-        ? formatDay(yesterday.to)
-        : `${formatDay(yesterday.from)} - ${formatDay(yesterday.to)}`;
-  const yesterdayRow = (
-    label: string,
-    value: number | null | undefined,
-  ): account_status_row_v1 => ({
+  const lastDay = stats.ampsLastDay;
+  const range = lastDay ? formatDays(lastDay.from, lastDay.to) : '';
+  const lastDayHint = !lastDay
+    ? 'No day measured yet. Decibel adds AMPs once a day, at 10:00 in Vietnam; the first figure comes with the next update the bot sees.'
+    : `AMPs earned on ${range}, added by Decibel at 10:00 in Vietnam the day after.${
+        lastDay.from === lastDay.to
+          ? ''
+          : ' The bot was off for some updates, so these days are counted together.'
+      }`;
+  const lastDayRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
     label,
-    value: present(value, (known) => `+${format(known)}`) ?? '-',
+    value: present(value, (known) => `+${format(known)}`) ?? 'NO DATA YET',
     detail: range,
     highlight: value != null,
-    hint: 'Measured by the bot at the daily AMPs update of Decibel. More than one date: the bot was off for the updates between them.',
+    hint: lastDayHint,
   });
-  const yesterdayRows = [
-    yesterdayRow('AMPs from', yesterday?.amps),
-    yesterdayRow('Streak AMPs from', yesterday?.streak),
+  const lastDayRows = [
+    lastDayRow('AMPs from', lastDay?.amps),
+    lastDayRow('Streak AMPs from', lastDay?.streak),
   ];
   const pnlRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
     label,
@@ -136,19 +141,19 @@ export function getAccountStatusGroupsV1(
       rows: [
         { label: 'Current streak', value: days, highlight: true },
         streakTotal,
-        ...yesterdayRows,
+        ...lastDayRows,
         {
           label: "Today's streak",
           value: present(streak, () => (todayDone ? 'DONE' : 'NOT YET')),
-          tone: todayDone ? 1 : null,
-          hint: `Read from the days Decibel has counted (UTC, a new day starts at 07:00 in Vietnam). Last one: ${
-            [...(streak?.qualifyingDates ?? [])].sort().at(-1) ?? 'none'
+          tone: todayDone ? 1 : -1,
+          hint: `A day counts from $500 of volume and starts at 07:00 in Vietnam. Last day Decibel counted: ${
+            present([...(streak?.qualifyingDates ?? [])].sort().at(-1), formatDay) ?? 'none'
           }.`,
         },
         {
           label: 'Days you can miss',
           value: present(streak?.graceDaysAvailable, (value) => format(value, 0)),
-          hint: 'Decibel calls them grace days: each one keeps the streak on a day that does not count. They are earned from the taker volume of 14 days.',
+          hint: 'Days you can stay under $500 of volume without losing the streak. 0: every day has to reach $500. Decibel calls them grace days and gives them for recent taker volume.',
         },
         rank,
         tierRow,
@@ -174,7 +179,7 @@ export function getAccountStatusGroupsV1(
         streakTotal,
         rank,
         tierRow,
-        ...yesterdayRows
+        ...lastDayRows
           .filter((row) => row.highlight)
           .map((row) => ({ ...row, label: `${row.label} ${range}` })),
       ]),
@@ -225,7 +230,12 @@ export const AccountStatusView = (
             <div key={row.label} className="account-row" title={row.hint}>
               <span>
                 {row.label}
-                {row.detail && <small>{row.detail}</small>}
+                {row.detail && (
+                  <>
+                    {' '}
+                    <small>{row.detail}</small>
+                  </>
+                )}
               </span>
               <b
                 className={

@@ -3816,11 +3816,9 @@ body:has(.settings-view:not([hidden])) {
 }
 
 .account-row small {
-  /* Next to the label, or under it in a narrow window. Out of its dotted line. */
-  display: inline-block;
-  margin-left: 6px;
-  color: #8f8d86;
-  font-size: 12px;
+  /* Reads on after the label, or under it in a narrow window. */
+  font-size: inherit;
+  white-space: nowrap;
 }
 
 @media (max-width: 980px) {

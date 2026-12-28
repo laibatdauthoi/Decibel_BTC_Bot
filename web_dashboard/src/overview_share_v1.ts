@@ -262,13 +262,13 @@ export async function createSessionSharePngV1(
     Context.font = '400 32px Fredoka, sans-serif';
     Context.fillText(`Snapshot: ${snapshot.slice(0, 16).replace('T', ' ')} UTC`, 48, 838);
   } else {
-    Context.font = '400 18px Fredoka, sans-serif';
+    Context.font = '400 25px Fredoka, sans-serif';
     Context.fillText(
       'Net trading cost uses canonical PnL after trading fees; funding and gas excluded.',
       48,
       800,
     );
-    Context.fillText('Snapshot: ' + snapshot, 48, 836);
+    Context.fillText('Snapshot: ' + snapshot, 48, 842);
   }
   const blob = await new Promise<Blob>((resolve, reject) =>
     Canvas.toBlob(

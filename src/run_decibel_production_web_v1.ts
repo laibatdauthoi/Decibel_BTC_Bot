@@ -1906,7 +1906,7 @@ export async function runDecibelProductionWebV1(
     accountStatsRead ??= readDecibelAccountStatsV1({ ...statsRequest, subaccount })
       .then((stats) => {
         recordAmps(stats.amps);
-        return { ...stats, ampsYesterday: AmpsLog.getYesterday(Date.now()) };
+        return { ...stats, ampsLastDay: AmpsLog.getLastDay() };
       })
       .finally(() => {
         accountStatsRead = null;
