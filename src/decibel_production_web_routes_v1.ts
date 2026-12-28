@@ -137,11 +137,10 @@ export type decibel_production_web_route_context_v1 = Readonly<{
     canSwitch: () => 'OK' | 'SESSION_ACTIVE' | 'OPEN_ORDERS' | 'DISABLED';
     switchNow: () => void;
   }>;
-  /** Turning the bot off from the dashboard; refused while anything still needs the bot. */
+  /** The automatic turn-off after a session. */
   botPower: Readonly<{
     power: decibel_bot_power_v1;
     readState: () => decibel_bot_power_state_v1;
-    turnOff: () => Promise<string | null>;
   }>;
   /** Decibel points, streak and PnL of this account; null when the wallet is not known. */
   readAccountStats: () => Promise<decibel_account_stats_v1 | null>;
@@ -182,7 +181,7 @@ async function handlePowerRequest(
   request: import('node:http').IncomingMessage,
   pathname: string,
 ): Promise<Readonly<{ status: number; body: unknown }>> {
-  const { power, readState, turnOff } = context.botPower;
+  const { power, readState } = context.botPower;
   const describe = () => ({
     ...power.getState(),
     blocker: getDecibelTurnOffBlockerV1(readState()),
@@ -200,12 +199,6 @@ async function handlePowerRequest(
   if (pathname === '/api/power/keep-on') {
     power.keepOn();
     return { status: 200, body: describe() };
-  }
-  if (pathname === '/api/power/off') {
-    const blocker = await turnOff();
-    return blocker === null
-      ? { status: 200, body: { turningOff: true } }
-      : { status: 409, body: { error: blocker } };
   }
   return { status: 404, body: { error: 'NOT_FOUND' } };
 }

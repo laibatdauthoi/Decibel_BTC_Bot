@@ -75,7 +75,6 @@ async function startBot(
     port,
     separate: options.separate,
   });
-  const turnedOff: string[] = [];
   const power = new decibel_bot_power_v1(
     join(mkdtempSync(join(tmpdir(), 'bots-power-')), 'power.json'),
   );
@@ -89,12 +88,6 @@ async function startBot(
     botPower: {
       power,
       readState,
-      turnOff: () =>
-        power.turnOff({
-          refreshAccount: () => Promise.resolve(),
-          readState,
-          stop: () => turnedOff.push(subaccount),
-        }),
     },
     web: { DECIBEL_PRODUCTION_WEB_HOST: '127.0.0.1', DECIBEL_PRODUCTION_WEB_PORT: port },
     environment: {},
@@ -124,7 +117,7 @@ async function startBot(
     getTelemetry: () => ({ bot: subaccount }),
   } as unknown as decibel_production_web_route_context_v1;
   Bots.register();
-  return { port, Bots, started, clients, turnedOff };
+  return { port, Bots, started, clients, power, readState };
 }
 
 describe('One dashboard for every running bot', () => {
@@ -167,33 +160,33 @@ describe('One dashboard for every running bot', () => {
     expect(Main.started).toEqual([]);
   });
 
-  it('turns off only the chosen bot, and none with a session', async () => {
+  it('sets the automatic turn-off of the chosen bot and starts no session while it turns off', async () => {
     const records = directory();
-    const Main = await startBot(records, MAIN, { separate: false, sessionActive: true });
+    const Main = await startBot(records, MAIN, { separate: false, sessionActive: false });
     const Sub = await startBot(records, SUB, { separate: true, sessionActive: false });
-    const post = (path: string, body = '{}') =>
-      send(Main.port, path, {
+    const post = (path: string, body: string) =>
+      send(Main.port, `/api/bots/${SUB}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
       });
-    expect((await send(Main.port, '/api/power/off')).status).toBe(405);
-    expect(await post('/api/power/off')).toEqual({
-      status: 409,
-      body: '{"error":"SESSION_ACTIVE"}',
-    });
-    expect(JSON.parse((await post('/api/power/auto', '{"enabled":true}')).body)).toEqual({
+    expect((await post('/power/auto', '{"enabled":"yes"}')).status).toBe(400);
+    expect(JSON.parse((await post('/power/auto', '{"enabled":true}')).body)).toEqual({
       autoOff: true,
       turnOffAt: null,
-      blocker: 'SESSION_ACTIVE',
+      blocker: null,
     });
-    expect((await post('/api/power/auto', '{"enabled":"yes"}')).status).toBe(400);
-    expect((await post(`/api/bots/${SUB}/power/off`)).status).toBe(200);
-    // No session can start between the answer and the stop.
-    expect((await post(`/api/bots/${SUB}/session/start`)).body).toContain('BOT_TURNING_OFF');
-    await vi.waitFor(() => expect(Sub.turnedOff).toEqual([SUB]));
+    expect(Main.power.getState().autoOff).toBe(false);
+    // No session can start between the decision and the stop.
+    const stop = vi.fn();
+    await Sub.power.turnOff({
+      refreshAccount: () => Promise.resolve(),
+      readState: Sub.readState,
+      stop,
+    });
+    expect((await post('/session/start', '{}')).body).toContain('BOT_TURNING_OFF');
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
     expect(Sub.started).toEqual([]);
-    expect(Main.turnedOff).toEqual([]);
   });
 
   it('streams events and releases the other bot when the page closes', async () => {

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AccountStatsView } from './account_stats_v1';
-import { AutoOffNotice, BotPowerPanel, isExpectedOffV1, type bot_power_v1 } from './bot_power_v1';
+import { AutoOffNotice, AutoOffSwitch, isExpectedOffV1, type bot_power_v1 } from './bot_power_v1';
 
 const power = (status: bot_power_v1['status']): bot_power_v1 => ({
   status,
@@ -11,24 +11,27 @@ const power = (status: bot_power_v1['status']): bot_power_v1 => ({
 });
 
 describe('Bot power', () => {
-  it('disables the button with the reason and hides the panel for an older bot', () => {
-    const blocked = renderToStaticMarkup(
-      <BotPowerPanel power={power({ autoOff: true, turnOffAt: null, blocker: 'POSITION_OPEN' })} />,
+  it('marks the current choice, and none before the bot answered', () => {
+    const show = (status: bot_power_v1['status']) =>
+      renderToStaticMarkup(<AutoOffSwitch power={power(status)} />);
+    expect(show({ autoOff: true, turnOffAt: null, blocker: null })).toMatch(
+      /aria-pressed="true"[^>]*>AFTER SESSION/,
     );
-    expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*A position is open/);
-    expect(blocked).toContain('checked=""');
-    expect(renderToStaticMarkup(<BotPowerPanel power={power(null)} />)).toBe('');
+    expect(show({ autoOff: false, turnOffAt: null, blocker: null })).toMatch(
+      /aria-pressed="true"[^>]*>OFF/,
+    );
+    expect(show(null).match(/disabled=""/g)).toHaveLength(2);
+    expect(show(null)).not.toContain('aria-pressed="true"');
   });
 
-  it('shows the countdown and tells a planned turn-off from a lost bot', () => {
+  it('shows the countdown and tells an automatic turn-off from a lost bot', () => {
     const status = { autoOff: true, turnOffAt: 200_000, blocker: null };
     expect(renderToStaticMarkup(<AutoOffNotice power={power(status)} now={75_000} />)).toContain(
       'TURNS OFF IN 2:05',
     );
-    expect(isExpectedOffV1(status, false, 199_000)).toBe(true);
-    expect(isExpectedOffV1(status, false, 100_000)).toBe(false);
-    expect(isExpectedOffV1({ ...status, turnOffAt: null }, false, 300_000)).toBe(false);
-    expect(isExpectedOffV1(null, true, 0)).toBe(true);
+    expect(isExpectedOffV1(status, 199_000)).toBe(true);
+    expect(isExpectedOffV1(status, 100_000)).toBe(false);
+    expect(isExpectedOffV1({ ...status, turnOffAt: null }, 300_000)).toBe(false);
   });
 });
 

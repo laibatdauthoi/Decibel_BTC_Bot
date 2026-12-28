@@ -3630,33 +3630,13 @@ body:has(.settings-view:not([hidden])) {
   }
 }
 
-/* Turning the bot off: panel in Settings, countdown after a session, and the last page. */
-.bot-power {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  margin-top: 14px;
-  font-size: 13px;
-  font-weight: 500;
+/* Values such as "Up to" and "min" match the uppercase labels. */
+.summary-list strong,
+.settings-form .read-only-row b {
+  text-transform: uppercase;
 }
 
-.bot-power label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-
-.bot-power input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--surface-dark);
-}
-
-.bot-power > button,
+/* Turning the bot off after a session: countdown and the last page. */
 .auto-off-notice button {
   min-height: 36px;
   border: 1px solid var(--line);

@@ -7,7 +7,7 @@ import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1
 import { calculateDecibelPreferredEntrySizeUsdV1 } from '../../src/decibel_entry_size_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import { AccountStatsButton } from './account_stats_v1';
-import { AutoOffNotice, BotOffScreen, BotPowerPanel, useBotPowerV1 } from './bot_power_v1';
+import { AutoOffNotice, BotOffScreen, AutoOffSwitch, useBotPowerV1 } from './bot_power_v1';
 import { noticeLifetimeMsV1, useDismissNoticeV1 } from './notice_timing_v1';
 import {
   isPageHiddenV1,
@@ -1168,7 +1168,7 @@ export const SettingsView = (
     telemetryGeneratedAt: number;
     sessionTargetVolumeUsd: number | null;
     typicalVolumeRateUsdPerMs: number | null;
-    powerPanel?: ReactNode;
+    autoOffSwitch?: ReactNode;
     volumeSessionId: string | null;
     latestSessionStatus: ProductionSession['status'] | null;
     latestSessionId: string | null;
@@ -1478,14 +1478,7 @@ export const SettingsView = (
   const estimatedTime = formatSettingsSessionEtaV1({
     now: etaNow,
     startedAt: isRunning ? (props.session?.activeSession?.startedAt ?? null) : null,
-    // A running session keeps the target it was started with; the form is for the next one.
-    targetUsd: isRunning
-      ? (summary?.targetMakerVolumeUsd ?? null)
-      : volumeMode === 'UNTIL_LIMIT'
-        ? -1
-        : pending.targetVolume.trim() === ''
-          ? null
-          : Number(pending.targetVolume),
+    targetUsd: getSummaryValue('targetVolume') ?? -1,
     executedUsd:
       props.volumeSessionId === props.session?.activeSession?.sessionId
         ? props.sessionTargetVolumeUsd
@@ -1657,18 +1650,7 @@ export const SettingsView = (
                     : 'UNAVAILABLE'}
               </b>
             </div>
-            <div className="setting-row read-only-row">
-              <span
-                title={
-                  isRunning
-                    ? 'Time left for the running session at its average speed so far.'
-                    : 'Time to the target volume at the average speed of the last sessions.'
-                }
-              >
-                {isRunning ? 'TIME LEFT (THIS SESSION)' : 'ESTIMATED TIME'}
-              </span>
-              <b>{estimatedTime}</b>
-            </div>
+            {props.autoOffSwitch}
           </fieldset>
           <div className="settings-actions">
             <button
@@ -1789,16 +1771,24 @@ export const SettingsView = (
               </strong>
             </div>
             <div>
-              <span className="session-configuration-label">Quote Size</span>
-              <strong>DYNAMIC</strong>
-            </div>
-            <div>
               <span className="session-configuration-label">Entry Size</span>
               <strong>
                 {savedEntrySizeUsd === null
                   ? 'UNAVAILABLE'
                   : `${isRunning ? 'Up to ' : ''}${formatNumber(savedEntrySizeUsd, 2, '$')}`}
               </strong>
+            </div>
+            <div
+              title={
+                isRunning
+                  ? 'Time left at the average speed of this session.'
+                  : 'Time to the target volume at the average speed of the last sessions.'
+              }
+            >
+              <span className="session-configuration-label">
+                {isRunning ? 'Time Left' : 'Estimated Time'}
+              </span>
+              <strong>{estimatedTime}</strong>
             </div>
           </div>
           <>
@@ -1825,7 +1815,6 @@ export const SettingsView = (
               />
             )}
             {startRequest.notice && <p role="status">{startRequest.notice}</p>}
-            {props.powerPanel}
           </>
         </aside>
       </div>
@@ -2140,7 +2129,7 @@ const App = () => {
         sessionTargetVolumeUsd={telemetry.volume.totalExecutedVolumeUsd ?? null}
         volumeSessionId={telemetry.runtime.executionSessionId}
         typicalVolumeRateUsdPerMs={getTypicalVolumeRateV1(sessions)}
-        powerPanel={<BotPowerPanel power={power} />}
+        autoOffSwitch={<AutoOffSwitch power={power} />}
         latestSessionStatus={sessions[0]?.status ?? null}
         latestSessionId={sessions[0]?.sessionId ?? null}
         maximumEffectiveLeverage={telemetry.account.effectiveLeverage}

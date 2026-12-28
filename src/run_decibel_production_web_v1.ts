@@ -1931,7 +1931,7 @@ export async function runDecibelProductionWebV1(
             }, 300);
           },
         },
-        botPower: { power: BotPower, readState: readPowerState, turnOff: turnBotOff },
+        botPower: { power: BotPower, readState: readPowerState },
         readAccountStats,
       },
       request,

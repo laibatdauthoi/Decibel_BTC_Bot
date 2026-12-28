@@ -415,7 +415,7 @@ describe('Settings draft, saved and active configuration', () => {
     Hooks.values[8] = startedAt + 2 * 3_600_000;
     const { html } = renderView(props);
     expect(html.match(/Up to \$315\.00/g)).toHaveLength(2);
-    expect(html).toContain('TIME LEFT (THIS SESSION)');
+    expect(html).toContain('Time Left');
     expect(html).toContain('~ 2 h');
     expect(html).not.toContain('UNAVAILABLE');
   });
@@ -529,7 +529,7 @@ describe('Settings draft, saved and active configuration', () => {
   });
 });
 
-it('scopes Session Configuration uppercase to its eight labels and preserves values', () => {
+it('scopes Session Configuration uppercase to its labels and preserves values', () => {
   const { html } = renderView(createProps());
   const labels = [
     ...html.matchAll(/<span class="session-configuration-label">([^<]+)<\/span>/g),
@@ -541,8 +541,7 @@ it('scopes Session Configuration uppercase to its eight labels and preserves val
     'Capital',
     'Max Loss',
     'Volume',
-    'Quote Size',
     'Entry Size',
+    'Estimated Time',
   ]);
-  expect(html).toContain('<strong>DYNAMIC</strong>');
 });

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { botApiPathV1 } from './bot_switcher_v1';
-import { ConfirmDialog } from './confirm_dialog_v1';
 import { isPageHiddenV1, usePageVisibilityV1 } from './page_visibility_v1';
 
 export type bot_power_status_v1 = Readonly<{
@@ -12,35 +11,15 @@ export type bot_power_status_v1 = Readonly<{
 export type bot_power_v1 = Readonly<{
   /** Null until the bot answered (a bot of an older version never does). */
   status: bot_power_status_v1 | null;
-  /** The bot was turned off, by the operator or by itself. */
+  /** The bot turned itself off after a session. */
   off: boolean;
   error: string | null;
-  send: (action: 'auto' | 'keep-on' | 'off', body?: Readonly<Record<string, unknown>>) => void;
+  send: (action: 'auto' | 'keep-on', body?: Readonly<Record<string, unknown>>) => void;
 }>;
 
-const BLOCKERS_V1: Readonly<Record<string, string>> = {
-  SESSION_ACTIVE: 'A session is running. End it first.',
-  SESSION_STARTING: 'A session is starting. End it first.',
-  ORDERS_UNRESOLVED: 'The bot is still confirming its last orders.',
-  ACCOUNT_NOT_VERIFIED: 'The bot is still reading the account.',
-  POSITION_OPEN: 'A position is open. The bot must stay on to close it.',
-  ORDERS_OPEN: 'Orders are still open on the venue.',
-};
-
-export function describeTurnOffBlockerV1(blocker: string): string {
-  return BLOCKERS_V1[blocker] ?? 'The bot could not be turned off. Try again.';
-}
-
-/** Whether a bot that no longer answers was turned off on purpose, not lost. */
-export function isExpectedOffV1(
-  status: bot_power_status_v1 | null,
-  requested: boolean,
-  now: number,
-): boolean {
-  return (
-    requested ||
-    (status?.autoOff === true && status.turnOffAt !== null && now >= status.turnOffAt - 10_000)
-  );
+/** Whether a bot that no longer answers turned itself off, and was not lost. */
+export function isExpectedOffV1(status: bot_power_status_v1 | null, now: number): boolean {
+  return status?.autoOff === true && status.turnOffAt !== null && now >= status.turnOffAt - 10_000;
 }
 
 export function useBotPowerV1(): bot_power_v1 {
@@ -48,7 +27,6 @@ export function useBotPowerV1(): bot_power_v1 {
   const [off, setOff] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const Status = useRef<bot_power_status_v1 | null>(null);
-  const Requested = useRef(false);
   const publish = (next: bot_power_status_v1): void => {
     Status.current = next;
     setStatus(next);
@@ -59,13 +37,9 @@ export function useBotPowerV1(): bot_power_v1 {
       if (response.status === 404) return;
       if (!response.ok) throw new Error('BOT_NOT_ANSWERING');
       publish((await response.json()) as bot_power_status_v1);
-      setOff((current) => {
-        // Answering again after it was off: the bot was started again.
-        if (current) Requested.current = false;
-        return false;
-      });
+      setOff(false);
     } catch {
-      if (isExpectedOffV1(Status.current, Requested.current, Date.now())) setOff(true);
+      if (isExpectedOffV1(Status.current, Date.now())) setOff(true);
     }
   };
   useEffect(() => {
@@ -84,54 +58,39 @@ export function useBotPowerV1(): bot_power_v1 {
       body: JSON.stringify(body),
     })
       .then(async (response) => {
-        const result = (await response.json()) as { error?: string };
-        if (!response.ok) throw new Error(result.error ?? 'POWER_REQUEST_FAILED');
-        if (action === 'off') Requested.current = true;
-        else publish(result as unknown as bot_power_status_v1);
+        if (!response.ok) throw new Error('POWER_REQUEST_FAILED');
+        publish((await response.json()) as bot_power_status_v1);
       })
-      .catch((reason: unknown) =>
-        setError(describeTurnOffBlockerV1(reason instanceof Error ? reason.message : '')),
-      );
+      .catch(() => setError('NOT SAVED. TRY AGAIN.'));
   };
   return { status, off, error, send };
 }
 
-export const BotPowerPanel = (props: Readonly<{ power: bot_power_v1 }>) => {
-  const [confirming, setConfirming] = useState(false);
+/** Settings row; it applies at once, also to the running session. */
+export const AutoOffSwitch = (props: Readonly<{ power: bot_power_v1 }>) => {
   const { status, error, send } = props.power;
-  if (status === null) return null;
-  const blocker = status.blocker === null ? null : describeTurnOffBlockerV1(status.blocker);
   return (
-    <div className="bot-power">
-      <label title="Turns the bot off 5 minutes after a session ends, once no position and no order is left. On any doubt the bot stays on.">
-        <input
-          type="checkbox"
-          checked={status.autoOff}
-          onChange={(event) => send('auto', { enabled: event.target.checked })}
-        />
-        TURN OFF AFTER THE SESSION
-      </label>
-      <button
-        type="button"
-        disabled={blocker !== null}
-        title={blocker ?? 'Stops the bot program on this computer.'}
-        onClick={() => setConfirming(true)}
-      >
-        TURN OFF BOT
-      </button>
-      {error !== null && <p role="alert">{error}</p>}
-      {confirming && (
-        <ConfirmDialog
-          title="TURN OFF BOT"
-          message="Turn the bot off now? This page stops working until you start the bot again with npm run decibel:production."
-          confirmLabel="TURN OFF"
-          onConfirm={() => {
-            setConfirming(false);
-            send('off');
-          }}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+    <div className="volume-mode-field">
+      <span title="Turns the bot off 5 minutes after a session ends, once no position and no order is left. On any doubt the bot stays on.">
+        AUTO TURN OFF BOT
+      </span>
+      <div className="segmented-control">
+        {[false, true].map((enabled) => (
+          <button
+            key={String(enabled)}
+            type="button"
+            className={status?.autoOff === enabled ? 'active' : ''}
+            aria-pressed={status?.autoOff === enabled}
+            disabled={status === null}
+            onClick={() => {
+              if (status?.autoOff !== enabled) send('auto', { enabled });
+            }}
+          >
+            {enabled ? 'AFTER SESSION' : 'OFF'}
+          </button>
+        ))}
+      </div>
+      {error !== null && <small role="alert">{error}</small>}
     </div>
   );
 };

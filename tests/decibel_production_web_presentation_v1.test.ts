@@ -922,7 +922,6 @@ it('restores the minimal session summary using the existing typography and lifec
     'Capital',
     'Max Loss',
     'Volume',
-    'Quote Size',
     'Entry Size',
     '<SessionActionButton',
     '<SessionDuration',
