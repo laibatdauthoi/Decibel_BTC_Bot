@@ -87,6 +87,8 @@ export function getAccountStatusGroupsV1(
   const todayDone = streak?.qualifyingDates.includes(toUtcDate(observedAt)) === true;
   const lastDay = stats.ampsLastDay;
   const range = lastDay ? formatDays(lastDay.from, lastDay.to) : '';
+  // An older figure keeps its date: it is not what the last 24 hours brought.
+  const period = !lastDay || lastDay.isLast24h ? 'last 24h' : `from ${range}`;
   const lastDayHint = !lastDay
     ? 'No day measured yet. Decibel adds AMPs once a day, at 10:00 in Vietnam; the first figure comes with the next update the bot sees.'
     : `AMPs earned on ${range}, added by Decibel at 10:00 in Vietnam the day after.${
@@ -97,13 +99,13 @@ export function getAccountStatusGroupsV1(
   const lastDayRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
     label,
     value: present(value, (known) => `+${format(known)}`) ?? 'NO DATA YET',
-    detail: range,
+    detail: period,
     highlight: value != null,
     hint: lastDayHint,
   });
   const lastDayRows = [
-    lastDayRow('AMPs from', lastDay?.amps),
-    lastDayRow('Streak AMPs from', lastDay?.streak),
+    lastDayRow('Trading AMPs', lastDay?.trading),
+    lastDayRow('Streak AMPs', lastDay?.streak),
   ];
   const pnlRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
     label,
@@ -182,7 +184,7 @@ export function getAccountStatusGroupsV1(
         tierRow,
         ...lastDayRows
           .filter((row) => row.highlight)
-          .map((row) => ({ ...row, label: `${row.label} ${range}` })),
+          .map((row) => ({ ...row, label: `${row.label} ${period}` })),
       ]),
     },
     {

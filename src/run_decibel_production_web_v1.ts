@@ -1914,7 +1914,10 @@ export async function runDecibelProductionWebV1(
   const recordAmps = (amps: decibel_account_stats_v1['amps']): void => {
     if (amps === null) return;
     try {
-      AmpsLog.record(amps.total_amps, amps.streak_amps, Date.now());
+      AmpsLog.record(
+        { total: amps.total_amps, streak: amps.streak_amps, trading: amps.trading_amps },
+        Date.now(),
+      );
     } catch {
       console.error('DECIBEL_AMPS_LOG=WRITE_FAILED');
     }
@@ -1928,7 +1931,7 @@ export async function runDecibelProductionWebV1(
     accountStatsRead ??= readDecibelAccountStatsV1({ ...statsRequest, subaccount })
       .then((stats) => {
         recordAmps(stats.amps);
-        return { ...stats, ampsLastDay: AmpsLog.getLastDay() };
+        return { ...stats, ampsLastDay: AmpsLog.getLastDay(Date.now()) };
       })
       .finally(() => {
         accountStatsRead = null;
