@@ -9,8 +9,6 @@ const LogSchema = z.object({
   total: z.number(),
   /** Missing in files written before 2026-12-28, 13:00. */
   streakTotal: z.number().nullish(),
-  /** Missing in files written before the evening of 2026-12-28. */
-  tradingTotal: z.number().nullish(),
   /** Day of the last update the bot has looked at. */
   checked: z.string().nullish(),
   /** Set while updates were missed: the last one seen before them. */
@@ -21,7 +19,6 @@ const LogSchema = z.object({
       date: z.string(),
       amps: z.number(),
       streak: z.number().nullish(),
-      trading: z.number().nullish(),
       /** First day the AMPs were earned on, when updates before this one were missed. */
       from: z.string().nullish(),
     }),
@@ -37,18 +34,14 @@ const toDate = (at: number): string => new Date(at).toISOString().slice(0, 10);
 const getUpdateDate = (at: number): string => toDate(at - DAILY_UPDATE_MS);
 const getDayBefore = (date: string): string => toDate(Date.parse(date) - DAY_MS);
 
-type amps_totals_v1 = Readonly<{ total: number; streak: number; trading: number }>;
-
 /** AMPs of the last update that added some. */
 export type decibel_amps_last_day_v1 = Readonly<{
   /** First and last UTC day they were earned on; the same day unless updates were missed. */
   from: string;
   to: string;
-  /** The two parts are null when the file did not hold their total before the update. */
-  trading: number | null;
+  amps: number;
+  /** Null when only the total was recorded before it. */
   streak: number | null;
-  /** One day, added by the latest daily update: the figure of the last 24 hours. */
-  isLast24h: boolean;
 }>;
 
 /**
@@ -66,11 +59,8 @@ export class decibel_amps_log_v1 {
     this.log = readLog(path, owner);
   }
 
-  public record(
-    { total, streak: streakTotal, trading: tradingTotal }: amps_totals_v1,
-    now: number,
-  ): void {
-    if (![total, streakTotal, tradingTotal].every(Number.isFinite)) return;
+  public record(total: number, streakTotal: number, now: number): void {
+    if (!Number.isFinite(total) || !Number.isFinite(streakTotal)) return;
     const previous = this.log;
     const date = getUpdateDate(now);
     const checked =
@@ -79,22 +69,17 @@ export class decibel_amps_log_v1 {
       previous !== null &&
       previous.checked === date &&
       previous.total === total &&
-      previous.streakTotal === streakTotal &&
-      previous.tradingTotal === tradingTotal
+      previous.streakTotal === streakTotal
     )
       return;
     const missedAfter = previous?.missedAfter ?? (checked < getDayBefore(date) ? checked : null);
     const gain = previous === null ? 0 : total - previous.total;
     const days = previous?.days ?? [];
     const known = days.find((day) => day.date === date);
-    const getPartGain = (
-      value: number,
-      before: number | null | undefined,
-      part: 'streak' | 'trading',
-    ): number | null =>
-      before == null || (known !== undefined && known[part] == null)
+    const streakGain =
+      previous?.streakTotal == null || (known !== undefined && known.streak == null)
         ? null
-        : Math.max(0, value - before) + (known?.[part] ?? 0);
+        : Math.max(0, streakTotal - previous.streakTotal) + (known?.streak ?? 0);
     // A smaller total is a correction or a new season, not a gain.
     const gained = gain > 0;
     const next: amps_log_v1 = {
@@ -103,7 +88,6 @@ export class decibel_amps_log_v1 {
       trackedSince: previous?.trackedSince ?? now,
       total,
       streakTotal,
-      tradingTotal,
       checked: date,
       missedAfter: gained ? null : missedAfter,
       days: gained
@@ -111,8 +95,7 @@ export class decibel_amps_log_v1 {
             {
               date,
               amps: gain + (known?.amps ?? 0),
-              streak: getPartGain(streakTotal, previous?.streakTotal, 'streak'),
-              trading: getPartGain(tradingTotal, previous?.tradingTotal, 'trading'),
+              streak: streakGain,
               from: known?.from ?? missedAfter,
             },
             ...days.filter((day) => day.date !== date),
@@ -127,17 +110,15 @@ export class decibel_amps_log_v1 {
   }
 
   /** The latest measured day, always before today; null until the bot has seen one update. */
-  public getLastDay(now: number): decibel_amps_last_day_v1 | null {
+  public getLastDay(): decibel_amps_last_day_v1 | null {
     const day = this.log?.days[0];
     if (day === undefined) return null;
     const to = getDayBefore(day.date);
-    const from = day.from ?? to;
     return Object.freeze({
-      from,
+      from: day.from ?? to,
       to,
-      trading: day.trading ?? null,
+      amps: day.amps,
       streak: day.streak ?? null,
-      isLast24h: from === to && day.date === getUpdateDate(now),
     });
   }
 }

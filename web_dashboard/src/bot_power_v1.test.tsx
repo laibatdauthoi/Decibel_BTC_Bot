@@ -71,13 +71,7 @@ describe('Account status', () => {
     pnl: { '24h': -2, '7d': null, '30d': 3 },
     totalUsers: 12_000,
     btcBoost: 1,
-    ampsLastDay: {
-      from: '2026-12-27',
-      to: '2026-12-27',
-      trading: 12.5,
-      streak: 8,
-      isLast24h: true,
-    },
+    ampsLastDay: { from: '2026-12-27', to: '2026-12-27', amps: 12.5, streak: 8 },
   };
   const show = (value: decibel_account_stats_v1) =>
     renderToStaticMarkup(<AccountStatusView stats={value} onShare={() => undefined} />);
@@ -91,28 +85,20 @@ describe('Account status', () => {
       '4 DAYS',
       '-$2.00',
       'UNKNOWN',
-      'Trading AMPs <small>last 24h</small>',
+      '<small>27/12/2026</small>',
       '+12.5',
       '+8',
     ])
       expect(markup).toContain(text);
-    const missed = {
-      from: '2026-12-25',
-      to: '2026-12-27',
-      trading: 30,
-      streak: null,
-      isLast24h: false,
-    };
-    expect(show({ ...stats, ampsLastDay: missed })).toContain(
-      '<small>from 25/12 - 27/12/2026</small>',
-    );
+    const missed = { from: '2026-12-25', to: '2026-12-27', amps: 30, streak: null };
+    expect(show({ ...stats, ampsLastDay: missed })).toContain('<small>25/12 - 27/12/2026</small>');
     const newYear = { ...missed, from: '2026-12-31', to: '2027-01-01' };
     expect(show({ ...stats, ampsLastDay: newYear })).toContain('31/12/2026 - 01/01/2027');
     expect(show({ ...stats, ampsLastDay: null })).toContain('NO DATA YET');
     const [group] = getAccountStatusGroupsV1({ ...stats, ampsLastDay: missed });
-    expect(group.card!.rows).toContainEqual(['Trading AMPs from 25/12 - 27/12/2026', '+30']);
+    expect(group.card!.rows).toContainEqual(['AMPs from 25/12 - 27/12/2026', '+30']);
     const [complete] = getAccountStatusGroupsV1(stats);
-    expect(complete?.card?.rows).toContainEqual(['Streak AMPs last 24h', '+8']);
+    expect(complete?.card?.rows).toContainEqual(['Streak AMPs from 27/12/2026', '+8']);
   });
 
   it('takes the streak of today from the days Decibel counted', () => {
