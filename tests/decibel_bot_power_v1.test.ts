@@ -188,12 +188,16 @@ it('counts the AMPs received per day from the wallet total, per owner', () => {
   log.record(110, at(27));
   log.record(112.5, at(27));
   log.record(112.5, at(28));
+  // 09:59 in Vietnam still belongs to the update of the day before, 10:00 to the new one.
+  log.record(113, Date.UTC(2026, 11, 28, 2, 59));
+  log.record(114, Date.UTC(2026, 11, 28, 3));
   // A correction downwards is no gain, and the next gain counts from it.
   log.record(90, at(28));
   log.record(95, at(29));
   const days = [
     { date: '2026-12-29', amps: 5 },
-    { date: '2026-12-27', amps: 12.5 },
+    { date: '2026-12-28', amps: 1 },
+    { date: '2026-12-27', amps: 13 },
   ];
   expect(new decibel_amps_log_v1(path, '0x1').getGains()?.days).toEqual(days);
   expect(new decibel_amps_log_v1(path, '0x2').getGains()).toBeNull();

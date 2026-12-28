@@ -10,17 +10,19 @@ const LogSchema = z.object({
   days: z.array(z.object({ date: z.string(), amps: z.number() })),
 });
 const KEPT_DAYS = 60;
+/** Decibel adds the AMPs once a day at 03:00 UTC, 10:00 in Vietnam (operator, 2026-12-28). */
+const DAILY_UPDATE_MS = 3 * 60 * 60_000;
 
 export type decibel_amps_gains_v1 = Readonly<{
   trackedSince: number;
-  /** AMPs received per UTC day, newest first; days without any are left out. */
+  /** AMPs per daily update, newest first, by the date of that update; days without any are left out. */
   days: readonly Readonly<{ date: string; amps: number }>[];
 }>;
 
 /**
  * AMPs received per day, measured from the total of the wallet: Decibel refuses its own
- * per-day endpoint to the key of the bot (HTTP 403 on 2026-12-28). A gain counts on the day
- * the bot saw it, so what arrived while the bot was off counts on the next day it runs.
+ * per-day endpoint to the key of the bot (HTTP 403 on 2026-12-28). A gain counts for the
+ * latest update before the bot saw it, so several updates missed while the bot was off are one.
  */
 export class decibel_amps_log_v1 {
   private log: z.infer<typeof LogSchema> | null;
@@ -35,7 +37,7 @@ export class decibel_amps_log_v1 {
   public record(total: number, now: number): void {
     if (!Number.isFinite(total) || total === this.log?.total) return;
     const previous = this.log;
-    const date = new Date(now).toISOString().slice(0, 10);
+    const date = new Date(now - DAILY_UPDATE_MS).toISOString().slice(0, 10);
     const gain = previous === null ? 0 : total - previous.total;
     const days = previous?.days ?? [];
     const next = {

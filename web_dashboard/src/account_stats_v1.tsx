@@ -186,9 +186,9 @@ export const AccountStatusView = (
           {group.id === 'amps' && (
             <div
               className="account-days"
-              title="Counted by the bot from the wallet total, because Decibel does not give its key the list per day. What arrived while the bot was off counts on the next day it runs."
+              title="Counted by the bot from the wallet total, because Decibel does not give its key the list per day. Decibel adds AMPs once a day at 10:00 Vietnam time. Updates missed while the bot was off are counted together."
             >
-              <span>Received per day</span>
+              <span>Received per day (10:00 VN)</span>
               {gains === null ? (
                 <small>Starts after the next bot start.</small>
               ) : gains.days.length === 0 ? (
