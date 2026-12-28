@@ -1316,6 +1316,21 @@ describe('Alert history of the bell', () => {
     ]);
   });
 
+  it('lists a failed account read only when it lasted', () => {
+    const failed = {
+      ...event,
+      severity: 'WARN',
+      eventType: 'PRODUCTION_AUTHENTICATED_READ_TRANSIENT',
+    };
+    expect(buildOperatorAlertsV1({ ...base, events: [failed] }).recent).toEqual([]);
+    const { active } = buildOperatorAlertsV1({ ...base, degraded: true, events: [failed] });
+    const opened = trackAlertHistoryV1({ open: [], cleared: [] }, active, 1_000);
+    expect(trackAlertHistoryV1(opened, [], 20_000).cleared).toEqual([]);
+    expect(trackAlertHistoryV1(opened, [], 31_000).cleared).toMatchObject([
+      { code: 'TELEMETRY_DEGRADED', active: false },
+    ]);
+  });
+
   it('keeps an alert that ended, but not a brief one', () => {
     const gas = buildOperatorAlertsV1({ ...base, gasEntryPaused: true }).active;
     const opened = trackAlertHistoryV1({ open: [], cleared: [] }, gas, 1_000);

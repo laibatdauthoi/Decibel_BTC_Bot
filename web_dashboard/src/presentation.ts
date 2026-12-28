@@ -500,8 +500,13 @@ export function buildOperatorAlertsV1(
       }),
     );
   // Routine order steps are INFO; a word such as "reconciliation" in them is not an alert.
+  // A failed account read is retried within seconds. While it lasts, telemetry is degraded, and
+  // that alert reaches RECENT by itself after 30 seconds (trackAlertHistoryV1).
   const recent = input.events
-    .filter((event) => event.severity !== 'INFO')
+    .filter(
+      (event) =>
+        event.severity !== 'INFO' && event.eventType !== 'PRODUCTION_AUTHENTICATED_READ_TRANSIENT',
+    )
     .slice(0, MAX_RECENT_OPERATOR_ALERTS_V1)
     .map((event) =>
       Object.freeze({
