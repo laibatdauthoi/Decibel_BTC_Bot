@@ -2,6 +2,12 @@
  * HTTP routes of the production web runtime (moved out of run_decibel_production_web_v1.ts
  * on 2026-11-16; the route code is unchanged).
  */
+import {
+  getDecibelTurnOffBlockerV1,
+  type decibel_bot_power_state_v1,
+  type decibel_bot_power_v1,
+} from './decibel_bot_power_v1.js';
+import type { decibel_account_stats_v1 } from './decibel_account_stats_v1.js';
 import { readDecibelActivityHistoryV1 } from './decibel_activity_history_v1.js';
 import { checkDecibelWebRequestV1 } from './decibel_web_request_guard_v1.js';
 import {
@@ -131,6 +137,14 @@ export type decibel_production_web_route_context_v1 = Readonly<{
     canSwitch: () => 'OK' | 'SESSION_ACTIVE' | 'OPEN_ORDERS' | 'DISABLED';
     switchNow: () => void;
   }>;
+  /** Turning the bot off from the dashboard; refused while anything still needs the bot. */
+  botPower: Readonly<{
+    power: decibel_bot_power_v1;
+    readState: () => decibel_bot_power_state_v1;
+    turnOff: () => Promise<string | null>;
+  }>;
+  /** Decibel points, streak and PnL of this account; null when the wallet is not known. */
+  readAccountStats: () => Promise<decibel_account_stats_v1 | null>;
 }>;
 
 /**
@@ -161,6 +175,39 @@ async function checkSessionStartAuthorization(
   } catch {
     return { status: 503, error: 'BOT_AUTHORIZATION_UNAVAILABLE' };
   }
+}
+
+async function handlePowerRequest(
+  context: decibel_production_web_route_context_v1,
+  request: import('node:http').IncomingMessage,
+  pathname: string,
+): Promise<Readonly<{ status: number; body: unknown }>> {
+  const { power, readState, turnOff } = context.botPower;
+  const describe = () => ({
+    ...power.getState(),
+    blocker: getDecibelTurnOffBlockerV1(readState()),
+  });
+  if (pathname === '/api/power')
+    return request.method === 'GET'
+      ? { status: 200, body: describe() }
+      : { status: 405, body: { error: 'METHOD_NOT_ALLOWED' } };
+  if (request.method !== 'POST') return { status: 405, body: { error: 'METHOD_NOT_ALLOWED' } };
+  const body = await readJsonBody(request);
+  if (pathname === '/api/power/auto') {
+    power.setAutoOff(z.object({ enabled: z.boolean() }).strict().parse(body).enabled);
+    return { status: 200, body: describe() };
+  }
+  if (pathname === '/api/power/keep-on') {
+    power.keepOn();
+    return { status: 200, body: describe() };
+  }
+  if (pathname === '/api/power/off') {
+    const blocker = await turnOff();
+    return blocker === null
+      ? { status: 200, body: { turningOff: true } }
+      : { status: 409, body: { error: blocker } };
+  }
+  return { status: 404, body: { error: 'NOT_FOUND' } };
 }
 
 /** Fill evidence of ended sessions never changes: read it from the venue once per process. */
@@ -289,8 +336,30 @@ export function handleDecibelProductionWebRequestV1(
     })().catch(() => writeJson(response, 503, { error: 'ACTIVITY_HISTORY_UNAVAILABLE' }));
     return;
   }
+  if (pathname === '/api/power' || pathname.startsWith('/api/power/')) {
+    void handlePowerRequest(context, request, pathname)
+      .then((result) => writeJson(response, result.status, result.body))
+      .catch(() => writeJson(response, 400, { error: 'POWER_REQUEST_FAILED' }));
+    return;
+  }
+  if (pathname === '/api/account-stats') {
+    if (request.method !== 'GET') return writeJson(response, 405, { error: 'METHOD_NOT_ALLOWED' });
+    void context
+      .readAccountStats()
+      .then((stats) =>
+        stats === null
+          ? writeJson(response, 409, { error: 'WALLET_NOT_KNOWN' })
+          : writeJson(response, 200, stats),
+      )
+      .catch(() => writeJson(response, 503, { error: 'ACCOUNT_STATS_UNAVAILABLE' }));
+    return;
+  }
   if (pathname.startsWith('/api/session')) {
     const isStartRequest = request.method === 'POST' && pathname === '/api/session/start';
+    if (isStartRequest && !context.botPower.power.beginSessionStart()) {
+      request.resume();
+      return writeJson(response, 409, { error: 'BOT_TURNING_OFF' });
+    }
     if (isStartRequest) context.runtimeForensics.record('SESSION_START_HTTP_REQUEST');
     void (async () => {
       const body = request.method === 'POST' ? await readJsonBody(request) : null;
@@ -326,16 +395,20 @@ export function handleDecibelProductionWebRequestV1(
         });
       }
       writeJson(response, result.status, result.body);
-    })().catch((error: unknown) => {
-      if (isStartRequest)
-        context.runtimeForensics.record('SESSION_START_HTTP_RESPONSE', {
-          status: 400,
-          blocker: 'SESSION_REQUEST_PARSE_FAILED',
+    })()
+      .catch((error: unknown) => {
+        if (isStartRequest)
+          context.runtimeForensics.record('SESSION_START_HTTP_RESPONSE', {
+            status: 400,
+            blocker: 'SESSION_REQUEST_PARSE_FAILED',
+          });
+        writeJson(response, 400, {
+          error: error instanceof Error ? error.message : 'SESSION_REQUEST_FAILED',
         });
-      writeJson(response, 400, {
-        error: error instanceof Error ? error.message : 'SESSION_REQUEST_FAILED',
+      })
+      .finally(() => {
+        if (isStartRequest) context.botPower.power.endSessionStart();
       });
-    });
     return;
   }
   if (pathname === '/api/operator-settings') {

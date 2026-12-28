@@ -1,0 +1,138 @@
+import { z } from 'zod';
+
+/** Volume a day needs to count for the streak: the operator's figure (2026-12-28). */
+export const DECIBEL_STREAK_DAILY_VOLUME_USD_V1 = 5_000;
+
+const AmpsSchema = z.object({
+  rank: z.number().nullish(),
+  total_amps: z.number(),
+  trading_amps: z.number(),
+  streak_amps: z.number(),
+  bonus_amps: z.number(),
+  referral_amps: z.number(),
+  vault_amps: z.number(),
+  realized_pnl: z.number(),
+});
+const DailySchema = z.object({
+  season: z.string(),
+  days: z.array(
+    z.object({
+      day_start_unix_ms: z.number(),
+      total_amps: z.number(),
+      trading_amps: z.number(),
+      streak_amps: z.number(),
+    }),
+  ),
+});
+const TierSchema = z.object({
+  current_tier: z.string().nullish(),
+  tiers: z.array(z.object({ name: z.string(), hz_threshold: z.number(), progress: z.number() })),
+});
+const StreakSchema = z.object({
+  currentStreak: z.number(),
+  streakAmpsEstimate: z.number(),
+  graceDaysAvailable: z.number(),
+  graceDaysUsed: z.number(),
+  qualifyingDates: z.array(z.string()),
+});
+const OverviewSchema = z.object({
+  perp_equity_balance: z.number(),
+  unrealized_pnl: z.number(),
+  realized_pnl: z.number().nullish(),
+  pnl_90d: z.number().nullish(),
+  volume: z.number().nullish(),
+});
+
+const ChartSchema = z.array(z.object({ timestamp: z.number(), data_points: z.number() }));
+export const DECIBEL_ACCOUNT_PNL_RANGES_V1 = ['24h', '7d', '30d', '90d'] as const;
+
+export type decibel_account_stats_v1 = Readonly<{
+  observedAt: number;
+  owner: string;
+  subaccount: string;
+  /** Each part is null when Decibel did not answer it. */
+  amps: Readonly<z.infer<typeof AmpsSchema>> | null;
+  daily: Readonly<z.infer<typeof DailySchema>> | null;
+  tier: Readonly<z.infer<typeof TierSchema>> | null;
+  streak: Readonly<z.infer<typeof StreakSchema>> | null;
+  overview: Readonly<z.infer<typeof OverviewSchema>> | null;
+  /** Realized PnL of the subaccount per range: the change of Decibel's cumulative series. */
+  pnl: Readonly<Record<(typeof DECIBEL_ACCOUNT_PNL_RANGES_V1)[number], number | null>>;
+  streakDailyVolumeUsd: number;
+}>;
+
+export function isDecibelAccountStatsCompleteV1(stats: decibel_account_stats_v1): boolean {
+  return (
+    [stats.amps, stats.daily, stats.tier, stats.streak, stats.overview].every(
+      (part) => part !== null,
+    ) && Object.values(stats.pnl).every((value) => value !== null)
+  );
+}
+
+/** Reads the public Decibel statistics of the wallet and of the subaccount in use. */
+export async function readDecibelAccountStatsV1(
+  input: Readonly<{
+    tradingHttpUrl: string;
+    owner: string;
+    subaccount: string;
+    apiKey?: string | undefined;
+    fetchImpl?: typeof fetch;
+    now?: () => number;
+  }>,
+): Promise<decibel_account_stats_v1> {
+  const read = async <value>(path: string, schema: z.ZodType<value>): Promise<value | null> => {
+    try {
+      const response = await (input.fetchImpl ?? fetch)(
+        `${input.tradingHttpUrl.replace(/\/+$/, '')}/api/v1/${path}`,
+        {
+          headers: input.apiKey ? { Authorization: `Bearer ${input.apiKey}` } : {},
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      if (!response.ok) return null;
+      const parsed = schema.safeParse(await response.json());
+      return parsed.success ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  };
+  const owner = encodeURIComponent(input.owner);
+  const account = encodeURIComponent(input.subaccount);
+  const readPnl = async (range: string): Promise<number | null> => {
+    const points = await read(
+      `portfolio_chart?account=${account}&range=${range}&data_type=pnl`,
+      ChartSchema,
+    );
+    if (points === null || points.length === 0) return null;
+    const sorted = [...points].sort((left, right) => left.timestamp - right.timestamp);
+    return sorted.at(-1)!.data_points - sorted[0]!.data_points;
+  };
+  const [amps, daily, tier, streak, overview, pnl] = await Promise.all([
+    read(`points/amps?owner=${owner}`, AmpsSchema),
+    read(`points/amps/daily?owner=${owner}&days=14`, DailySchema),
+    read(`points/tier?owner=${owner}`, TierSchema),
+    read(`streaks/account?owner=${owner}`, StreakSchema),
+    read(
+      `account_overviews?account=${account}&volume_window=30d&include_performance=true`,
+      OverviewSchema,
+    ),
+    Promise.all(DECIBEL_ACCOUNT_PNL_RANGES_V1.map(readPnl)),
+  ]);
+  return Object.freeze({
+    observedAt: (input.now ?? Date.now)(),
+    owner: input.owner,
+    subaccount: input.subaccount,
+    amps,
+    daily,
+    tier,
+    streak,
+    overview,
+    pnl: Object.freeze({
+      '24h': pnl[0] ?? null,
+      '7d': pnl[1] ?? null,
+      '30d': pnl[2] ?? null,
+      '90d': pnl[3] ?? null,
+    }),
+    streakDailyVolumeUsd: DECIBEL_STREAK_DAILY_VOLUME_USD_V1,
+  });
+}

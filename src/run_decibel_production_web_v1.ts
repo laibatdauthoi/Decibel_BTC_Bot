@@ -181,6 +181,13 @@ import {
   readDecibelEnvironmentExecutionModeV1,
 } from './decibel_persisted_execution_mode_v1.js';
 import { calculateDecibelSourceBuildFingerprintV1 } from './decibel_source_build_fingerprint_v1.js';
+import {
+  isDecibelAccountStatsCompleteV1,
+  readDecibelAccountStatsV1,
+  type decibel_account_stats_v1,
+} from './decibel_account_stats_v1.js';
+import { decibel_bot_power_v1, type decibel_bot_power_state_v1 } from './decibel_bot_power_v1.js';
+import { DECIBEL_MAINNET_ENDPOINTS_V1 } from './decibel_mainnet_endpoints_v1.js';
 
 const ProcessStartedAt = Date.now();
 const ProcessInstanceId =
@@ -1864,6 +1871,27 @@ export async function runDecibelProductionWebV1(
       console.error(`DECIBEL_RUNNING_BOT_RECORD=FAILED ACTION=${action}`);
     }
   };
+  const BotPower = new decibel_bot_power_v1(
+    `${web.DECIBEL_OPERATOR_SETTINGS_PATH.replace(/\.json$/, '')}_bot_power.json`,
+  );
+  // Read only when the operator opens the account window, then reused for five minutes.
+  let accountStats: decibel_account_stats_v1 | null = null;
+  const readAccountStats = async (): Promise<decibel_account_stats_v1 | null> => {
+    const owner = environment.DECIBEL_OWNER_ADDRESS?.trim();
+    const subaccount = environment.DECIBEL_SUBACCOUNT_ADDRESS?.trim();
+    if (!owner || !subaccount) return null;
+    if (accountStats !== null && Date.now() - accountStats.observedAt < 5 * 60_000)
+      return accountStats;
+    const stats = await readDecibelAccountStatsV1({
+      tradingHttpUrl: DECIBEL_MAINNET_ENDPOINTS_V1.tradingHttpUrl,
+      owner,
+      subaccount,
+      apiKey: environment.DECIBEL_NODE_API_KEY,
+    });
+    // An incomplete answer is shown but not kept, so opening the window again retries it.
+    if (isDecibelAccountStatsCompleteV1(stats)) accountStats = stats;
+    return stats;
+  };
   const Server = createServer((request, response) =>
     handleDecibelProductionWebRequestV1(
       {
@@ -1903,6 +1931,8 @@ export async function runDecibelProductionWebV1(
             }, 300);
           },
         },
+        botPower: { power: BotPower, readState: readPowerState, turnOff: turnBotOff },
+        readAccountStats,
       },
       request,
       response,
@@ -1910,6 +1940,29 @@ export async function runDecibelProductionWebV1(
   );
   let shutdownStarted = false;
   let gracefulShutdownCompleted = false;
+  const readPowerState = (): decibel_bot_power_state_v1 => {
+    const account = RuntimeSupervisor.getAuthenticatedEvidenceDiagnostics().ready
+      ? RuntimeSupervisor.getAuthenticatedSnapshot<authenticated_account_state>()
+      : null;
+    return {
+      sessionActive: SessionController.getState().activeSession !== null,
+      unresolvedOrders: TelemetryJournal.nonTerminal().length,
+      account:
+        account === null
+          ? null
+          : { positionBase: account.actualInventoryBase, openOrders: account.openOrders.length },
+      latestSession: SessionStore.list(1)[0] ?? null,
+    };
+  };
+  const turnBotOff = (): Promise<string | null> =>
+    BotPower.turnOff({
+      refreshAccount: refreshAuthenticatedComponents,
+      readState: readPowerState,
+      stop: () => {
+        console.log('DECIBEL_PRODUCTION_WEB=TURNED_OFF START_AGAIN="npm run decibel:production"');
+        stop();
+      },
+    });
   const stop = (): void => {
     if (shutdownStarted) return;
     shutdownStarted = true;
@@ -2227,6 +2280,10 @@ export async function runDecibelProductionWebV1(
         applyRetention,
       }),
     );
+    RuntimeSupervisor.scheduleRecurring('auto-turn-off', 5_000, async () => {
+      const activeSessionId = SessionController.getState().activeSession?.sessionId ?? null;
+      if (BotPower.tick(readPowerState(), activeSessionId, Date.now())) await turnBotOff();
+    });
     RuntimeSupervisor.scheduleRecurring('event-loop-telemetry', 30_000, () => {
       console.log(
         `DECIBEL_PRODUCTION_EVENT_LOOP_LAG_MS P50=${(EventLoopDelay.percentile(50) / 1_000_000).toFixed(3)} P95=${(EventLoopDelay.percentile(95) / 1_000_000).toFixed(3)} MAX=${(EventLoopDelay.max / 1_000_000).toFixed(3)}`,
