@@ -4,16 +4,16 @@ import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readDecibelAccountStatsV1 } from '../src/decibel_account_stats_v1.js';
-import { decibel_amps_log_v1 } from '../src/decibel_amps_log_v1.js';
+import { readDecibelAccountStatsV1 } from '../src/venue/decibel_account_stats_v1.js';
+import { decibel_amps_log_v1 } from '../src/venue/decibel_amps_log_v1.js';
 import {
   DECIBEL_AUTO_OFF_DELAY_MS_V1,
   decibel_bot_power_v1,
   getDecibelTurnOffBlockerV1,
   type decibel_bot_power_state_v1,
-} from '../src/decibel_bot_power_v1.js';
-import { buildDecibelCandidateAdverseSelectionEvidenceV1 } from '../src/decibel_candidate_adverse_evidence_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
+} from '../src/runtime/decibel_bot_power_v1.js';
+import { buildDecibelCandidateAdverseSelectionEvidenceV1 } from '../src/strategy/decibel_candidate_adverse_evidence_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
 
 let root = '';
 beforeEach(() => {

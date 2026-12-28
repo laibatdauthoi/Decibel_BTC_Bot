@@ -1,19 +1,19 @@
-import { reconcileAllDecibelAcknowledgedOrdersV1 } from '../src/decibel_production_web_telemetry_v1.js';
+import { reconcileAllDecibelAcknowledgedOrdersV1 } from '../src/dashboard/decibel_production_web_telemetry_v1.js';
 import {
   assessDecibelProtectiveRecoveryV1,
   assertDecibelExposureRecoveryCompleteV1,
   assertDecibelRecoveryIntentV1,
   getDecibelVerifiedCurrentPlaceOwnerV1,
-} from '../src/decibel_protective_recovery_admission_v1.js';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
-import { createDecibelMarketStructureV1 } from '../src/decibel_market_structure_v1.js';
+} from '../src/risk/decibel_protective_recovery_admission_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/strategy/decibel_strategy_policy_v1.js';
+import { createDecibelMarketStructureV1 } from '../src/strategy/decibel_market_structure_v1.js';
 import { makeDecibelActivityBaselineFixtureV1 } from './fixtures/decibel_activity_baseline_fixture_v1.js';
 import {
   assessDecibelEntryPhaseEconomicsV1,
   assessDecibelRestingEntryEconomicsV1,
   assessDecibelEntryReplacementEconomicsV1,
   calculateDecibelLifecycleCostBpsV1,
-} from '../src/decibel_smart_ladder_v1.js';
+} from '../src/strategy/decibel_smart_ladder_v1.js';
 import {
   constructDecibelProfitableTPPriceV1,
   constructDecibelAdaptiveTPPriceV1,
@@ -21,80 +21,80 @@ import {
   planDecibelPatientTPV1,
   getDecibelBreakEvenTPPriceV1,
   getDecibelTPPositionKeyV1,
-} from '../src/decibel_exit_economics_v1.js';
-import { deriveDecibelExitCoverageWorkflowV1 } from '../src/decibel_exit_coverage_workflow_v1.js';
+} from '../src/strategy/decibel_exit_economics_v1.js';
+import { deriveDecibelExitCoverageWorkflowV1 } from '../src/strategy/decibel_exit_coverage_workflow_v1.js';
 import {
   getDecibelRestingCoveragePriceV1,
   assessDecibelTPActionV1,
-} from '../src/decibel_order_action_v1.js';
-import { resolveDecibelAuthoritativeOrderEvidenceV1 } from '../src/decibel_authoritative_order_reconciliation_v1.js';
+} from '../src/execution/decibel_order_action_v1.js';
+import { resolveDecibelAuthoritativeOrderEvidenceV1 } from '../src/execution/decibel_authoritative_order_reconciliation_v1.js';
 import {
   decibel_external_production_executor_v1,
   type DecibelProductionWriteClientV1,
 } from '../src/decibel_external_production_executor_v1.js';
-import { validateDecibelFinalMakerAdmissionV1 } from '../src/decibel_final_maker_admission_v1.js';
-import { getDecibelPositionReductionNotionalLimitV1 } from '../src/decibel_session_capacity_projection_v1.js';
-import { buildDecibelCandidateAdverseSelectionEvidenceV1 } from '../src/decibel_candidate_adverse_evidence_v1.js';
-import { readDecibelSessionCapacityProjectionV1 } from '../src/decibel_session_capacity_projection_v1.js';
-import { assembleDecibelCapacityCertificateV1 } from '../src/decibel_capacity_producers_v1.js';
+import { validateDecibelFinalMakerAdmissionV1 } from '../src/risk/decibel_final_maker_admission_v1.js';
+import { getDecibelPositionReductionNotionalLimitV1 } from '../src/session/decibel_session_capacity_projection_v1.js';
+import { buildDecibelCandidateAdverseSelectionEvidenceV1 } from '../src/strategy/decibel_candidate_adverse_evidence_v1.js';
+import { readDecibelSessionCapacityProjectionV1 } from '../src/session/decibel_session_capacity_projection_v1.js';
+import { assembleDecibelCapacityCertificateV1 } from '../src/risk/decibel_capacity_producers_v1.js';
 import {
   finalizeDecibelVerifiedSessionV1,
   convergeDecibelStartupRecoveryV1,
   assertDecibelSessionMutationOwnerV1,
-} from '../src/decibel_production_web_helpers_v1.js';
-import { decibel_runtime_supervisor_v1 } from '../src/decibel_runtime_supervisor_v1.js';
-import { decibel_raw_ws_bbo_store_v1 } from '../src/decibel_adverse_selection_evidence_v1.js';
+} from '../src/dashboard/decibel_production_web_helpers_v1.js';
+import { decibel_runtime_supervisor_v1 } from '../src/runtime/decibel_runtime_supervisor_v1.js';
+import { decibel_raw_ws_bbo_store_v1 } from '../src/strategy/decibel_adverse_selection_evidence_v1.js';
 import {
   normalizeDecibelTerminalOrderEvidenceV1,
   normalizeDecibelAuthenticatedOpenOrdersV1,
-} from '../src/decibel_production_live_state_source_v1.js';
-import { synchronizeDecibelSessionAccountingV1 } from '../src/decibel_session_accounting_v1.js';
-import { carryDecibelCycleDerivedFieldsV1 } from '../src/decibel_runtime_snapshot_owner_v1.js';
-import { decibel_production_session_controller_v1 } from '../src/decibel_production_session_controller_v1.js';
-import { decibel_production_session_store_v1 } from '../src/decibel_production_session_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
+import { synchronizeDecibelSessionAccountingV1 } from '../src/session/decibel_session_accounting_v1.js';
+import { carryDecibelCycleDerivedFieldsV1 } from '../src/runtime/decibel_runtime_snapshot_owner_v1.js';
+import { decibel_production_session_controller_v1 } from '../src/session/decibel_production_session_controller_v1.js';
+import { decibel_production_session_store_v1 } from '../src/session/decibel_production_session_v1.js';
 import {
   decibel_operator_settings_store_v1,
   deriveDecibelSessionTradingLimitsV1,
-} from '../src/decibel_operator_settings_v1.js';
+} from '../src/session/decibel_operator_settings_v1.js';
 import {
   evaluateTradingDecision,
   DECIBEL_EVIDENCE_FAILURE_STOP_AFTER_MS_V1,
-} from '../src/decibel_trading_decision_v1.js';
+} from '../src/strategy/decibel_trading_decision_v1.js';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calculateDecibelEntrySizeV1 } from '../src/decibel_entry_size_v1.js';
+import { calculateDecibelEntrySizeV1 } from '../src/strategy/decibel_entry_size_v1.js';
 import {
   getDecibelEntryReplacementBandBpsV1,
   getDecibelReentryPriceLimitV1,
   getDecibelEntryQuoteLimitsV1,
   getDecibelTPTargetNetBpsV1,
-} from '../src/decibel_volatility_targets_v1.js';
+} from '../src/strategy/decibel_volatility_targets_v1.js';
 
 import {
   applyDecibelActualFillTruthV1,
   createDecibelActualFillLedgerV1,
-} from '../src/decibel_actual_fill_truth_v1.js';
+} from '../src/execution/decibel_actual_fill_truth_v1.js';
 import {
   buildDecibelExecutionIntentV1,
   validateDecibelPlaceIntentV1,
   type execution_intent_v1,
-} from '../src/decibel_execution_intent_v1.js';
+} from '../src/execution/decibel_execution_intent_v1.js';
 import {
   calculateDecibelExitCoverageV1,
   evaluateDecibelAuthenticatedPassiveRecyclingV1,
   type decibel_recycling_action_v1,
-} from '../src/decibel_authenticated_passive_recycling_orchestrator_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
+} from '../src/strategy/decibel_authenticated_passive_recycling_orchestrator_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
 import {
   assertDecibelHTTPReadAllowedV1,
   enterDecibelHTTPReadBackoffV1,
   getDecibelHTTPReadBackoffUntilV1,
   resetDecibelHTTPReadBackoffForTestV1,
-} from '../src/decibel_http_read_backoff_v1.js';
-import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../src/decibel_btc_market_v1.js';
+} from '../src/venue/decibel_http_read_backoff_v1.js';
+import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../src/shared/decibel_btc_market_v1.js';
 import {
   decibel_production_live_orchestrator_v1,
   assertDecibelProductionControlLivenessV1,
@@ -110,16 +110,16 @@ import {
   isDecibelHttpRateLimitErrorV1,
   parseDecibelProductionLiveConfigurationV1,
   selectDecibelInventoryCrossingSafetyCancelV1,
-} from '../src/decibel_production_live_orchestrator_v1.js';
+} from '../src/execution/decibel_production_live_orchestrator_v1.js';
 import type {
   DecibelProductionLiveStateSourceV1,
   decibel_market_regime_bootstrap_v1,
   decibel_production_live_snapshot_v1,
-} from '../src/decibel_production_live_types_v1.js';
-import { wrapDecibelProductionLiveStateSourceV1 } from '../src/decibel_production_live_state_source_adapter_v1.js';
-import type { DecibelProductionExecutionExecutorV1 } from '../src/decibel_production_executor_handoff_v1.js';
-import { selectNewestDecibelRuntimeSnapshotV1 } from '../src/decibel_runtime_snapshot_owner_v1.js';
-import { classifyDecibelOperationalMarketRegimeV1 } from '../src/decibel_market_regime_v1.js';
+} from '../src/execution/decibel_production_live_types_v1.js';
+import { wrapDecibelProductionLiveStateSourceV1 } from '../src/execution/decibel_production_live_state_source_adapter_v1.js';
+import type { DecibelProductionExecutionExecutorV1 } from '../src/execution/decibel_production_executor_handoff_v1.js';
+import { selectNewestDecibelRuntimeSnapshotV1 } from '../src/runtime/decibel_runtime_snapshot_owner_v1.js';
+import { classifyDecibelOperationalMarketRegimeV1 } from '../src/strategy/decibel_market_regime_v1.js';
 import {
   isDecibelTransactionExpirationProvenV1,
   aggregateDecibelTradeHistoryFragmentsV1,
@@ -134,9 +134,9 @@ import {
   resolveDecibelAuthenticatedFlatCheckpointNeutralizationV1,
   validateDecibelProductionEconomicEvidenceV1,
   type DecibelProductionLiveAuthenticatedReaderV1,
-} from '../src/decibel_production_live_state_source_v1.js';
-import { execution_preflight_rejection_v1 } from '../src/decibel_execution_intent_v1.js';
-import { calculateDecibelRealizedPnlWindowsV1 } from '../src/decibel_pnl_tracker_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
+import { execution_preflight_rejection_v1 } from '../src/execution/decibel_execution_intent_v1.js';
+import { calculateDecibelRealizedPnlWindowsV1 } from '../src/session/decibel_pnl_tracker_v1.js';
 import {
   bootstrapDecibelProductionEconomicEvidenceV1,
   inspectDecibelAdverseEvidenceReadinessV1,
@@ -146,7 +146,7 @@ import {
   readDecibelProductionEconomicLkgReadinessV1,
   hydrateDecibelProductionEconomicEvidenceV1,
   refreshDecibelProductionEconomicEvidenceV1,
-} from '../src/decibel_production_economic_refresh_v1.js';
+} from '../src/strategy/decibel_production_economic_refresh_v1.js';
 import {
   DECIBEL_BOOTSTRAP_GAS_APT_V1,
   deriveAuthenticatedMakerFeeEvidenceV1,
@@ -291,8 +291,8 @@ function make(input?: {
   cancelTargetState?:
     'ORDER_OPEN' | 'FULL_FILL' | 'ORDER_CANCELLED' | 'CANCELLED_EXTERNALLY' | 'UNRESOLVED';
   regimeBootstrap?: decibel_market_regime_bootstrap_v1;
-  exchangeCandles?: () => readonly import('../src/decibel_exchange_candles_v1.js').decibel_exchange_candle_v1[];
-  trendCandles?: readonly import('../src/decibel_exchange_candles_v1.js').decibel_exchange_candle_v1[];
+  exchangeCandles?: () => readonly import('../src/venue/decibel_exchange_candles_v1.js').decibel_exchange_candle_v1[];
+  trendCandles?: readonly import('../src/venue/decibel_exchange_candles_v1.js').decibel_exchange_candle_v1[];
 }) {
   const journal = new decibel_execution_lifecycle_journal_v1(
     input?.journalPath ?? join(mkdtempSync(join(tmpdir(), 'decibel-live-')), 'journal.sqlite'),
@@ -16743,8 +16743,8 @@ import {
   mergeDecibelVenueReconciliationSnapshotV1,
   projectDecibelVenueDecisionSnapshotV1,
   assertDecibelVenueReconciliationFreshV1,
-} from '../src/decibel_venue_reconciliation_snapshot_v1.js';
-import { reconcileDecibelAcknowledgedTerminalOrdersV1 } from '../src/decibel_production_web_telemetry_v1.js';
+} from '../src/execution/decibel_venue_reconciliation_snapshot_v1.js';
+import { reconcileDecibelAcknowledgedTerminalOrdersV1 } from '../src/dashboard/decibel_production_web_telemetry_v1.js';
 
 describe('PID6812 capacity admission and ACK publication replay', () => {
   it.each(['ORDER_OPEN', 'PENDING'] as const)(

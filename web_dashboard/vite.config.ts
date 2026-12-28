@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import {
   calculateDashboardBuildInputsV1,
   writeDashboardBuildStampV1,
-} from '../src/decibel_dashboard_build_stamp_v1.mjs';
+} from '../src/dashboard/decibel_dashboard_build_stamp_v1.mjs';
 
 const ProjectRoot = resolve(import.meta.dirname, '..');
 let inputs = '';

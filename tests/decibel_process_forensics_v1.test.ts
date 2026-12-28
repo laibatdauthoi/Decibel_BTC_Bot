@@ -10,8 +10,8 @@ import {
   decibel_process_forensics_v1,
   decibel_rotating_log_v1,
   isDecibelProductionNodeRuntimeCompatibleV1,
-} from '../src/decibel_process_forensics_v1.js';
-import { calculateDecibelSourceBuildFingerprintV1 } from '../src/decibel_source_build_fingerprint_v1.js';
+} from '../src/runtime/decibel_process_forensics_v1.js';
+import { calculateDecibelSourceBuildFingerprintV1 } from '../src/runtime/decibel_source_build_fingerprint_v1.js';
 
 describe('production process forensics V1', () => {
   it('resolves the normal startup command to the local pinned-runtime launcher without starting it', () => {

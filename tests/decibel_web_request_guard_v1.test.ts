@@ -4,12 +4,12 @@ import { type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkDecibelWebRequestV1 } from '../src/decibel_web_request_guard_v1.js';
-import { decibel_dashboard_auth_v1 } from '../src/decibel_dashboard_auth_v1.js';
+import { checkDecibelWebRequestV1 } from '../src/dashboard/decibel_web_request_guard_v1.js';
+import { decibel_dashboard_auth_v1 } from '../src/dashboard/decibel_dashboard_auth_v1.js';
 import {
   handleDecibelProductionWebRequestV1,
   type decibel_production_web_route_context_v1,
-} from '../src/decibel_production_web_routes_v1.js';
+} from '../src/dashboard/decibel_production_web_routes_v1.js';
 
 const port = 4173;
 const base = {

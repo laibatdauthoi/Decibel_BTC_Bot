@@ -5,8 +5,8 @@ import {
   type share_option_v1,
 } from './share_preview_v1';
 import { FitFigures } from './fit_figures_v1';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1.js';
-import { calculateDecibelPreferredEntrySizeUsdV1 } from '../../src/decibel_entry_size_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/strategy/decibel_strategy_policy_v1.js';
+import { calculateDecibelPreferredEntrySizeUsdV1 } from '../../src/strategy/decibel_entry_size_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import {
   AUTO_OFF_ALERT_ID_V1,
@@ -27,14 +27,14 @@ import {
 const SETTINGS_SAVE_FAILED_NOTICE_V1 = 'Unable to confirm save; check settings and session status';
 import { buildSessionShareV1, SessionHistoryActions } from './activity_actions_v1';
 import { parseSavedSettingsV1, selectSavedSettingsV1 } from './settings_state_v1';
-import { validateSettingsCapitalMarginV1 } from '../../src/settings_capital_margin_v1';
+import { validateSettingsCapitalMarginV1 } from '../../src/risk/settings_capital_margin_v1';
 import {
   calculateSettingsMinimumMaxLossForDCAUsdV1,
   calculateSettingsMinimumMaxLossUsdV1,
   formatSettingsMinimumMaxLossUsdV1,
   isSettingsMaxLossBelowDCAFloorV1,
   isSettingsMaxLossBelowEntryFloorV1,
-} from '../../src/settings_max_loss_floor_v1';
+} from '../../src/risk/settings_max_loss_floor_v1';
 import {
   calculateOverviewCostPerMillionV1,
   getAllTimeShareCardV1,
@@ -45,7 +45,7 @@ import { selectNewerSnapshotV1 } from './snapshot_v1';
 import {
   mergeDecibelTelemetryActivityV1,
   type decibel_telemetry_activity_delta_v1,
-} from '../../src/decibel_telemetry_activity_delta_v1';
+} from '../../src/dashboard/decibel_telemetry_activity_delta_v1';
 import { BotSwitcher, botApiPathV1 } from './bot_switcher_v1';
 import { WalletMenu } from './wallet_panel_v1';
 import { AuthGate } from './auth_gate_v1';
@@ -54,13 +54,13 @@ import {
   renderSessionActionButtonV1 as SessionActionButton,
   hasConfirmedSessionEndV1,
 } from './session_action_button_v1';
-import type { decibel_session_start_attempt_v1 } from '../../src/decibel_session_control_diagnostics_v1';
+import type { decibel_session_start_attempt_v1 } from '../../src/session/decibel_session_control_diagnostics_v1';
 import {
   session_start_request_v1,
   getSessionStartButtonLabelV1,
   type session_start_request_state_v1,
 } from './session_start_request_v1';
-import type { decibel_quote_size_assessment_v1 } from '../../src/decibel_dynamic_quote_size_v1.js';
+import type { decibel_quote_size_assessment_v1 } from '../../src/risk/decibel_dynamic_quote_size_v1.js';
 import { StrictMode, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -106,7 +106,7 @@ import {
 import {
   isDecibelActiveSessionStatusV1,
   isDecibelUnresolvedIntentStatusV1,
-} from '../../src/decibel_lifecycle_statuses_v1';
+} from '../../src/execution/decibel_lifecycle_statuses_v1';
 import './styles.css';
 
 type Value = number | null;
@@ -145,7 +145,7 @@ type Telemetry = {
     executionLoopRunning: boolean;
     executionLoopHealthy?: boolean;
     positionSafety?: ReturnType<
-      typeof import('../../src/decibel_position_safety_status_v1.js').deriveDecibelPositionSafetyStatusV1
+      typeof import('../../src/risk/decibel_position_safety_status_v1.js').deriveDecibelPositionSafetyStatusV1
     >;
     executionSessionId: string | null;
     executionCycles: number;

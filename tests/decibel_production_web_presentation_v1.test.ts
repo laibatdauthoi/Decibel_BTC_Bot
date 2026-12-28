@@ -8,7 +8,7 @@ import {
   renderSessionActionButtonV1,
   hasConfirmedSessionEndV1,
 } from '../web_dashboard/src/session_action_button_v1.js';
-import { deriveDecibelSessionControlDiagnosticsV1 } from '../src/decibel_session_control_diagnostics_v1.js';
+import { deriveDecibelSessionControlDiagnosticsV1 } from '../src/session/decibel_session_control_diagnostics_v1.js';
 import {
   session_start_request_v1,
   getSessionStartButtonLabelV1,

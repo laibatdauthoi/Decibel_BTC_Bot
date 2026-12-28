@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/strategy/decibel_strategy_policy_v1.js';
 import {
   DECIBEL_RECONCILING_ESCALATION_MS_V1,
   classifyDecibelRuntimeConditionV1,
@@ -9,7 +9,7 @@ import {
   isDecibelEntryCapacityOnlyReasonV1,
   isDecibelEntryOnlyReasonV1,
   normalizeDecibelConditionCodeV1,
-} from '../src/decibel_runtime_condition_v1.js';
+} from '../src/runtime/decibel_runtime_condition_v1.js';
 
 describe('decibel runtime condition v1', () => {
   it.each([

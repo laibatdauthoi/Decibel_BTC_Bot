@@ -1,12 +1,12 @@
-import { normalizeDecibelVenueMarginTimestampV1 } from '../src/decibel_production_live_state_source_v1.js';
+import { normalizeDecibelVenueMarginTimestampV1 } from '../src/execution/decibel_production_live_state_source_v1.js';
 import { readFileSync } from 'node:fs';
-import { loadDecibelSdkRuntimeV1 } from '../src/decibel_sdk_runtime_v1.js';
+import { loadDecibelSdkRuntimeV1 } from '../src/venue/decibel_sdk_runtime_v1.js';
 import { describe, expect, it } from 'vitest';
 import {
   parseDecibelVenueMarginRulesV1,
   produceDecibelPostFillMarginV1,
   type capacity_venue_margin_rules_v1,
-} from '../src/decibel_capacity_producers_v1.js';
+} from '../src/risk/decibel_capacity_producers_v1.js';
 const rules: capacity_venue_margin_rules_v1 = {
   observedAt: 1000,
   ledgerVersion: '123',

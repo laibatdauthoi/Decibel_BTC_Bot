@@ -5,7 +5,7 @@ import {
   installDecibelProcessErrorPolicyV1,
   isDecibelGotNetworkErrorV1,
   isDecibelGotSettledCancelErrorV1,
-} from '../src/decibel_process_error_policy_v1.js';
+} from '../src/runtime/decibel_process_error_policy_v1.js';
 
 // The stack recorded when the bot exited on 2026-11-14.
 const gotError = () => {

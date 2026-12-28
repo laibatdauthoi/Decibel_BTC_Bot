@@ -5,8 +5,8 @@ import {
   runDecibelStrategyBacktestV1,
   scaleDecibelBacktestBpsV1,
   type decibel_backtest_bbo_v1,
-} from '../src/decibel_strategy_backtest_v1.js';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
+} from '../src/strategy/decibel_strategy_backtest_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/strategy/decibel_strategy_policy_v1.js';
 
 const start = 1_800_000_000_000;
 // Plain rules: no DCA or adverse steps unless a test turns them on.

@@ -16,11 +16,11 @@ import {
   resolveDecibelWalletPathsV1,
   writeDecibelSelectedSubaccountV1,
   type decibel_legacy_paths_v1,
-} from '../src/decibel_wallet_workspace_v1.js';
+} from '../src/wallet/decibel_wallet_workspace_v1.js';
 import {
   loadDecibelActivityBaselineV1,
   loadDecibelFreshActivityBaselineV1,
-} from '../src/decibel_production_live_state_source_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
 
 const OWNER = `0x${'ab'.repeat(32)}`;
 const OTHER = `0x${'cd'.repeat(32)}`;

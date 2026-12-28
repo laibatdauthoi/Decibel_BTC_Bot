@@ -3,9 +3,9 @@ import {
   calculateDecibelRiskCapacityV1,
   getDecibelHeldPositionCapBaseV1,
   type decibel_capacity_inputs_v1,
-} from '../src/decibel_risk_capacity_v1.js';
-import { calculateDecibelDynamicQuoteSizeV1 } from '../src/decibel_dynamic_quote_size_v1.js';
-import { deriveDecibelSessionTradingLimitsV1 } from '../src/decibel_operator_settings_v1.js';
+} from '../src/risk/decibel_risk_capacity_v1.js';
+import { calculateDecibelDynamicQuoteSizeV1 } from '../src/risk/decibel_dynamic_quote_size_v1.js';
+import { deriveDecibelSessionTradingLimitsV1 } from '../src/session/decibel_operator_settings_v1.js';
 
 const observations: decibel_capacity_inputs_v1 = {
   accountObservedAt: 10000,

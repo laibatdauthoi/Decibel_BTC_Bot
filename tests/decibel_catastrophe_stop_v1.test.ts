@@ -4,12 +4,12 @@ import {
   isDecibelOwnedCatastropheStopV1,
   planDecibelCatastropheStopV1,
   validateDecibelCatastropheStopV1,
-} from '../src/decibel_catastrophe_stop_v1.js';
+} from '../src/risk/decibel_catastrophe_stop_v1.js';
 import {
   deriveDecibelPositionStopStateV1,
   normalizeDecibelAuthenticatedOpenOrdersV1,
-} from '../src/decibel_production_live_state_source_v1.js';
-import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../src/decibel_btc_market_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
+import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../src/shared/decibel_btc_market_v1.js';
 
 const long = {
   positionBase: 0.00043,

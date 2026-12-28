@@ -12,9 +12,9 @@ import {
   createDecibelIdleRetentionV1,
   runDecibelRetentionV1,
   type decibel_retention_session_v1,
-} from '../src/decibel_data_retention_v1.js';
-import { trimDecibelRawWsBboFileV1 } from '../src/decibel_adverse_selection_evidence_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
+} from '../src/runtime/decibel_data_retention_v1.js';
+import { trimDecibelRawWsBboFileV1 } from '../src/strategy/decibel_adverse_selection_evidence_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
 
 const ended = (index: number): decibel_retention_session_v1 => ({
   sessionId: `ended-${index}`,

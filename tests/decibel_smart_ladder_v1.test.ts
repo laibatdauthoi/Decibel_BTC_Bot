@@ -7,7 +7,7 @@ import {
   DECIBEL_PRODUCTION_LIFECYCLE_COST_HYSTERESIS_BPS_V1,
   DECIBEL_PRODUCTION_NEUTRAL_INVENTORY_BAND_USD_V1,
   evaluateDecibelLifecycleCostAdmissionV1,
-} from '../src/decibel_smart_ladder_v1.js';
+} from '../src/strategy/decibel_smart_ladder_v1.js';
 
 describe('buildDecibelSmartLadderV1', () => {
   it('keeps replay and production admission identical for persisted shadow costs', () => {

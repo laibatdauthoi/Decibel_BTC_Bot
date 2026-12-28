@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createDecibelAgentKeystoreV1,
   resolveDecibelAgentKeystorePathV1,
-} from '../src/decibel_agent_keystore_v1.js';
+} from '../src/wallet/decibel_agent_keystore_v1.js';
 import {
   DECIBEL_BOT_ACCESS_ENTRY_PAUSE_MS_V1,
   DECIBEL_BOT_ACCESS_SESSION_MINIMUM_MS_V1,
   getDecibelBotAccessEntryBlockerV1,
-} from '../src/decibel_agent_delegation_v1.js';
-import { checkDecibelBotAuthorizationV1 } from '../src/decibel_executor_signer_v1.js';
+} from '../src/wallet/decibel_agent_delegation_v1.js';
+import { checkDecibelBotAuthorizationV1 } from '../src/execution/decibel_executor_signer_v1.js';
 import {
   DECIBEL_AGENT_GAS_WITHDRAW_PROBE_MAX_GAS_V1,
   handleDecibelWalletRequestV1,
@@ -19,11 +19,11 @@ import {
   readDecibelSubaccountsV1,
   resolveDecibelAgentGasWithdrawalAmountV1,
   sizeDecibelAgentGasWithdrawalMaxGasV1,
-} from '../src/decibel_wallet_routes_v1.js';
+} from '../src/wallet/decibel_wallet_routes_v1.js';
 import {
   readDecibelSelectedSubaccountV1,
   resolveDecibelWalletPathsV1,
-} from '../src/decibel_wallet_workspace_v1.js';
+} from '../src/wallet/decibel_wallet_workspace_v1.js';
 
 const OWNER = `0x${'aa'.repeat(32)}`;
 const OTHER = `0x${'bb'.repeat(32)}`;

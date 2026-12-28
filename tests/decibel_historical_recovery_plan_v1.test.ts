@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { planDecibelHistoricalFillRecoveryV1 } from '../src/decibel_authenticated_btc_activity_resync_v1.js';
+import { planDecibelHistoricalFillRecoveryV1 } from '../src/venue/decibel_authenticated_btc_activity_resync_v1.js';
 type recovery_input = Parameters<typeof planDecibelHistoricalFillRecoveryV1>[0];
 const input = JSON.parse(
   readFileSync(new URL('./fixtures/decibel_historical_recovery_v1.json', import.meta.url), 'utf8'),

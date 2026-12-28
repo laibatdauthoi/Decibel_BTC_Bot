@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { decibel_account_stats_v1 } from '../../src/decibel_account_stats_v1';
+import type { decibel_account_stats_v1 } from '../../src/venue/decibel_account_stats_v1';
 import { AccountStatusView, getAccountStatusGroupsV1 } from './account_stats_v1';
 import {
   AutoOffField,

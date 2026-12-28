@@ -7,16 +7,16 @@ import {
   applyDecibelRetentionPlanV1,
   planDecibelDataRetentionV1,
   readDecibelRetentionInputsV1,
-} from '../src/decibel_data_retention_v1.js';
+} from '../src/runtime/decibel_data_retention_v1.js';
 import {
   combineDecibelLifetimeTotalsV1,
   readDecibelOverviewLifetimeTotalsV1,
-} from '../src/decibel_lifetime_totals_v1.js';
-import { decibel_production_session_store_v1 } from '../src/decibel_production_session_v1.js';
+} from '../src/session/decibel_lifetime_totals_v1.js';
+import { decibel_production_session_store_v1 } from '../src/session/decibel_production_session_v1.js';
 import {
   calculateDecibelOverviewUTCVolumeV1,
   readDecibelOverviewSessionCountV1,
-} from '../src/decibel_overview_metrics_v1.js';
+} from '../src/dashboard/decibel_overview_metrics_v1.js';
 
 const expectSameTotals = (
   actual: ReturnType<typeof readDecibelOverviewLifetimeTotalsV1>,

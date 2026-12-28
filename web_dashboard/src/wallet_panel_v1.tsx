@@ -1,6 +1,6 @@
 import { AccountStatus, loadAccountStatsV1 } from './account_stats_v1';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/strategy/decibel_strategy_policy_v1';
 import { botApiPathV1 } from './bot_switcher_v1';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import {

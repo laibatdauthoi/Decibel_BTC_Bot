@@ -8,7 +8,7 @@ import {
   isDecibelActiveSessionStatusV1,
   isDecibelTerminalIntentStatusV1,
   isDecibelUnresolvedIntentStatusV1,
-} from '../src/decibel_lifecycle_statuses_v1.js';
+} from '../src/execution/decibel_lifecycle_statuses_v1.js';
 
 describe('decibel lifecycle statuses v1', () => {
   it('keeps the terminal list text identical to the original partial index', () => {

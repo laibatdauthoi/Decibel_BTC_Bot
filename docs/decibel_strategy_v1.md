@@ -1,7 +1,7 @@
 # Decibel strategy v1 (single specification)
 
 Status: current production behaviour, 2026-11-14. Every number below comes from
-`src/decibel_strategy_policy_v1.ts` (`DECIBEL_STRATEGY_POLICY_V1`). Change a value there and
+`src/strategy/decibel_strategy_policy_v1.ts` (`DECIBEL_STRATEGY_POLICY_V1`). Change a value there and
 update this page in the same commit.
 
 The bot is deterministic and never calls an AI model while trading. Every order passes the
@@ -202,7 +202,7 @@ dashboard; strategy waits such as `ENTRY_AGAINST_TREND` show as WAITING with the
 ## 10. Backtest
 
 `npm run decibel:backtest` replays recorded BBO rows (`data/decibel_production_raw_ws_bbo_v1.jsonl`,
-read only) through `src/decibel_strategy_backtest_v1.ts` with the policy above and prints one
+read only) through `src/strategy/decibel_strategy_backtest_v1.ts` with the policy above and prints one
 line per variant.
 
 ```text

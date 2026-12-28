@@ -1,4 +1,4 @@
-import type { decibel_capacity_evidence_v1 } from '../../src/decibel_risk_capacity_v1.js';
+import type { decibel_capacity_evidence_v1 } from '../../src/risk/decibel_risk_capacity_v1.js';
 /** Synthetic evidence only. No production source currently produces this certificate. */
 export const capacityFixture: decibel_capacity_evidence_v1 = {
   source: 'AUTHENTICATED_DEPTH_AND_EMPIRICAL_EXIT_STRESS_V1',

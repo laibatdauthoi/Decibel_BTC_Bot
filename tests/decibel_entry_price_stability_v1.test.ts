@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessDecibelEntryReplacementEconomicsV1 as assess } from '../src/decibel_smart_ladder_v1.js';
+import { assessDecibelEntryReplacementEconomicsV1 as assess } from '../src/strategy/decibel_smart_ladder_v1.js';
 
 const common = {
   side: 'SELL' as const,

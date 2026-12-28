@@ -3,7 +3,7 @@ import {
   DECIBEL_TERMINAL_MAX_LINE_V1,
   decibel_terminal_line_formatter_v1,
   formatDecibelTerminalLineV1,
-} from '../src/decibel_terminal_line_v1.js';
+} from '../src/runtime/decibel_terminal_line_v1.js';
 
 const NOW = new Date(2026, 10, 18, 9, 5, 7);
 

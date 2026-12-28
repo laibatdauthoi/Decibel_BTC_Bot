@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   parseDecibelSelectedLeverageV1,
   parseDecibelAccountFeeRatesV1,
-} from '../src/decibel_authenticated_http_reader_v1.js';
+} from '../src/venue/decibel_authenticated_http_reader_v1.js';
 import {
   getDecibelRiskEquityUsdV1,
   hasDecibelSecondaryCollateralV1,
-} from '../src/decibel_production_live_state_source_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
 
 describe('authenticated HTTP response parsers', () => {
   it('recovers exact BTC leverage while FLAT from a deleted position row', () => {

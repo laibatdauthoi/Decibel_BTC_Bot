@@ -5,7 +5,7 @@ import {
   decibel_line_redactor_v1,
   installDecibelConsoleRedactionV1,
   redactDecibelSecretsV1,
-} from '../src/decibel_secret_redaction_v1.js';
+} from '../src/shared/decibel_secret_redaction_v1.js';
 
 // Fake values only. They are never real credentials.
 const FAKE_PRIVATE_KEY = '0x' + 'ab'.repeat(32);

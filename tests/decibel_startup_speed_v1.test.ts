@@ -6,9 +6,9 @@ import {
   calculateDashboardBuildInputsV1,
   isDashboardBuildCurrentV1,
   writeDashboardBuildStampV1,
-} from '../src/decibel_dashboard_build_stamp_v1.mjs';
-import { DECIBEL_MAINNET_ENDPOINTS_V1 } from '../src/decibel_mainnet_endpoints_v1.js';
-import { loadDecibelSdkRuntimeV1 } from '../src/decibel_sdk_runtime_v1.js';
+} from '../src/dashboard/decibel_dashboard_build_stamp_v1.mjs';
+import { DECIBEL_MAINNET_ENDPOINTS_V1 } from '../src/shared/decibel_mainnet_endpoints_v1.js';
+import { loadDecibelSdkRuntimeV1 } from '../src/venue/decibel_sdk_runtime_v1.js';
 
 const roots: string[] = [];
 afterEach(() => {

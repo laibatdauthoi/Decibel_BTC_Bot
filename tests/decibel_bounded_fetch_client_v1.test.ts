@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDecibelBoundedFetchClientV1 } from '../src/decibel_bounded_fetch_client_v1.js';
+import { createDecibelBoundedFetchClientV1 } from '../src/venue/decibel_bounded_fetch_client_v1.js';
 
 describe('bounded production fetch client', () => {
   it('uses one native-fetch request with no internal retry', async () => {

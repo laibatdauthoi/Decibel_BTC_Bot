@@ -1,4 +1,4 @@
-import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../../src/decibel_btc_market_v1.js';
+import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../../src/shared/decibel_btc_market_v1.js';
 
 /** Synthetic test dependency; never a production recovery witness. */
 export function makeDecibelActivityBaselineFixtureV1() {

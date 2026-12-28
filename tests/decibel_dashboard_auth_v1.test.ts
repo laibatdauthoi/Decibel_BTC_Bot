@@ -11,7 +11,7 @@ import {
   handleDecibelAuthRequestV1,
   readDecibelDashboardAuthModeV1,
   readDecibelSessionCookieV1,
-} from '../src/decibel_dashboard_auth_v1.js';
+} from '../src/dashboard/decibel_dashboard_auth_v1.js';
 
 function makeWallet() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');

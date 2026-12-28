@@ -20,7 +20,7 @@ import {
   type decibel_backtest_bbo_v1,
   type decibel_backtest_config_v1,
   type decibel_backtest_result_v1,
-} from './decibel_strategy_backtest_v1.js';
+} from './strategy/decibel_strategy_backtest_v1.js';
 
 const DEFAULT_FILE = 'data/decibel_production_raw_ws_bbo_v1.jsonl';
 

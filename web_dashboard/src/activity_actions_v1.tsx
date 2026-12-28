@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import {
   ActivityHistorySchemaV1,
   type activity_history_v1,
-} from '../../src/decibel_activity_history_schema_v1';
+} from '../../src/dashboard/decibel_activity_history_schema_v1';
 import type { ProductionSession } from './main';
 import {
   calculateActivityFillNetPnlV1,

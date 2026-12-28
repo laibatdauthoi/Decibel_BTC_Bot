@@ -1,48 +1,48 @@
-import { readDecibelOverviewLifetimeTotalsV1 } from './decibel_lifetime_totals_v1.js';
-import { installDecibelProcessErrorPolicyV1 } from './decibel_process_error_policy_v1.js';
-import { DECIBEL_PRODUCTION_MUTATION_BUDGET_V1 } from './decibel_production_live_configuration_v1.js';
+import { readDecibelOverviewLifetimeTotalsV1 } from './session/decibel_lifetime_totals_v1.js';
+import { installDecibelProcessErrorPolicyV1 } from './runtime/decibel_process_error_policy_v1.js';
+import { DECIBEL_PRODUCTION_MUTATION_BUDGET_V1 } from './execution/decibel_production_live_configuration_v1.js';
 import {
   projectDecibelStrategyStatusV1,
   type decibel_strategy_status_v1,
-} from './decibel_strategy_status_v1.js';
-import { deriveDecibelEntryCycleV1 } from './decibel_entry_cycle_v1.js';
+} from './strategy/decibel_strategy_status_v1.js';
+import { deriveDecibelEntryCycleV1 } from './strategy/decibel_entry_cycle_v1.js';
 import {
   createDecibelIdleRetentionV1,
   runDecibelRetentionV1,
-} from './decibel_data_retention_v1.js';
+} from './runtime/decibel_data_retention_v1.js';
 import Database from 'better-sqlite3';
 import {
   DECIBEL_REPLACEMENT_FOLLOW_UP_IDLE_V1,
   planDecibelReplacementFollowUpV1,
-} from './decibel_replacement_follow_up_v1.js';
-import { calculateDecibelPreferredEntrySizeUsdV1 } from './decibel_entry_size_v1.js';
+} from './execution/decibel_replacement_follow_up_v1.js';
+import { calculateDecibelPreferredEntrySizeUsdV1 } from './strategy/decibel_entry_size_v1.js';
 import {
   getDecibelTelemetryActivityKeyV1,
   omitDecibelTelemetryActivityV1,
-} from './decibel_telemetry_activity_delta_v1.js';
-import { validateSettingsCapitalMarginV1 } from './settings_capital_margin_v1.js';
-import { readDecibelOverviewSessionCountV1 } from './decibel_overview_metrics_v1.js';
-import { validateDecibelFinalMakerAdmissionV1 } from './decibel_final_maker_admission_v1.js';
-import { getDecibelPositionReductionNotionalLimitV1 } from './decibel_session_capacity_projection_v1.js';
-import { runDecibelAuthenticatedStartAdmissionV1 } from './decibel_start_admission_v1.js';
+} from './dashboard/decibel_telemetry_activity_delta_v1.js';
+import { validateSettingsCapitalMarginV1 } from './risk/settings_capital_margin_v1.js';
+import { readDecibelOverviewSessionCountV1 } from './dashboard/decibel_overview_metrics_v1.js';
+import { validateDecibelFinalMakerAdmissionV1 } from './risk/decibel_final_maker_admission_v1.js';
+import { getDecibelPositionReductionNotionalLimitV1 } from './session/decibel_session_capacity_projection_v1.js';
+import { runDecibelAuthenticatedStartAdmissionV1 } from './session/decibel_start_admission_v1.js';
 import {
   mergeDecibelVenueReconciliationSnapshotV1,
   projectDecibelVenueDecisionSnapshotV1,
-} from './decibel_venue_reconciliation_snapshot_v1.js';
-import { readDecibelSessionCapacityProjectionV1 } from './decibel_session_capacity_projection_v1.js';
-import { decibel_authenticated_refresh_retry_v1 } from './decibel_authenticated_refresh_retry_v1.js';
-import { type trading_decision_v1 } from './decibel_trading_decision_v1.js';
+} from './execution/decibel_venue_reconciliation_snapshot_v1.js';
+import { readDecibelSessionCapacityProjectionV1 } from './session/decibel_session_capacity_projection_v1.js';
+import { decibel_authenticated_refresh_retry_v1 } from './venue/decibel_authenticated_refresh_retry_v1.js';
+import { type trading_decision_v1 } from './strategy/decibel_trading_decision_v1.js';
 import dotenv from 'dotenv';
 import {
   collectDecibelSecretValuesV1,
   installDecibelConsoleRedactionV1,
-} from './decibel_secret_redaction_v1.js';
+} from './shared/decibel_secret_redaction_v1.js';
 import {
   assessDecibelProtectiveRecoveryV1,
   assertDecibelProtectiveIntentV1,
   assertDecibelRecoveryIntentV1,
   assertDecibelExposureRecoveryCompleteV1,
-} from './decibel_protective_recovery_admission_v1.js';
+} from './risk/decibel_protective_recovery_admission_v1.js';
 
 import {
   finalizeDecibelVerifiedSessionV1,
@@ -60,15 +60,15 @@ import {
   refreshDecibelProductionMarketDataV1,
   formatDecibelProductionWebProcessLifecycleV1,
   type decibel_production_web_startup_overrides_v1,
-} from './decibel_production_web_helpers_v1.js';
-import { emitDecibelControlLoopLogV1 } from './decibel_control_loop_log_v1.js';
-import { createDecibelDashboardAuthFromEnvironmentV1 } from './decibel_dashboard_auth_v1.js';
-import { loadDecibelSdkRuntimeV1 } from './decibel_sdk_runtime_v1.js';
-import { DECIBEL_SUBACCOUNT_SWITCH_EXIT_CODE_V1 } from './decibel_wallet_workspace_v1.js';
+} from './dashboard/decibel_production_web_helpers_v1.js';
+import { emitDecibelControlLoopLogV1 } from './runtime/decibel_control_loop_log_v1.js';
+import { createDecibelDashboardAuthFromEnvironmentV1 } from './dashboard/decibel_dashboard_auth_v1.js';
+import { loadDecibelSdkRuntimeV1 } from './venue/decibel_sdk_runtime_v1.js';
+import { DECIBEL_SUBACCOUNT_SWITCH_EXIT_CODE_V1 } from './wallet/decibel_wallet_workspace_v1.js';
 import {
   handleDecibelProductionWebRequestV1,
   type authenticated_account_state,
-} from './decibel_production_web_routes_v1.js';
+} from './dashboard/decibel_production_web_routes_v1.js';
 
 dotenv.config();
 // SDK request errors include the node API key; redact all console output in this process.
@@ -88,40 +88,43 @@ import {
   isDecibelProcessPresentV1,
   readDecibelWindowsProcessIdentityV1,
   resolveDecibelProductionForensicsPathV1,
-} from './decibel_process_forensics_v1.js';
+} from './runtime/decibel_process_forensics_v1.js';
 
 import {
   decibel_operator_settings_store_v1,
   resolveDecibelInitialOperatorSettingsV1,
   deriveDecibelSessionTradingLimitsV1,
   validateDecibelCapitalAllocationV1,
-} from './decibel_operator_settings_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from './decibel_execution_lifecycle_journal_v1.js';
+} from './session/decibel_operator_settings_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from './execution/decibel_execution_lifecycle_journal_v1.js';
 import {
   execution_preflight_rejection_v1,
   type execution_intent_v1,
-} from './decibel_execution_intent_v1.js';
+} from './execution/decibel_execution_intent_v1.js';
 import {
   synchronizeDecibelSessionAccountingV1,
   requestDecibelSessionMaxLossUnwindV1,
   requestDecibelSessionTargetUnwindV1,
   isDecibelTargetUnwindReasonV1,
   selectDecibelSubmissionSessionStateV1,
-} from './decibel_session_accounting_v1.js';
+} from './session/decibel_session_accounting_v1.js';
 import {
   DECIBEL_BOT_ACCESS_REFRESH_MS_V1,
   readDecibelDelegationsV1,
   type decibel_agent_delegation_status_v1,
-} from './decibel_agent_delegation_v1.js';
-import { readDecibelBotAccessV1, readDecibelBotAddressV1 } from './decibel_executor_signer_v1.js';
-import { createDecibelIdleGasStatusV1 } from './decibel_gas_reserve_v1.js';
-import { readDecibelAptBalanceOctasV1 } from './decibel_wallet_routes_v1.js';
-import { loadDecibelProductionExecutorV1 } from './decibel_production_execution_v1.js';
-import { decibel_production_session_controller_v1 } from './decibel_production_session_controller_v1.js';
+} from './wallet/decibel_agent_delegation_v1.js';
+import {
+  readDecibelBotAccessV1,
+  readDecibelBotAddressV1,
+} from './execution/decibel_executor_signer_v1.js';
+import { createDecibelIdleGasStatusV1 } from './risk/decibel_gas_reserve_v1.js';
+import { readDecibelAptBalanceOctasV1 } from './wallet/decibel_wallet_routes_v1.js';
+import { loadDecibelProductionExecutorV1 } from './execution/decibel_production_execution_v1.js';
+import { decibel_production_session_controller_v1 } from './session/decibel_production_session_controller_v1.js';
 import {
   decibel_production_session_store_v1,
   type decibel_production_session_record_v1,
-} from './decibel_production_session_v1.js';
+} from './session/decibel_production_session_v1.js';
 
 import {
   mapDecibelProductionWebTelemetryV1,
@@ -130,67 +133,70 @@ import {
   reconcileDecibelAcknowledgedTerminalOrdersV1,
   readDecibelProductionWebHistoryV1,
   type decibel_production_web_telemetry_v1,
-} from './decibel_production_web_telemetry_v1.js';
+} from './dashboard/decibel_production_web_telemetry_v1.js';
 import {
   parseDecibelProductionLiveConfigurationV1,
   decibel_production_live_orchestrator_v1,
   isDecibelHttpRateLimitErrorV1,
   isTransientDecibelAuthenticatedReadErrorV1,
-} from './decibel_production_live_orchestrator_v1.js';
+} from './execution/decibel_production_live_orchestrator_v1.js';
 import type {
   DecibelProductionLiveStateSourceV1,
   decibel_production_live_snapshot_v1,
-} from './decibel_production_live_types_v1.js';
-import { hydrateDecibelProductionRawWsBboStoreV1 } from './decibel_adverse_selection_evidence_v1.js';
-import { createDecibelRunningBotsFromEnvironmentV1 } from './decibel_running_bots_v1.js';
-import { createDecibelProductionLiveStateSourceV1 } from './decibel_production_live_state_source_v1.js';
-import { validateDecibelProductionEconomicEvidenceV1 } from './decibel_production_live_state_source_v1.js';
+} from './execution/decibel_production_live_types_v1.js';
+import { hydrateDecibelProductionRawWsBboStoreV1 } from './strategy/decibel_adverse_selection_evidence_v1.js';
+import { createDecibelRunningBotsFromEnvironmentV1 } from './runtime/decibel_running_bots_v1.js';
+import { createDecibelProductionLiveStateSourceV1 } from './execution/decibel_production_live_state_source_v1.js';
+import { validateDecibelProductionEconomicEvidenceV1 } from './execution/decibel_production_live_state_source_v1.js';
 import {
   bindDecibelExchangeCandleReadersV1,
   wrapDecibelProductionLiveStateSourceV1,
-} from './decibel_production_live_state_source_adapter_v1.js';
+} from './execution/decibel_production_live_state_source_adapter_v1.js';
 import {
   getDecibelProductionEconomicPostSuccessDelayV1,
   resolveDecibelProductionEconomicColdStartV1,
   readDecibelProductionEconomicComponentStatesV1,
   hydrateDecibelProductionEconomicEvidenceV1,
   refreshDecibelProductionEconomicEvidenceV1,
-} from './decibel_production_economic_refresh_v1.js';
+} from './strategy/decibel_production_economic_refresh_v1.js';
 import {
   assertDecibelHTTPReadAllowedV1,
   enterDecibelHTTPReadBackoffForErrorV1,
   getDecibelHTTPReadBackoffUntilV1,
-} from './decibel_http_read_backoff_v1.js';
+} from './venue/decibel_http_read_backoff_v1.js';
 import {
   carryDecibelCycleDerivedFieldsV1,
   publishDecibelRuntimeSnapshotV1,
   selectNewestDecibelRuntimeSnapshotV1,
-} from './decibel_runtime_snapshot_owner_v1.js';
+} from './runtime/decibel_runtime_snapshot_owner_v1.js';
 import {
   decibel_runtime_supervisor_v1,
   readDecibelSupervisorAuthenticatedSnapshotV1,
-} from './decibel_runtime_supervisor_v1.js';
+} from './runtime/decibel_runtime_supervisor_v1.js';
 import {
   DECIBEL_PRODUCTION_LIFECYCLE_COST_BUDGET_BPS_V1,
   DECIBEL_PRODUCTION_LIFECYCLE_COST_ENTRY_BPS_V1,
-} from './decibel_smart_ladder_v1.js';
-import { resolveDecibelProductionEconomicStorePathsV1 } from './decibel_adverse_selection_evidence_v1.js';
+} from './strategy/decibel_smart_ladder_v1.js';
+import { resolveDecibelProductionEconomicStorePathsV1 } from './strategy/decibel_adverse_selection_evidence_v1.js';
 import {
   assertDecibelPersistedExecutionModeV1,
   executionModesEqualV1,
   formatDecibelPersistedExecutionModeV1,
   loadDecibelPersistedExecutionModeV1,
   readDecibelEnvironmentExecutionModeV1,
-} from './decibel_persisted_execution_mode_v1.js';
-import { calculateDecibelSourceBuildFingerprintV1 } from './decibel_source_build_fingerprint_v1.js';
+} from './execution/decibel_persisted_execution_mode_v1.js';
+import { calculateDecibelSourceBuildFingerprintV1 } from './runtime/decibel_source_build_fingerprint_v1.js';
 import {
   readDecibelAccountStatsV1,
   readDecibelAmpsV1,
   type decibel_account_stats_v1,
-} from './decibel_account_stats_v1.js';
-import { decibel_amps_log_v1 } from './decibel_amps_log_v1.js';
-import { decibel_bot_power_v1, type decibel_bot_power_state_v1 } from './decibel_bot_power_v1.js';
-import { DECIBEL_MAINNET_ENDPOINTS_V1 } from './decibel_mainnet_endpoints_v1.js';
+} from './venue/decibel_account_stats_v1.js';
+import { decibel_amps_log_v1 } from './venue/decibel_amps_log_v1.js';
+import {
+  decibel_bot_power_v1,
+  type decibel_bot_power_state_v1,
+} from './runtime/decibel_bot_power_v1.js';
+import { DECIBEL_MAINNET_ENDPOINTS_V1 } from './shared/decibel_mainnet_endpoints_v1.js';
 
 const ProcessStartedAt = Date.now();
 const ProcessInstanceId =
@@ -2472,4 +2478,4 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exitCode = 1;
   });
 }
-import { deriveDecibelSessionControlDiagnosticsV1 } from './decibel_session_control_diagnostics_v1.js';
+import { deriveDecibelSessionControlDiagnosticsV1 } from './session/decibel_session_control_diagnostics_v1.js';

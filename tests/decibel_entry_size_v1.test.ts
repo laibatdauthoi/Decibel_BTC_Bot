@@ -1,18 +1,18 @@
-import { deriveDecibelEntryCycleV1 } from '../src/decibel_entry_cycle_v1.js';
+import { deriveDecibelEntryCycleV1 } from '../src/strategy/decibel_entry_cycle_v1.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
-import { buildDecibelExecutionIntentV1 } from '../src/decibel_execution_intent_v1.js';
-import { projectDecibelNextSessionEntrySizeUsdV1 } from '../src/decibel_production_web_helpers_v1.js';
-import type { decibel_production_live_snapshot_v1 } from '../src/decibel_production_live_types_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
+import { buildDecibelExecutionIntentV1 } from '../src/execution/decibel_execution_intent_v1.js';
+import { projectDecibelNextSessionEntrySizeUsdV1 } from '../src/dashboard/decibel_production_web_helpers_v1.js';
+import type { decibel_production_live_snapshot_v1 } from '../src/execution/decibel_production_live_types_v1.js';
 import { describe, expect, it } from 'vitest';
 import {
   calculateDecibelEntrySizeV1,
   calculateDecibelPreferredEntrySizeUsdV1,
-} from '../src/decibel_entry_size_v1.js';
-import { calculateDecibelRiskCapacityV1 } from '../src/decibel_risk_capacity_v1.js';
-import { getDecibelEntryVolatilitySizeFractionV1 } from '../src/decibel_volatility_targets_v1.js';
+} from '../src/strategy/decibel_entry_size_v1.js';
+import { calculateDecibelRiskCapacityV1 } from '../src/risk/decibel_risk_capacity_v1.js';
+import { getDecibelEntryVolatilitySizeFractionV1 } from '../src/strategy/decibel_volatility_targets_v1.js';
 
 function assessTestCycle(input: {
   positionBase: number;

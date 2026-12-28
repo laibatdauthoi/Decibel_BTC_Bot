@@ -4,13 +4,13 @@ import {
   getDecibelEntryTrendSideBlockersV1,
   getDecibelReboundMoveBpsV1,
   getDecibelTrendMoveBpsV1,
-} from '../src/decibel_entry_trend_v1.js';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
+} from '../src/strategy/decibel_entry_trend_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/strategy/decibel_strategy_policy_v1.js';
 import {
   classifyDecibelRuntimeConditionV1,
   describeDecibelRuntimeConditionV1,
   isDecibelEntryOnlyReasonV1,
-} from '../src/decibel_runtime_condition_v1.js';
+} from '../src/runtime/decibel_runtime_condition_v1.js';
 
 const FIVE_MINUTES = 5 * 60_000;
 const now = 1_800_000_000_000;

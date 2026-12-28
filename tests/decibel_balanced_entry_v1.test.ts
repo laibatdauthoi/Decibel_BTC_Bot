@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { assessDecibelEntryReplacementEconomicsV1 as assess } from '../src/decibel_smart_ladder_v1.js';
+import { assessDecibelEntryReplacementEconomicsV1 as assess } from '../src/strategy/decibel_smart_ladder_v1.js';
 
 // Constructed, admitted same-frame books; no authenticated fill/queue claims.
 function makeFrame(side: 'BUY' | 'SELL', resting = 130, candidate = 125) {

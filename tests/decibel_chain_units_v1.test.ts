@@ -5,7 +5,7 @@ import {
   floorDecibelQuantityToLotV1,
   getDecibelQuantityUnitsV1,
   subtractDecibelQuantitiesV1,
-} from '../src/decibel_chain_units_v1.js';
+} from '../src/shared/decibel_chain_units_v1.js';
 
 describe('Decibel chain units V1', () => {
   it('scales BTC price and size without floating-point transaction arguments', () => {

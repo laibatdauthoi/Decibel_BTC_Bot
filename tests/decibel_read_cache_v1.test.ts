@@ -4,7 +4,7 @@ import {
   createDecibelHistoryPageCacheV1,
   createDecibelTtlCacheV1,
   readDecibelRowTimeV1,
-} from '../src/decibel_read_cache_v1.js';
+} from '../src/shared/decibel_read_cache_v1.js';
 
 const MINUTE = 60_000;
 

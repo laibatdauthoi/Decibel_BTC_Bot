@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import {
   bindDecibelExchangeCandleReadersV1,
   wrapDecibelProductionLiveStateSourceV1,
-} from '../src/decibel_production_live_state_source_adapter_v1.js';
-import type { DecibelProductionLiveStateSourceV1 } from '../src/decibel_production_live_types_v1.js';
+} from '../src/execution/decibel_production_live_state_source_adapter_v1.js';
+import type { DecibelProductionLiveStateSourceV1 } from '../src/execution/decibel_production_live_types_v1.js';
 
 const base = (): DecibelProductionLiveStateSourceV1 => ({
   readAuthenticatedSnapshot: vi.fn(),

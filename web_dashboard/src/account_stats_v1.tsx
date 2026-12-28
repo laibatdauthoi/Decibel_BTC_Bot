@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { decibel_account_stats_v1 } from '../../src/decibel_account_stats_v1';
+import type { decibel_account_stats_v1 } from '../../src/venue/decibel_account_stats_v1';
 import { botApiPathV1 } from './bot_switcher_v1';
 import { getPnlSemanticClassV1 } from './presentation';
 import { ShareIcon, useSessionSharePreviewV1, type share_card_v1 } from './share_preview_v1';

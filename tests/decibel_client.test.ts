@@ -5,7 +5,7 @@ import {
   decibel_client,
   type decibel_market_reader,
   type reader_factory,
-} from '../src/decibel_client.js';
+} from '../src/venue/decibel_client.js';
 
 const { MAINNET_CONFIG, TESTNET_CONFIG } = vi.hoisted(() => ({
   MAINNET_CONFIG: {

@@ -1,4 +1,4 @@
-import { calculateDecibelRiskCapacityV1 } from '../src/decibel_risk_capacity_v1.js';
+import { calculateDecibelRiskCapacityV1 } from '../src/risk/decibel_risk_capacity_v1.js';
 import { capacityFixture } from './fixtures/decibel_capacity_fixture_v1.js';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,8 +14,8 @@ import {
   diffDecibelOperatorSettingsV1,
   parseDecibelOperatorSettingsValuesV1,
   resolveDecibelInitialOperatorSettingsV1,
-} from '../src/decibel_operator_settings_v1.js';
-import { handleDecibelOperatorSettingsRequestV1 } from '../src/decibel_production_web_helpers_v1.js';
+} from '../src/session/decibel_operator_settings_v1.js';
+import { handleDecibelOperatorSettingsRequestV1 } from '../src/dashboard/decibel_production_web_helpers_v1.js';
 
 const baseline = Object.freeze({
   capitalToUseUsd: 500,

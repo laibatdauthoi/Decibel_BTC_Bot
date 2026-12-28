@@ -5,7 +5,7 @@ import {
   type decibel_canonical_order_identity_v1,
   type decibel_normalized_fill_observation_v1,
   type decibel_normalized_order_observation_v1,
-} from '../src/decibel_authoritative_order_reconciliation_v1.js';
+} from '../src/execution/decibel_authoritative_order_reconciliation_v1.js';
 
 const identity: decibel_canonical_order_identity_v1 = Object.freeze({
   market: 'BTC/USD',

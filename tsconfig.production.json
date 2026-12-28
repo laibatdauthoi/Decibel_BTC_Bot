@@ -8,6 +8,6 @@
     "src/run_decibel_production_economic_inputs_audit_v1.ts",
     "src/run_decibel_production_web_v1.ts",
     "src/decibel_external_production_executor_v1.ts",
-    "src/decibel_authenticated_http_worker_v1.mjs"
+    "src/venue/decibel_authenticated_http_worker_v1.mjs"
   ]
 }

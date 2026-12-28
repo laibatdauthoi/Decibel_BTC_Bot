@@ -18,6 +18,8 @@ Evidence labels used below: **VERIFIED** (checked directly during this audit), *
   session. The rules are in [docs/decibel_strategy_v1.md](docs/decibel_strategy_v1.md).
 - `main` on GitHub is the published code. Every change passes the five checks of `CLAUDE.md`.
 - The bot has not shown a profit after costs. Read the all-time figures on the dashboard.
+- Since 2026-12-29 the modules of `src` are grouped in folders (see the source layout in
+  `README.md`). File names did not change; this document names files without their folder.
 - The formulas of section 4 and the invariants of section 5 come from the audit of 2026-11-12. When
   they disagree with the code or with the strategy document, the code and that document win.
 

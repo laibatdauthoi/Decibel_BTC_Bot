@@ -6,18 +6,18 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildDecibelExecutionIntentV1,
   execution_preflight_rejection_v1,
-} from '../src/decibel_execution_intent_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
-import { decibel_execution_lifecycle_v1 } from '../src/decibel_execution_lifecycle_v1.js';
-import { decibel_operator_settings_store_v1 } from '../src/decibel_operator_settings_v1.js';
-import { decibel_production_session_store_v1 } from '../src/decibel_production_session_v1.js';
-import { decibel_production_session_controller_v1 } from '../src/decibel_production_session_controller_v1.js';
+} from '../src/execution/decibel_execution_intent_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
+import { decibel_execution_lifecycle_v1 } from '../src/execution/decibel_execution_lifecycle_v1.js';
+import { decibel_operator_settings_store_v1 } from '../src/session/decibel_operator_settings_v1.js';
+import { decibel_production_session_store_v1 } from '../src/session/decibel_production_session_v1.js';
+import { decibel_production_session_controller_v1 } from '../src/session/decibel_production_session_controller_v1.js';
 import {
   createDecibelActualFillLedgerV1,
   applyDecibelActualFillTruthV1,
   applyDecibelExternalCloseV1,
-} from '../src/decibel_actual_fill_truth_v1.js';
-import { deriveDecibelEntryCycleV1 } from '../src/decibel_entry_cycle_v1.js';
+} from '../src/execution/decibel_actual_fill_truth_v1.js';
+import { deriveDecibelEntryCycleV1 } from '../src/strategy/decibel_entry_cycle_v1.js';
 import {
   selectDecibelSessionExternalClosesV1,
   selectDecibelSubmissionSessionStateV1,
@@ -26,15 +26,15 @@ import {
   requestDecibelSessionTargetUnwindV1,
   getDecibelSessionTargetTerminalReasonV1,
   isDecibelTargetUnwindReasonV1,
-} from '../src/decibel_session_accounting_v1.js';
-import { deriveDecibelEntryCycleV1 } from '../src/decibel_entry_cycle_v1.js';
+} from '../src/session/decibel_session_accounting_v1.js';
+import { deriveDecibelEntryCycleV1 } from '../src/strategy/decibel_entry_cycle_v1.js';
 import {
   buildStrategyFillLedger,
   aggregateDecibelTradeHistoryFragmentsV1,
   decibel_production_live_state_source_v1,
   type DecibelProductionLiveAuthenticatedReaderV1,
-} from '../src/decibel_production_live_state_source_v1.js';
-import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 as market } from '../src/decibel_btc_market_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
+import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 as market } from '../src/shared/decibel_btc_market_v1.js';
 
 async function createFixture(target = 50) {
   const root = mkdtempSync(join(tmpdir(), 'session-target-'));

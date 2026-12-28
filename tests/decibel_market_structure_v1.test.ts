@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDecibelMarketStructureV1,
   createDecibelMarketStructureV1,
-} from '../src/decibel_market_structure_v1.js';
+} from '../src/strategy/decibel_market_structure_v1.js';
 
 const minute = 60_000;
 const now = 1_800_000_000_000 + 30_000;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDecibelReentryGuardV1 } from '../src/decibel_production_web_helpers_v1.js';
+import { createDecibelReentryGuardV1 } from '../src/dashboard/decibel_production_web_helpers_v1.js';
 
 describe('Execution snapshot ready signal', () => {
   it('drops a nested call instead of recursing (activation -> economic rebuild -> signal)', () => {

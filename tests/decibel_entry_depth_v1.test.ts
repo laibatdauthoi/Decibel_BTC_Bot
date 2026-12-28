@@ -6,14 +6,14 @@ import {
   getDecibelAverageDepthImbalanceV1,
   getDecibelEntryDepthBlockersV1,
   mergeDecibelEntrySideBlockersV1,
-} from '../src/decibel_entry_depth_v1.js';
-import { decibel_raw_ws_bbo_store_v1 } from '../src/decibel_adverse_selection_evidence_v1.js';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
+} from '../src/strategy/decibel_entry_depth_v1.js';
+import { decibel_raw_ws_bbo_store_v1 } from '../src/strategy/decibel_adverse_selection_evidence_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/strategy/decibel_strategy_policy_v1.js';
 import {
   classifyDecibelRuntimeConditionV1,
   describeDecibelRuntimeConditionV1,
   isDecibelEntryOnlyReasonV1,
-} from '../src/decibel_runtime_condition_v1.js';
+} from '../src/runtime/decibel_runtime_condition_v1.js';
 
 const now = 1_800_000_000_000;
 const sample = (ageMs: number, topBookImbalance: number | null) => ({

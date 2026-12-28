@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { calculateDecibelInventoryQuotesV1 } from '../src/decibel_inventory_quotes_v1.js';
+import { calculateDecibelInventoryQuotesV1 } from '../src/strategy/decibel_inventory_quotes_v1.js';
 
 const input = {
   bestBid: 99,

@@ -6,7 +6,7 @@
 | [decibel_wallet_setup_v1.md](decibel_wallet_setup_v1.md)                               | Petra connection, whitelist, bot key, subaccount switch, gas, dashboard sign-in                   |
 | [../PROJECT_HANDOVER_2026_11_12.md](../PROJECT_HANDOVER_2026_11_12.md)                 | Current state, formulas, risks and history                                                        |
 
-Strategy parameters live in `src/decibel_strategy_policy_v1.ts`; change a value there and update
+Strategy parameters live in `src/strategy/decibel_strategy_policy_v1.ts`; change a value there and update
 the strategy specification in the same commit.
 
 Earlier audits, incident reports and proposals were removed on 2026-11-17 and remain in git

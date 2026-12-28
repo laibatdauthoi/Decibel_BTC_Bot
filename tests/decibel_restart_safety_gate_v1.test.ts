@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildDecibelRestartSafetySnapshotV1 } from '../src/decibel_restart_safety_gate_v1.js';
+import { buildDecibelRestartSafetySnapshotV1 } from '../src/risk/decibel_restart_safety_gate_v1.js';
 
 const base = Object.freeze({
   evaluatedAt: 10_000,

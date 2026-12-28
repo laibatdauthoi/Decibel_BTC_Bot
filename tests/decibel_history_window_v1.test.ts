@@ -9,7 +9,7 @@ import {
   decibel_production_live_state_source_v1,
   resolveDecibelHistoryWindowV1,
   type DecibelProductionLiveAuthenticatedReaderV1,
-} from '../src/decibel_production_live_state_source_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
 import { makeDecibelActivityBaselineFixtureV1 } from './fixtures/decibel_activity_baseline_fixture_v1.js';
 
 const DAY = 24 * 60 * 60 * 1000;

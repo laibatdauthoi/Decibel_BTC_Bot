@@ -10,7 +10,7 @@ import {
   loadSessionHistoryV1,
   readSessionHistoryV1,
 } from './activity_actions_v1';
-import { ActivityHistorySchemaV1 } from '../../src/decibel_activity_history_schema_v1';
+import { ActivityHistorySchemaV1 } from '../../src/dashboard/decibel_activity_history_schema_v1';
 
 type Props = ComponentProps<typeof ActivityView>;
 const Session: ProductionSession = {

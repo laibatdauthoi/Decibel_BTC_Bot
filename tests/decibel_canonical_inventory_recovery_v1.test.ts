@@ -1,11 +1,11 @@
-import { buildDecibelExecutionIntentV1 } from '../src/decibel_execution_intent_v1.js';
+import { buildDecibelExecutionIntentV1 } from '../src/execution/decibel_execution_intent_v1.js';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect } from 'vitest';
-import { planDecibelHistoricalFillRecoveryV1 } from '../src/decibel_authenticated_btc_activity_resync_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
+import { planDecibelHistoricalFillRecoveryV1 } from '../src/venue/decibel_authenticated_btc_activity_resync_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
 const recovery = JSON.parse(
   readFileSync(new URL('./fixtures/decibel_historical_recovery_v1.json', import.meta.url), 'utf8'),
 ) as Parameters<typeof planDecibelHistoricalFillRecoveryV1>[0];

@@ -1,4 +1,4 @@
-import { resolveDecibelToolPathV1 } from './decibel_wallet_workspace_v1.js';
+import { resolveDecibelToolPathV1 } from './wallet/decibel_wallet_workspace_v1.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -9,13 +9,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
-import { loadDecibelSdkRuntimeV1 } from './decibel_sdk_runtime_v1.js';
+import { loadDecibelSdkRuntimeV1 } from './venue/decibel_sdk_runtime_v1.js';
 import {
   assertDecibelHTTPReadAllowedV1,
   enterDecibelHTTPReadBackoffV1,
   isDecibelHTTP429V1,
-} from './decibel_http_read_backoff_v1.js';
-import { createDecibelBoundedFetchClientV1 } from './decibel_bounded_fetch_client_v1.js';
+} from './venue/decibel_http_read_backoff_v1.js';
+import { createDecibelBoundedFetchClientV1 } from './venue/decibel_bounded_fetch_client_v1.js';
 
 function getNumber(record: Record<string, unknown>, keys: readonly string[]): number | null {
   for (const key of keys) {

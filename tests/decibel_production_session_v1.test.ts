@@ -1,8 +1,8 @@
-import { runDecibelAuthenticatedStartAdmissionV1 } from '../src/decibel_start_admission_v1.js';
+import { runDecibelAuthenticatedStartAdmissionV1 } from '../src/session/decibel_start_admission_v1.js';
 import {
   decibel_production_live_state_source_v1,
   type DecibelProductionLiveAuthenticatedReaderV1,
-} from '../src/decibel_production_live_state_source_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
-import { decibel_operator_settings_store_v1 } from '../src/decibel_operator_settings_v1.js';
-import { decibel_production_session_controller_v1 } from '../src/decibel_production_session_controller_v1.js';
-import { decibel_production_session_store_v1 } from '../src/decibel_production_session_v1.js';
+import { decibel_operator_settings_store_v1 } from '../src/session/decibel_operator_settings_v1.js';
+import { decibel_production_session_controller_v1 } from '../src/session/decibel_production_session_controller_v1.js';
+import { decibel_production_session_store_v1 } from '../src/session/decibel_production_session_v1.js';
 import {
   formatDecibelProductionWebProcessLifecycleV1,
   convergeDecibelStartupRecoveryV1,
@@ -22,11 +22,11 @@ import {
   resolveDecibelStartupRecoveryBlockerV1,
   selectDecibelLastCompletedExecutionActionV1,
   startDecibelAuthenticatedBootstrapBeforeRecoveryV1,
-} from '../src/decibel_production_web_helpers_v1.js';
+} from '../src/dashboard/decibel_production_web_helpers_v1.js';
 import {
   decibel_runtime_supervisor_v1,
   ensureDecibelAuthenticatedStateReadyForStartV1,
-} from '../src/decibel_runtime_supervisor_v1.js';
+} from '../src/runtime/decibel_runtime_supervisor_v1.js';
 import {
   session_start_request_v1,
   getSessionStartButtonLabelV1,
@@ -34,8 +34,8 @@ import {
 import {
   deriveDecibelSessionControlDiagnosticsV1,
   type decibel_session_start_attempt_v1,
-} from '../src/decibel_session_control_diagnostics_v1.js';
-import { handleDecibelProductionSessionRequestV1 } from '../src/decibel_production_web_helpers_v1.js';
+} from '../src/session/decibel_session_control_diagnostics_v1.js';
+import { handleDecibelProductionSessionRequestV1 } from '../src/dashboard/decibel_production_web_helpers_v1.js';
 
 const values = Object.freeze({
   capitalToUseUsd: 500,

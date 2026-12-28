@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { validateSettingsCapitalMarginV1 } from '../src/settings_capital_margin_v1.js';
-import { handleDecibelOperatorSettingsRequestV1 } from '../src/decibel_production_web_helpers_v1.js';
-import { decibel_operator_settings_store_v1 } from '../src/decibel_operator_settings_v1.js';
+import { validateSettingsCapitalMarginV1 } from '../src/risk/settings_capital_margin_v1.js';
+import { handleDecibelOperatorSettingsRequestV1 } from '../src/dashboard/decibel_production_web_helpers_v1.js';
+import { decibel_operator_settings_store_v1 } from '../src/session/decibel_operator_settings_v1.js';
 import { mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

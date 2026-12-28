@@ -4,7 +4,7 @@ import {
   DECIBEL_GAS_ENTRY_RESERVE_APT_V1,
   createDecibelIdleGasStatusV1,
   getDecibelGasEntryBlockerV1,
-} from '../src/decibel_gas_reserve_v1.js';
+} from '../src/risk/decibel_gas_reserve_v1.js';
 import { DECIBEL_PRODUCTION_MAX_GAS_AMOUNT_V1 } from '../src/decibel_external_production_executor_v1.js';
 
 describe('gas reserve for protection', () => {

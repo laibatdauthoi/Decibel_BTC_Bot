@@ -4,17 +4,17 @@ import { type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decibel_bot_power_v1 } from '../src/decibel_bot_power_v1.js';
-import { decibel_dashboard_auth_v1 } from '../src/decibel_dashboard_auth_v1.js';
+import { decibel_bot_power_v1 } from '../src/runtime/decibel_bot_power_v1.js';
+import { decibel_dashboard_auth_v1 } from '../src/dashboard/decibel_dashboard_auth_v1.js';
 import {
   handleDecibelProductionWebRequestV1,
   type decibel_production_web_route_context_v1,
-} from '../src/decibel_production_web_routes_v1.js';
+} from '../src/dashboard/decibel_production_web_routes_v1.js';
 import {
   DECIBEL_BOT_TOKEN_HEADER_V1,
   decibel_running_bots_v1,
   parseDecibelBotPathV1,
-} from '../src/decibel_running_bots_v1.js';
+} from '../src/runtime/decibel_running_bots_v1.js';
 
 const MAIN = `0x${'01'.repeat(32)}`;
 const SUB = `0x${'02'.repeat(32)}`;

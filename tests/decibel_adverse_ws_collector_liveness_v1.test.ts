@@ -2,22 +2,22 @@ import { appendFileSync, mkdtempSync, writeFileSync, renameSync, utimesSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vi } from 'vitest';
-import { decibel_raw_ws_bbo_store_v1 } from '../src/decibel_adverse_selection_evidence_v1.js';
+import { decibel_raw_ws_bbo_store_v1 } from '../src/strategy/decibel_adverse_selection_evidence_v1.js';
 import {
   selectDecibelAdverseSelectionEstimateV1,
   type decibel_raw_ws_bbo_observation_v1,
-} from '../src/decibel_adverse_selection_evidence_v1.js';
+} from '../src/strategy/decibel_adverse_selection_evidence_v1.js';
 import { expect, it } from 'vitest';
-import { refreshDecibelProductionMarketDataV1 } from '../src/decibel_production_web_helpers_v1.js';
-import { decibel_runtime_supervisor_v1 } from '../src/decibel_runtime_supervisor_v1.js';
+import { refreshDecibelProductionMarketDataV1 } from '../src/dashboard/decibel_production_web_helpers_v1.js';
+import { decibel_runtime_supervisor_v1 } from '../src/runtime/decibel_runtime_supervisor_v1.js';
 import {
   hydrateDecibelProductionEconomicEvidenceV1,
   inspectDecibelAdverseEvidenceReadinessV1,
   resolveDecibelProductionEconomicColdStartV1,
   refreshDecibelProductionEconomicEvidenceV1,
   bootstrapDecibelProductionEconomicEvidenceV1,
-} from '../src/decibel_production_economic_refresh_v1.js';
-import { validateDecibelProductionEconomicEvidenceV1 } from '../src/decibel_production_live_state_source_v1.js';
+} from '../src/strategy/decibel_production_economic_refresh_v1.js';
+import { validateDecibelProductionEconomicEvidenceV1 } from '../src/execution/decibel_production_live_state_source_v1.js';
 import { readFileSync } from 'node:fs';
 
 it('replays PID6628 sample warmup through the production market publisher and economic producer while account reads are unavailable', async () => {

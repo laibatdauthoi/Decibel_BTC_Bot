@@ -2,14 +2,14 @@ import {
   DECIBEL_ACTIVE_SESSION_STATUSES_V1,
   isDecibelActiveSessionStatusV1,
   isDecibelUnresolvedIntentStatusV1,
-} from '../../src/decibel_lifecycle_statuses_v1';
+} from '../../src/execution/decibel_lifecycle_statuses_v1';
 import {
   classifyDecibelRuntimeConditionV1,
   describeDecibelRuntimeConditionV1,
   getDecibelConditionSourceV1,
   type decibel_condition_source_v1,
   type decibel_runtime_condition_kind_v1,
-} from '../../src/decibel_runtime_condition_v1';
+} from '../../src/runtime/decibel_runtime_condition_v1';
 /** Telemetry, session and account evidence older than this is shown as stale. */
 export const DASHBOARD_FRESHNESS_MS_V1 = 15_000;
 

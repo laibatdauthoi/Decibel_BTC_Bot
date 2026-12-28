@@ -10,14 +10,14 @@ import {
   hydrateDecibelProductionRawWsBboStoreV1,
   resolveDecibelProductionEconomicStorePathsV1,
   selectDecibelAdverseSelectionEstimateV1,
-} from '../src/decibel_adverse_selection_evidence_v1.js';
+} from '../src/strategy/decibel_adverse_selection_evidence_v1.js';
 import {
   hydrateDecibelProductionEconomicEvidenceV1,
   inspectDecibelAdverseEvidenceReadinessV1,
   readDecibelProductionEconomicComponentStatesV1,
   resolveDecibelProductionEconomicColdStartV1,
   refreshDecibelProductionEconomicEvidenceV1,
-} from '../src/decibel_production_economic_refresh_v1.js';
+} from '../src/strategy/decibel_production_economic_refresh_v1.js';
 
 describe('Decibel market-making economics V1', () => {
   it('reuses only a complete fresh canonical snapshot during cold start', () => {

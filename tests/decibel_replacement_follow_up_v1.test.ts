@@ -4,7 +4,7 @@ import {
   DECIBEL_REPLACEMENT_FOLLOW_UP_IDLE_V1,
   DECIBEL_REPLACEMENT_FOLLOW_UP_MAX_V1,
   planDecibelReplacementFollowUpV1,
-} from '../src/decibel_replacement_follow_up_v1.js';
+} from '../src/execution/decibel_replacement_follow_up_v1.js';
 
 describe('replacement follow-up cadence', () => {
   it('schedules a fast cycle only while a replacement is pending', () => {

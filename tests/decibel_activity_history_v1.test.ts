@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
-import { readDecibelActivityHistoryV1 } from '../src/decibel_activity_history_v1.js';
+import { readDecibelActivityHistoryV1 } from '../src/dashboard/decibel_activity_history_v1.js';
 
 describe('Read-only Activity history identity mapping', () => {
   it('preserves partial fills and repeated timestamps, isolates session IDs and reads beyond telemetry limits', () => {
@@ -142,27 +142,28 @@ it('reads persisted failures from each source, excludes WAIT/RECON and unverifie
 // Synthetic authenticated evidence verifies identity projection, never production journal mutation.
 describe('Activity authenticated fill fee and position evidence', () => {
   const intent = { clientOrderId: 'request-1', market: 'BTC-USD', venueOrderId: 'order-1' };
-  const fill: import('../src/decibel_actual_fill_truth_v1.js').decibel_actual_fill_truth_v1 = {
-    venueOrderId: 'order-1',
-    venueFillId: 'fill-1',
-    localExecutionRequestId: 'request-1',
-    marketAddress: 'BTC-USD',
-    side: 'BUY',
-    executedPrice: 100,
-    executedBaseQuantity: 0.05,
-    executedUsdNotional: 5,
-    makerOrTaker: 'MAKER',
-    receivedAt: new Date(1000),
-    venueTimestamp: new Date(900),
-    fee: { availability: 'AVAILABLE', amount: 0.005, currency: 'USD' },
-    rebate: { availability: 'UNAVAILABLE', amount: null, currency: null },
-    executionProvenance: 'AUTHENTICATED_OWN_FILL_STREAM',
-    executionFragments: [
-      { fragmentId: 'a', quantity: 0.02, price: 100, feeUsd: 0.002 },
-      { fragmentId: 'b', quantity: 0.03, price: 100, feeUsd: 0.003 },
-    ],
-  };
-  const application: import('../src/decibel_actual_fill_truth_v1.js').decibel_actual_fill_application_v1 =
+  const fill: import('../src/execution/decibel_actual_fill_truth_v1.js').decibel_actual_fill_truth_v1 =
+    {
+      venueOrderId: 'order-1',
+      venueFillId: 'fill-1',
+      localExecutionRequestId: 'request-1',
+      marketAddress: 'BTC-USD',
+      side: 'BUY',
+      executedPrice: 100,
+      executedBaseQuantity: 0.05,
+      executedUsdNotional: 5,
+      makerOrTaker: 'MAKER',
+      receivedAt: new Date(1000),
+      venueTimestamp: new Date(900),
+      fee: { availability: 'AVAILABLE', amount: 0.005, currency: 'USD' },
+      rebate: { availability: 'UNAVAILABLE', amount: null, currency: null },
+      executionProvenance: 'AUTHENTICATED_OWN_FILL_STREAM',
+      executionFragments: [
+        { fragmentId: 'a', quantity: 0.02, price: 100, feeUsd: 0.002 },
+        { fragmentId: 'b', quantity: 0.03, price: 100, feeUsd: 0.003 },
+      ],
+    };
+  const application: import('../src/execution/decibel_actual_fill_truth_v1.js').decibel_actual_fill_application_v1 =
     {
       applicationId: 'application-1',
       venueOrderId: 'order-1',
@@ -184,7 +185,7 @@ describe('Activity authenticated fill fee and position evidence', () => {
   };
   it('uses actual fragment fees without allocating or repeating the aggregate fee; verified opening PnL is N/A', async () => {
     const { enrichDecibelActivityFillV1 } =
-      await import('../src/decibel_activity_fill_evidence_v1.js');
+      await import('../src/dashboard/decibel_activity_fill_evidence_v1.js');
     const first = enrichDecibelActivityFillV1(row, intent, {
       fills: [fill],
       applications: [application],
@@ -202,7 +203,7 @@ describe('Activity authenticated fill fee and position evidence', () => {
   });
   it('binds the BTC/USD intent symbol through the authenticated venue order instead of comparing it to a market address', async () => {
     const { enrichDecibelActivityFillV1 } =
-      await import('../src/decibel_activity_fill_evidence_v1.js');
+      await import('../src/dashboard/decibel_activity_fill_evidence_v1.js');
     const order = {
       venueOrderId: 'order-1',
       localIntentId: 'intent',
@@ -228,7 +229,7 @@ describe('Activity authenticated fill fee and position evidence', () => {
   });
   it('refuses mismatched identity, quantities, currency and duplicated evidence', async () => {
     const { enrichDecibelActivityFillV1 } =
-      await import('../src/decibel_activity_fill_evidence_v1.js');
+      await import('../src/dashboard/decibel_activity_fill_evidence_v1.js');
     expect(
       enrichDecibelActivityFillV1(
         row,
@@ -264,7 +265,7 @@ describe('Activity authenticated fill fee and position evidence', () => {
   });
   it('distinguishes proven closing fills from unknown position context without inventing realized PnL', async () => {
     const { enrichDecibelActivityFillV1 } =
-      await import('../src/decibel_activity_fill_evidence_v1.js');
+      await import('../src/dashboard/decibel_activity_fill_evidence_v1.js');
     const closed = enrichDecibelActivityFillV1(
       { ...row, side: 'SELL' },
       { ...intent, reduceOnly: true },
@@ -278,7 +279,7 @@ describe('Activity authenticated fill fee and position evidence', () => {
   });
   it('shows the venue realized PnL of a proven closing fill and fragment, never on openings', async () => {
     const { enrichDecibelActivityFillV1 } =
-      await import('../src/decibel_activity_fill_evidence_v1.js');
+      await import('../src/dashboard/decibel_activity_fill_evidence_v1.js');
     const closing = {
       ...fill,
       side: 'SELL' as const,

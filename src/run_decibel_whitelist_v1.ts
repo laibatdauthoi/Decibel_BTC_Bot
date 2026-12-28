@@ -14,19 +14,19 @@ dotenv.config({ quiet: true });
 
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline';
-import { loadDecibelSdkRuntimeV1 } from './decibel_sdk_runtime_v1.js';
-import { readDecibelSubaccountsV1 } from './decibel_wallet_routes_v1.js';
+import { loadDecibelSdkRuntimeV1 } from './venue/decibel_sdk_runtime_v1.js';
+import { readDecibelSubaccountsV1 } from './wallet/decibel_wallet_routes_v1.js';
 import {
   addDecibelWhitelistEntryV1,
   readDecibelWhitelistEntriesV1,
   removeDecibelWhitelistEntryV1,
   writeDecibelWhitelistEntriesV1,
   type decibel_whitelist_entry_v1,
-} from './decibel_wallet_whitelist_editor_v1.js';
+} from './wallet/decibel_wallet_whitelist_editor_v1.js';
 import {
   DECIBEL_WALLET_WHITELIST_PATH_V1,
   normalizeDecibelAddressV1,
-} from './decibel_wallet_workspace_v1.js';
+} from './wallet/decibel_wallet_workspace_v1.js';
 
 const WhitelistPath = DECIBEL_WALLET_WHITELIST_PATH_V1;
 

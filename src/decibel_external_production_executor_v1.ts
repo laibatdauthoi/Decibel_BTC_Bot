@@ -1,8 +1,8 @@
-import { readDecibelDelegationsV1 } from './decibel_agent_delegation_v1.js';
+import { readDecibelDelegationsV1 } from './wallet/decibel_agent_delegation_v1.js';
 import {
   resolveDecibelExecutorSignerV1,
   type decibel_executor_signer_environment_v1,
-} from './decibel_executor_signer_v1.js';
+} from './execution/decibel_executor_signer_v1.js';
 import type { PlaceOrderResult } from '@decibeltrade/sdk';
 import type {
   AccountAuthenticator,
@@ -12,15 +12,18 @@ import type {
   SimpleTransaction,
 } from '@aptos-labs/ts-sdk';
 
-import type { cancel_intent_v1, place_intent_v1 } from './decibel_execution_intent_v1.js';
-import { scaleDecimalToChainUnitsV1, getDecibelQuantityUnitsV1 } from './decibel_chain_units_v1.js';
+import type { cancel_intent_v1, place_intent_v1 } from './execution/decibel_execution_intent_v1.js';
+import {
+  scaleDecimalToChainUnitsV1,
+  getDecibelQuantityUnitsV1,
+} from './shared/decibel_chain_units_v1.js';
 import {
   type DecibelProductionExecutionExecutorV1,
   type decibel_catastrophe_stop_request_v1,
   type decibel_catastrophe_stop_result_v1,
   type production_execution_result_v1,
-} from './decibel_production_executor_handoff_v1.js';
-import { loadDecibelSdkRuntimeV1 } from './decibel_sdk_runtime_v1.js';
+} from './execution/decibel_production_executor_handoff_v1.js';
+import { loadDecibelSdkRuntimeV1 } from './venue/decibel_sdk_runtime_v1.js';
 
 const BTC_USD_MARKET_ADDRESS = '0x5e0e16f34adfb4b316f8d532d68acbfa206826feaaa418d3938046bdc2044861';
 const DECIBEL_POST_ONLY_TIME_IN_FORCE = 1;

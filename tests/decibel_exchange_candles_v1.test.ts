@@ -3,7 +3,7 @@ import {
   isDecibelExchangeCandleSetFreshV1,
   mergeDecibelExchangeCandleSamplesV1,
   normalizeDecibelExchangeCandlesV1,
-} from '../src/decibel_exchange_candles_v1.js';
+} from '../src/venue/decibel_exchange_candles_v1.js';
 
 const minute = 60_000;
 const now = 1_800_000_000_000 + 30_000; // 30 s into a minute

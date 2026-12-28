@@ -6,9 +6,9 @@ import {
   produceDecibelLifecycleGasV1,
   parseDecibelCapacityReceiptV1,
   produceDecibelMarginTierV1,
-} from '../src/decibel_capacity_producers_v1.js';
-import { calculateDecibelRiskCapacityV1 } from '../src/decibel_risk_capacity_v1.js';
-import { createDecibelTransactionEvidenceReaderV1 } from '../src/decibel_production_live_state_source_v1.js';
+} from '../src/risk/decibel_capacity_producers_v1.js';
+import { calculateDecibelRiskCapacityV1 } from '../src/risk/decibel_risk_capacity_v1.js';
+import { createDecibelTransactionEvidenceReaderV1 } from '../src/execution/decibel_production_live_state_source_v1.js';
 const book = (unix_ms: number, mid = 100) => ({
   market: 'BTC',
   unix_ms,

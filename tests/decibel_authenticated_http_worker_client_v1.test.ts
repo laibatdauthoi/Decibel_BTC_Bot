@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createDecibelAuthenticatedHttpWorkerClientV1 } from '../src/decibel_authenticated_http_worker_client_v1.js';
+import { createDecibelAuthenticatedHttpWorkerClientV1 } from '../src/venue/decibel_authenticated_http_worker_client_v1.js';
 
 const closers: Array<() => Promise<void>> = [];
 

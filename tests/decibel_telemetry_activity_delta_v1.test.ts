@@ -3,7 +3,7 @@ import {
   getDecibelTelemetryActivityKeyV1,
   mergeDecibelTelemetryActivityV1,
   omitDecibelTelemetryActivityV1,
-} from '../src/decibel_telemetry_activity_delta_v1.js';
+} from '../src/dashboard/decibel_telemetry_activity_delta_v1.js';
 
 const snapshot = (generatedAt: number, fills: readonly string[] = ['f1']) => ({
   generatedAt,

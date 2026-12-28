@@ -1,4 +1,4 @@
-import { deriveDecibelSessionTradingLimitsV1 } from '../src/decibel_operator_settings_v1.js';
+import { deriveDecibelSessionTradingLimitsV1 } from '../src/session/decibel_operator_settings_v1.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,13 +9,13 @@ import {
   validateDecibelPlaceIntentV1,
   type cancel_intent_v1,
   type place_intent_v1,
-} from '../src/decibel_execution_intent_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
+} from '../src/execution/decibel_execution_intent_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
 import {
   decibel_execution_lifecycle_v1,
   type DecibelExecutionExecutorV1,
   type execution_result_v1,
-} from '../src/decibel_execution_lifecycle_v1.js';
+} from '../src/execution/decibel_execution_lifecycle_v1.js';
 
 class decibel_mainnet_mutation_blocked_executor_v1 implements DecibelExecutionExecutorV1 {
   readonly mcpMutationCalls = 0;

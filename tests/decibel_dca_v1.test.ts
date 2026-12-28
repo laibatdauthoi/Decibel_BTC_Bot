@@ -5,13 +5,13 @@ import {
   countDecibelOpeningOrdersV1,
   isDecibelDCAMomentumSettledV1,
   isDecibelDCAPriceAdmittedV1,
-} from '../src/decibel_dca_v1.js';
+} from '../src/strategy/decibel_dca_v1.js';
 import {
   applyDecibelActualFillTruthV1,
   createDecibelActualFillLedgerV1,
-} from '../src/decibel_actual_fill_truth_v1.js';
-import type { decibel_production_live_snapshot_v1 } from '../src/decibel_production_live_types_v1.js';
-import { getDecibelClosedCandlesV1 } from '../src/decibel_volatility_targets_v1.js';
+} from '../src/execution/decibel_actual_fill_truth_v1.js';
+import type { decibel_production_live_snapshot_v1 } from '../src/execution/decibel_production_live_types_v1.js';
+import { getDecibelClosedCandlesV1 } from '../src/strategy/decibel_volatility_targets_v1.js';
 
 describe('single DCA addition', () => {
   const long = {

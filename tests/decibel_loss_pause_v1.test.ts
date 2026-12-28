@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   applyDecibelActualFillTruthV1,
   createDecibelActualFillLedgerV1,
-} from '../src/decibel_actual_fill_truth_v1.js';
+} from '../src/execution/decibel_actual_fill_truth_v1.js';
 import {
   getDecibelLastClosedTripV1,
   getDecibelLossPauseBlockersV1,
   isDecibelLossPauseActiveV1,
-} from '../src/decibel_loss_pause_v1.js';
+} from '../src/risk/decibel_loss_pause_v1.js';
 import {
   classifyDecibelRuntimeConditionV1,
   describeDecibelRuntimeConditionV1,
   isDecibelEntryOnlyReasonV1,
-} from '../src/decibel_runtime_condition_v1.js';
-import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/decibel_strategy_policy_v1.js';
+} from '../src/runtime/decibel_runtime_condition_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../src/strategy/decibel_strategy_policy_v1.js';
 
 const minute = 60_000;
 type fill_v1 = readonly [side: 'BUY' | 'SELL', quantity: number, price: number, at: number | null];

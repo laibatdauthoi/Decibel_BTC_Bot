@@ -4,7 +4,7 @@ import {
   buildDecibelExecutionIntentV1,
   type cancel_intent_v1,
   type place_intent_v1,
-} from '../src/decibel_execution_intent_v1.js';
+} from '../src/execution/decibel_execution_intent_v1.js';
 import {
   capDecibelProductionMaxGasAmountV1,
   readDecibelGasAccountEvidenceV1,

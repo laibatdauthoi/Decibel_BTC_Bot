@@ -1,23 +1,23 @@
 import {
   decibel_production_live_state_source_v1,
   type DecibelProductionLiveAuthenticatedReaderV1,
-} from '../src/decibel_production_live_state_source_v1.js';
-import { deriveDecibelPositionSafetyStatusV1 } from '../src/decibel_position_safety_status_v1.js';
-import { mergeDecibelVenueReconciliationSnapshotV1 } from '../src/decibel_venue_reconciliation_snapshot_v1.js';
+} from '../src/execution/decibel_production_live_state_source_v1.js';
+import { deriveDecibelPositionSafetyStatusV1 } from '../src/risk/decibel_position_safety_status_v1.js';
+import { mergeDecibelVenueReconciliationSnapshotV1 } from '../src/execution/decibel_venue_reconciliation_snapshot_v1.js';
 import {
   reconcileBeforeDecibelAuthenticatedPublicationV1,
   convergeDecibelStartupRecoveryV1,
-} from '../src/decibel_production_web_helpers_v1.js';
-import { decibel_production_session_controller_v1 } from '../src/decibel_production_session_controller_v1.js';
-import { decibel_production_session_store_v1 } from '../src/decibel_production_session_v1.js';
+} from '../src/dashboard/decibel_production_web_helpers_v1.js';
+import { decibel_production_session_controller_v1 } from '../src/session/decibel_production_session_controller_v1.js';
+import { decibel_production_session_store_v1 } from '../src/session/decibel_production_session_v1.js';
 import {
   decibel_operator_settings_store_v1,
   deriveDecibelSessionTradingLimitsV1,
   validateDecibelCapitalAllocationV1,
-} from '../src/decibel_operator_settings_v1.js';
-import { finalizeDecibelVerifiedSessionV1 } from '../src/decibel_production_web_helpers_v1.js';
+} from '../src/session/decibel_operator_settings_v1.js';
+import { finalizeDecibelVerifiedSessionV1 } from '../src/dashboard/decibel_production_web_helpers_v1.js';
 import { formatSessionStartResponseV1 } from '../web_dashboard/src/presentation.js';
-import { wrapDecibelProductionLiveStateSourceV1 } from '../src/decibel_production_live_state_source_adapter_v1.js';
+import { wrapDecibelProductionLiveStateSourceV1 } from '../src/execution/decibel_production_live_state_source_adapter_v1.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -25,10 +25,10 @@ import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDecibelActualFillLedgerV1 } from '../src/decibel_actual_fill_truth_v1.js';
-import { evaluateTradingDecision } from '../src/decibel_trading_decision_v1.js';
-import { buildDecibelExecutionIntentV1 } from '../src/decibel_execution_intent_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
+import { createDecibelActualFillLedgerV1 } from '../src/execution/decibel_actual_fill_truth_v1.js';
+import { evaluateTradingDecision } from '../src/strategy/decibel_trading_decision_v1.js';
+import { buildDecibelExecutionIntentV1 } from '../src/execution/decibel_execution_intent_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
 import {
   assertDecibelWebTelemetrySanitizedV1,
   calculateDecibelBotScopedPnlV1,
@@ -40,18 +40,18 @@ import {
   reconcileDecibelAcknowledgedTerminalOrdersV1,
   readDecibelProductionWebHistoryV1,
   requireDecibelFillTransactionVersionV1,
-} from '../src/decibel_production_web_telemetry_v1.js';
+} from '../src/dashboard/decibel_production_web_telemetry_v1.js';
 import {
   decibel_production_live_orchestrator_v1,
   parseDecibelProductionLiveConfigurationV1,
-} from '../src/decibel_production_live_orchestrator_v1.js';
-import type { decibel_production_live_snapshot_v1 } from '../src/decibel_production_live_types_v1.js';
-import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../src/decibel_btc_market_v1.js';
+} from '../src/execution/decibel_production_live_orchestrator_v1.js';
+import type { decibel_production_live_snapshot_v1 } from '../src/execution/decibel_production_live_types_v1.js';
+import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from '../src/shared/decibel_btc_market_v1.js';
 import {
   decibel_runtime_supervisor_v1,
   ensureDecibelAuthenticatedStateReadyForStartV1,
   readDecibelSupervisorAuthenticatedSnapshotV1,
-} from '../src/decibel_runtime_supervisor_v1.js';
+} from '../src/runtime/decibel_runtime_supervisor_v1.js';
 import {
   deriveDashboardPresentationV1,
   deriveSessionStartGateV1,

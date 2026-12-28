@@ -1,0 +1,219 @@
+import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
+import { clampNumberV1 as clamp } from '../shared/decibel_math_v1.js';
+/**
+ * Volatility-scaled distances for take-profit and re-entry.
+ *
+ * Measure: midpoint range (max - min) over the last 5 minutes, in bps. On 2026-11-05..12
+ * BTC/USD data the 5-minute range had p25 4.1, p50 10.0, p75 18.6 and p90 28.8 bps,
+ * which matches the typical few-minute holding time of a position.
+ *
+ * - TP: extra net profit target above fees and reserves. Fast markets get a wider TP,
+ *   quiet markets a tighter one, never below the floor.
+ * - Re-entry: after a TP fills at price A, the next entry rests at A - x (BUY) or
+ *   A + x (SELL). Journal data: re-entries within 5 bps of the TP exit averaged
+ *   -1.2 to -4.8 bps net, re-entries 5+ bps away averaged +2.7 to +8 bps.
+ * Without enough history the floors apply. Pure; no timers.
+ */
+export const DECIBEL_PRICE_RANGE_WINDOW_MS_V1 = DECIBEL_STRATEGY_POLICY_V1.market.rangeWindowMs;
+export const DECIBEL_PRICE_RANGE_MIN_COVERAGE_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.market.rangeMinimumCoverage;
+export const DECIBEL_TP_TARGET_NET_FACTOR_V1 = DECIBEL_STRATEGY_POLICY_V1.tp.targetNet.factor;
+export const DECIBEL_TP_TARGET_NET_MIN_BPS_V1 = DECIBEL_STRATEGY_POLICY_V1.tp.targetNet.minBps;
+export const DECIBEL_TP_TARGET_NET_MAX_BPS_V1 = DECIBEL_STRATEGY_POLICY_V1.tp.targetNet.maxBps;
+export const DECIBEL_REENTRY_DISTANCE_FACTOR_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.entry.reentryDistance.factor;
+export const DECIBEL_REENTRY_DISTANCE_MIN_BPS_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.entry.reentryDistance.minBps;
+export const DECIBEL_REENTRY_DISTANCE_MAX_BPS_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.entry.reentryDistance.maxBps;
+
+/** Midpoint range over the window, or null when history does not cover enough of it. */
+export function calculateDecibelMidpointRangeBpsV1(
+  history: readonly Readonly<{ at: number; midpoint: number }>[],
+  now: number,
+  windowMs = DECIBEL_PRICE_RANGE_WINDOW_MS_V1,
+): number | null {
+  const window = history.filter(
+    (point) =>
+      Number.isFinite(point.at) &&
+      point.at <= now &&
+      point.at >= now - windowMs &&
+      Number.isFinite(point.midpoint) &&
+      point.midpoint > 0,
+  );
+  if (window.length < 2) return null;
+  const first = Math.min(...window.map((point) => point.at));
+  if (now - first < windowMs * DECIBEL_PRICE_RANGE_MIN_COVERAGE_V1) return null;
+  const high = Math.max(...window.map((point) => point.midpoint));
+  const low = Math.min(...window.map((point) => point.midpoint));
+  const last = window.reduce((latest, point) => (point.at >= latest.at ? point : latest));
+  return ((high - low) / last.midpoint) * 10_000;
+}
+
+export function getDecibelTPTargetNetBpsV1(rangeBps: number | null | undefined): number {
+  if (rangeBps === null || rangeBps === undefined || !Number.isFinite(rangeBps) || rangeBps < 0)
+    return DECIBEL_TP_TARGET_NET_MIN_BPS_V1;
+  return clamp(
+    DECIBEL_TP_TARGET_NET_FACTOR_V1 * rangeBps,
+    DECIBEL_TP_TARGET_NET_MIN_BPS_V1,
+    DECIBEL_TP_TARGET_NET_MAX_BPS_V1,
+  );
+}
+
+export function getDecibelReentryDistanceBpsV1(rangeBps: number | null | undefined): number {
+  if (rangeBps === null || rangeBps === undefined || !Number.isFinite(rangeBps) || rangeBps < 0)
+    return DECIBEL_REENTRY_DISTANCE_MIN_BPS_V1;
+  return clamp(
+    DECIBEL_REENTRY_DISTANCE_FACTOR_V1 * rangeBps,
+    DECIBEL_REENTRY_DISTANCE_MIN_BPS_V1,
+    DECIBEL_REENTRY_DISTANCE_MAX_BPS_V1,
+  );
+}
+
+/**
+ * Re-entry price limit after a TP fill at `exitPrice`: a BUY may rest at most at
+ * exitPrice * (1 - x), a SELL at least at exitPrice * (1 + x), on the tick grid away
+ * from the exit.
+ */
+export function getDecibelReentryPriceLimitV1(
+  side: 'BUY' | 'SELL',
+  exitPrice: number,
+  distanceBps: number,
+  tickSize: number,
+): number {
+  const raw = exitPrice * (1 + ((side === 'BUY' ? -1 : 1) * distanceBps) / 10_000);
+  const ticks =
+    side === 'BUY' ? Math.floor(raw / tickSize + 1e-9) : Math.ceil(raw / tickSize - 1e-9);
+  return Number((ticks * tickSize).toPrecision(15));
+}
+
+/**
+ * Entry replacement band: a resting entry is repriced toward the market only after the
+ * price has moved more than this (bps), so entries stop chasing every small tick.
+ * clamp(0.3 x 5-minute range, 3, 15) bps: about 3 bps in a typical market, ~9 bps when fast.
+ */
+export const DECIBEL_ENTRY_REPLACEMENT_BAND_FACTOR_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.entry.replacementBand.factor;
+export const DECIBEL_ENTRY_REPLACEMENT_BAND_MIN_BPS_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.entry.replacementBand.minBps;
+export const DECIBEL_ENTRY_REPLACEMENT_BAND_MAX_BPS_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.entry.replacementBand.maxBps;
+
+export function getDecibelEntryReplacementBandBpsV1(rangeBps: number | null | undefined): number {
+  if (rangeBps === null || rangeBps === undefined || !Number.isFinite(rangeBps) || rangeBps < 0)
+    return DECIBEL_ENTRY_REPLACEMENT_BAND_MIN_BPS_V1;
+  return clamp(
+    DECIBEL_ENTRY_REPLACEMENT_BAND_FACTOR_V1 * rangeBps,
+    DECIBEL_ENTRY_REPLACEMENT_BAND_MIN_BPS_V1,
+    DECIBEL_ENTRY_REPLACEMENT_BAND_MAX_BPS_V1,
+  );
+}
+/** No new entry or DCA while the 5-minute midpoint range is wider than this (bps). */
+export const DECIBEL_ENTRY_VOLATILITY_PAUSE_BPS_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.entry.volatilityPauseBps;
+
+export function getDecibelEntryVolatilityPauseReasonV1(
+  rangeBps: number | null | undefined,
+): string | null {
+  return typeof rangeBps === 'number' &&
+    Number.isFinite(rangeBps) &&
+    rangeBps > DECIBEL_ENTRY_VOLATILITY_PAUSE_BPS_V1
+    ? 'ENTRY_VOLATILITY_PAUSE'
+    : null;
+}
+/** Fraction of the entry size kept at this 5-minute range (1 when calm or unknown). */
+export function getDecibelEntryVolatilitySizeFractionV1(
+  rangeBps: number | null | undefined,
+): number {
+  const { referenceRangeBps, minimumFraction } = DECIBEL_STRATEGY_POLICY_V1.entry.volatilitySizing;
+  if (typeof rangeBps !== 'number' || !Number.isFinite(rangeBps) || rangeBps <= referenceRangeBps)
+    return 1;
+  return Math.max(minimumFraction, referenceRangeBps / rangeBps);
+}
+export const DECIBEL_TP_ADVERSE_CANDLE_MS_V1 = DECIBEL_STRATEGY_POLICY_V1.market.candleMs;
+/** "Break-even" accepts a net loss up to this many bps of the position notional, so a
+ * near-miss recovery still fills (live 2026-11-14 00:20 missed by about 1 bps). */
+export const DECIBEL_TP_BREAK_EVEN_TOLERANCE_BPS_V1 =
+  DECIBEL_STRATEGY_POLICY_V1.adverse.breakEvenToleranceBps;
+
+/**
+ * Closed 5-minute candles since the price left the safe band without coming back (and since
+ * `since`, the previous step). Samples are midpoints in time order; 0 when the latest sample
+ * is inside the band or there are no samples.
+ */
+export function countDecibelAdverseCandleClosesV1(
+  samples: readonly Readonly<{ at: number; midpoint: number }>[],
+  now: number,
+  isOutside: (midpoint: number) => boolean,
+  since: number | null,
+): number {
+  let outsideSince: number | null = null;
+  for (let index = samples.length - 1; index >= 0; index -= 1) {
+    const sample = samples[index]!;
+    if (sample.at > now) continue;
+    if (!Number.isFinite(sample.midpoint) || !isOutside(sample.midpoint)) break;
+    outsideSince = sample.at;
+  }
+  if (outsideSince === null) return 0;
+  const reference = since === null ? outsideSince : Math.max(outsideSince, since);
+  const candle = DECIBEL_TP_ADVERSE_CANDLE_MS_V1;
+  return Math.max(0, Math.floor(now / candle) - Math.floor(reference / candle));
+}
+
+/**
+ * The last `count` closed clock-aligned 5-minute candles from midpoint samples, oldest
+ * first, or null when the history does not cover them (each needs two samples and the
+ * history must start within a minute of the oldest candle's open).
+ */
+export function getDecibelClosedCandlesV1(
+  samples: readonly Readonly<{ at: number; midpoint: number }>[],
+  now: number,
+  count: number,
+): readonly Readonly<{ start: number; low: number; high: number }>[] | null {
+  const candle = DECIBEL_TP_ADVERSE_CANDLE_MS_V1;
+  const currentStart = Math.floor(now / candle) * candle;
+  const first = samples[0];
+  if (first === undefined || first.at > currentStart - count * candle + 60_000) return null;
+  const candles: Array<Readonly<{ start: number; low: number; high: number }>> = [];
+  for (let k = count; k >= 1; k -= 1) {
+    const start = currentStart - k * candle;
+    const prices = samples
+      .filter((sample) => sample.at >= start && sample.at < start + candle)
+      .map((sample) => sample.midpoint)
+      .filter((midpoint) => Number.isFinite(midpoint) && midpoint > 0);
+    if (prices.length < 2) return null;
+    candles.push(
+      Object.freeze({
+        start,
+        low: prices.reduce((a, b) => Math.min(a, b)),
+        high: prices.reduce((a, b) => Math.max(a, b)),
+      }),
+    );
+  }
+  return Object.freeze(candles);
+}
+
+/**
+ * Entry quote offset (2026-11-15): a flat entry rests at least clamp(factor x 5-minute range,
+ * min, max) bps behind the touch, a volatility-scaled half-spread. Returns the BUY maximum and
+ * SELL minimum price on the tick grid, or null when the offset is zero (quote at the touch).
+ */
+export function getDecibelEntryQuoteLimitsV1(
+  bestBid: number,
+  bestAsk: number,
+  rangeBps: number | null | undefined,
+  tickSize: number,
+): Readonly<{ BUY: number; SELL: number }> | null {
+  const scale = DECIBEL_STRATEGY_POLICY_V1.entry.quoteOffset;
+  const offsetBps =
+    rangeBps === null || rangeBps === undefined || !Number.isFinite(rangeBps) || rangeBps < 0
+      ? scale.minBps
+      : clamp(scale.factor * rangeBps, scale.minBps, scale.maxBps);
+  if (!(offsetBps > 0) || !(bestBid > 0) || !(bestAsk > bestBid) || !(tickSize > 0)) return null;
+  const buy = Math.floor((bestBid * (1 - offsetBps / 10_000)) / tickSize + 1e-9);
+  const sell = Math.ceil((bestAsk * (1 + offsetBps / 10_000)) / tickSize - 1e-9);
+  return Object.freeze({
+    BUY: Number((buy * tickSize).toPrecision(15)),
+    SELL: Number((sell * tickSize).toPrecision(15)),
+  });
+}

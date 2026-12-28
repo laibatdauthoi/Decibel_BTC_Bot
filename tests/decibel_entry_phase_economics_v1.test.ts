@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { validateDecibelProductionEconomicEvidenceV1 } from '../src/decibel_production_live_state_source_v1.js';
-import { readDecibelProductionEconomicComponentStatesV1 } from '../src/decibel_production_economic_refresh_v1.js';
-import { decibel_runtime_supervisor_v1 } from '../src/decibel_runtime_supervisor_v1.js';
+import { validateDecibelProductionEconomicEvidenceV1 } from '../src/execution/decibel_production_live_state_source_v1.js';
+import { readDecibelProductionEconomicComponentStatesV1 } from '../src/strategy/decibel_production_economic_refresh_v1.js';
+import { decibel_runtime_supervisor_v1 } from '../src/runtime/decibel_runtime_supervisor_v1.js';
 import {
   assessDecibelEntryPhaseEconomicsV1,
   assessDecibelRestingEntryEconomicsV1,
-} from '../src/decibel_smart_ladder_v1.js';
+} from '../src/strategy/decibel_smart_ladder_v1.js';
 
 describe('Recorded ENTRY phase boundary', () => {
   it.each(['MISSING', 'STALE', 'INVALID', 'FUTURE'])(

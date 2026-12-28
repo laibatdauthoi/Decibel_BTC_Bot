@@ -1,13 +1,13 @@
-import { decibel_authenticated_refresh_retry_v1 } from '../src/decibel_authenticated_refresh_retry_v1.js';
+import { decibel_authenticated_refresh_retry_v1 } from '../src/venue/decibel_authenticated_refresh_retry_v1.js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { decibel_runtime_supervisor_v1 } from '../src/decibel_runtime_supervisor_v1.js';
+import { decibel_runtime_supervisor_v1 } from '../src/runtime/decibel_runtime_supervisor_v1.js';
 import {
   assertDecibelHTTPReadAllowedV1,
   enterDecibelHTTPReadBackoffForErrorV1,
   getDecibelHTTPReadBackoffUntilV1,
   isDecibelHTTP429V1,
   resetDecibelHTTPReadBackoffForTestV1,
-} from '../src/decibel_http_read_backoff_v1.js';
+} from '../src/venue/decibel_http_read_backoff_v1.js';
 afterEach(() => {
   vi.useRealTimers();
   resetDecibelHTTPReadBackoffForTestV1();

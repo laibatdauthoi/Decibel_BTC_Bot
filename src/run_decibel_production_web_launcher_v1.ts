@@ -9,7 +9,7 @@ import {
   collectDecibelSecretValuesV1,
   decibel_line_redactor_v1,
   installDecibelConsoleRedactionV1,
-} from './decibel_secret_redaction_v1.js';
+} from './shared/decibel_secret_redaction_v1.js';
 
 import {
   decibel_process_forensics_v1,
@@ -18,16 +18,16 @@ import {
   readDecibelWindowsProcessIdentityV1,
   resolveDecibelProductionForensicsPathV1,
   resolveDecibelProductionNode22ExecutableV1,
-} from './decibel_process_forensics_v1.js';
+} from './runtime/decibel_process_forensics_v1.js';
 import {
   assertDecibelPersistedExecutionModeV1,
   formatDecibelPersistedExecutionModeV1,
   loadDecibelPersistedExecutionModeV1,
-} from './decibel_persisted_execution_mode_v1.js';
-import { prepareDecibelWalletWorkspaceV1 } from './decibel_wallet_workspace_v1.js';
-import { readDecibelSubaccountsV1 } from './decibel_wallet_routes_v1.js';
-import { DECIBEL_MAINNET_ENDPOINTS_V1 } from './decibel_mainnet_endpoints_v1.js';
-import { decibel_terminal_line_formatter_v1 } from './decibel_terminal_line_v1.js';
+} from './execution/decibel_persisted_execution_mode_v1.js';
+import { prepareDecibelWalletWorkspaceV1 } from './wallet/decibel_wallet_workspace_v1.js';
+import { readDecibelSubaccountsV1 } from './wallet/decibel_wallet_routes_v1.js';
+import { DECIBEL_MAINNET_ENDPOINTS_V1 } from './shared/decibel_mainnet_endpoints_v1.js';
+import { decibel_terminal_line_formatter_v1 } from './runtime/decibel_terminal_line_v1.js';
 
 const Secrets = collectDecibelSecretValuesV1(process.env);
 installDecibelConsoleRedactionV1(Secrets);

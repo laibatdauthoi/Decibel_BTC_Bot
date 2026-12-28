@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import {
   calculateDecibelOverviewUTCVolumeV1,
   readDecibelOverviewSessionCountV1,
-} from '../src/decibel_overview_metrics_v1.js';
+} from '../src/dashboard/decibel_overview_metrics_v1.js';
 
 describe('Overview read-only historical metrics', () => {
   it('counts all started sessions beyond the paginated 100-row history, not rejected starts', () => {

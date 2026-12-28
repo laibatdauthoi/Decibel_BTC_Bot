@@ -5,7 +5,7 @@ import {
   allocateDecibelTwoSidedQuoteBudgetV1,
   calculateDecibelSidePositionBudgetBtcV1,
   type decibel_quote_size_input_v1,
-} from '../src/decibel_dynamic_quote_size_v1.js';
+} from '../src/risk/decibel_dynamic_quote_size_v1.js';
 
 const input: decibel_quote_size_input_v1 = {
   side: 'BUY',

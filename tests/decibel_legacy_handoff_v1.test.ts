@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { validateDecibelLegacyHandoffV1 } from '../src/decibel_legacy_handoff_v1.js';
+import { validateDecibelLegacyHandoffV1 } from '../src/runtime/decibel_legacy_handoff_v1.js';
 
 const now = 100_000;
 const expected = Object.freeze({

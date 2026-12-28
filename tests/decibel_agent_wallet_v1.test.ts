@@ -8,16 +8,16 @@ import {
   readDecibelAgentKeystoreV1,
   resolveDecibelKeystoreSecretV1,
   unlockDecibelAgentKeystoreV1,
-} from '../src/decibel_agent_keystore_v1.js';
+} from '../src/wallet/decibel_agent_keystore_v1.js';
 import {
   assessDecibelAgentDelegationV1,
   buildDecibelDelegationPayloadV1,
   buildDecibelGasTopUpPayloadV1,
   buildDecibelRevokePayloadV1,
   readDecibelDelegationsV1,
-} from '../src/decibel_agent_delegation_v1.js';
-import { resolveDecibelExecutorSignerV1 } from '../src/decibel_executor_signer_v1.js';
-import { readDecibelAptBalanceOctasV1 } from '../src/decibel_wallet_routes_v1.js';
+} from '../src/wallet/decibel_agent_delegation_v1.js';
+import { resolveDecibelExecutorSignerV1 } from '../src/execution/decibel_executor_signer_v1.js';
+import { readDecibelAptBalanceOctasV1 } from '../src/wallet/decibel_wallet_routes_v1.js';
 
 const SECRET = 'correct horse battery staple';
 const AGENT = `0x${'aa'.repeat(32)}`;

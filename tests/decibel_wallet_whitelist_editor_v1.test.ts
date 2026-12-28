@@ -7,8 +7,8 @@ import {
   readDecibelWhitelistEntriesV1,
   removeDecibelWhitelistEntryV1,
   writeDecibelWhitelistEntriesV1,
-} from '../src/decibel_wallet_whitelist_editor_v1.js';
-import { loadDecibelWalletWhitelistV1 } from '../src/decibel_wallet_workspace_v1.js';
+} from '../src/wallet/decibel_wallet_whitelist_editor_v1.js';
+import { loadDecibelWalletWhitelistV1 } from '../src/wallet/decibel_wallet_workspace_v1.js';
 
 const A = `0x${'ab'.repeat(32)}`;
 const B = `0x${'cd'.repeat(32)}`;

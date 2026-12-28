@@ -22,7 +22,7 @@ risk engine.
   falls below its reserve, while exits stay allowed.
 
 The full specification is [docs/decibel_strategy_v1.md](docs/decibel_strategy_v1.md). Every
-parameter lives in `src/decibel_strategy_policy_v1.ts`.
+parameter lives in `src/strategy/decibel_strategy_policy_v1.ts`.
 
 ## Wallet model
 
@@ -94,6 +94,23 @@ small funds.
 | `DECIBEL_TERMINAL_VERBOSE`                                          | no       | `true` prints raw runtime lines instead of the compact view       |
 
 Never commit `.env`. The bot redacts known secrets from its logs.
+
+## Source layout
+
+`src/` holds the entry points (`run_*`) and the order executor, whose path is set in `.env`. The
+other modules are grouped by what they do:
+
+| Folder      | Contents                                                                      |
+| ----------- | ----------------------------------------------------------------------------- |
+| `strategy`  | Strategy numbers, entry, TP and DCA rules, quote evaluation, costs, backtest  |
+| `risk`      | Position capacity, entry size, catastrophe stop, gas reserve, pauses          |
+| `execution` | Live cycle, account state, order intents, execution journal, reconciliation   |
+| `venue`     | Decibel and Aptos access: SDK, HTTP reader, candles, account statistics       |
+| `session`   | Trading sessions, their accounting, operator settings                         |
+| `wallet`    | Owner wallet, bot key, delegation, whitelist                                  |
+| `dashboard` | HTTP routes, telemetry and activity for `web_dashboard`                       |
+| `runtime`   | Supervisor, fault classification, logs, data retention, auto turn-off         |
+| `shared`    | Small helpers and constants with no trading rules                             |
 
 ## Data layout
 

@@ -13,7 +13,7 @@ import {
   getDecibelReentryDistanceBpsV1,
   getDecibelReentryPriceLimitV1,
   getDecibelTPTargetNetBpsV1,
-} from '../src/decibel_volatility_targets_v1.js';
+} from '../src/strategy/decibel_volatility_targets_v1.js';
 
 describe('volatility targets', () => {
   it('measures the 5-minute midpoint range and refuses thin history', () => {

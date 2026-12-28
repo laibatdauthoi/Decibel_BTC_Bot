@@ -2,18 +2,18 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildDecibelExecutionIntentV1 } from '../src/decibel_execution_intent_v1.js';
-import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
-import { decibel_execution_lifecycle_v1 } from '../src/decibel_execution_lifecycle_v1.js';
+import { buildDecibelExecutionIntentV1 } from '../src/execution/decibel_execution_intent_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/execution/decibel_execution_lifecycle_journal_v1.js';
+import { decibel_execution_lifecycle_v1 } from '../src/execution/decibel_execution_lifecycle_v1.js';
 import {
   loadDecibelProductionExecutorV1,
   parseDecibelProductionExecutionConfigV1,
-} from '../src/decibel_production_execution_v1.js';
+} from '../src/execution/decibel_production_execution_v1.js';
 import {
   decibel_production_executor_gate_v1,
   type DecibelProductionExecutionExecutorV1,
-} from '../src/decibel_production_executor_handoff_v1.js';
-import { resolveDecibelExternalOrderNeutralizationV1 } from '../src/decibel_production_live_state_source_v1.js';
+} from '../src/execution/decibel_production_executor_handoff_v1.js';
+import { resolveDecibelExternalOrderNeutralizationV1 } from '../src/execution/decibel_production_live_state_source_v1.js';
 const intent = () =>
   buildDecibelExecutionIntentV1({
     sessionId: 's',

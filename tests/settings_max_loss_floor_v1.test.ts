@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DECIBEL_CAPACITY_POLICY_V1 } from '../src/decibel_risk_capacity_v1.js';
-import { DECIBEL_CAPACITY_POLICY_V1 as SharedPolicy } from '../src/decibel_capacity_policy_v1.js';
+import { DECIBEL_CAPACITY_POLICY_V1 } from '../src/risk/decibel_risk_capacity_v1.js';
+import { DECIBEL_CAPACITY_POLICY_V1 as SharedPolicy } from '../src/shared/decibel_capacity_policy_v1.js';
 import {
   calculateSettingsMinimumMaxLossForDCAUsdV1,
   calculateSettingsMinimumMaxLossUsdV1,
   formatSettingsMinimumMaxLossUsdV1,
   isSettingsMaxLossBelowDCAFloorV1,
   isSettingsMaxLossBelowEntryFloorV1,
-} from '../src/settings_max_loss_floor_v1.js';
+} from '../src/risk/settings_max_loss_floor_v1.js';
 
 // Runtime admission with policy floors at session start: capacity = 0.95 * MaxLoss / 0.0153.
 const capacityAtFloors = (maxLossUsd: number) => (maxLossUsd * 0.95) / (153 / 10_000);

@@ -4,7 +4,7 @@ import {
   assessDecibelRestingEntryEconomicsV1 as assessResting,
   assessDecibelEntryReplacementEconomicsV1 as assessReplacement,
   calculateDecibelClosestEntryPriceV1 as getClosest,
-} from '../src/decibel_smart_ladder_v1.js';
+} from '../src/strategy/decibel_smart_ladder_v1.js';
 
 const recorded = {
   side: 'BUY' as const,

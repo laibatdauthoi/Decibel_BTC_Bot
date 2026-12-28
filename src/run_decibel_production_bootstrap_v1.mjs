@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import dotenv from 'dotenv';
-import { isDashboardBuildCurrentV1 } from './decibel_dashboard_build_stamp_v1.mjs';
+import { isDashboardBuildCurrentV1 } from './dashboard/decibel_dashboard_build_stamp_v1.mjs';
 
 const ProjectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: join(ProjectRoot, '.env'), quiet: true });
