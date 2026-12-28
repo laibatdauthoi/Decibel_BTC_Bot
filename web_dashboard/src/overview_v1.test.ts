@@ -255,7 +255,9 @@ describe('Overview evidence and original presentation', () => {
     expect(bot).toContain('STOPPED');
     expect(bot).toContain('<span>OPEN ORDERS</span><b>0</b>');
     expect(getSection(html, 'quote-section')).toContain('99,999.0');
-    expect(html).toContain('NO SESSION');
+    expect(html.match(/NO SESSION/g)).toHaveLength(1);
+    expect(bot).toContain('overview-bot-group resting');
+    expect(bot).toContain('<span>ELAPSED TIME</span><b>-</b>');
     expect(html).not.toContain('$99.00');
     expect(html).toContain('NOT VERIFIED');
   });
@@ -499,6 +501,8 @@ it('shows the alerts that affect the current action and leaves the others to the
     evidence: { accountObservedAt: null },
     recoveryStatus: 'NOT_REQUIRED',
   };
+  // Only without a session do the lines move to half the height.
+  expect(renderOverview(p)).not.toContain('resting');
   // Not about the current action: a loss above 80%, an access that ends later, a past start.
   expect(
     show({

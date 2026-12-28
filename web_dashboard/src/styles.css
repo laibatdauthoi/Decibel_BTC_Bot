@@ -1873,20 +1873,15 @@ body:has(.settings-view:not([hidden])) {
 .overview-notice-slot {
   position: relative;
   flex: none;
-  height: clamp(76px, 10vh, 92px);
+  height: var(--overview-notice-height);
   margin-top: 14px;
 }
 .overview-notice {
   box-sizing: border-box;
   max-height: 100%;
   overflow: hidden;
-  border-left: 3px solid var(--color-warning);
-  padding-left: 14px;
   font-size: 16.5px;
   line-height: 1.35;
-}
-.overview-notice.severe {
-  border-color: var(--color-negative);
 }
 .overview-notice b {
   color: var(--color-warning);
@@ -3347,6 +3342,7 @@ body:has(.settings-view:not([hidden])) {
 /* The notice uses the whole width, so it needs fewer lines and the fields can start higher.
  * Under it only a hint of a line; the page borders stay dark. */
 .market-view .overview-bot-group {
+  --overview-notice-height: clamp(76px, 10vh, 92px);
   width: 100%;
 }
 
@@ -3369,14 +3365,27 @@ body:has(.settings-view:not([hidden])) {
   }
 }
 
-/* Status, progress and notice start in the column of the fields; the title stays at the edge. */
+/* Status, progress and notice are centred in the panel; the title stays at the edge. */
 .market-view .overview-bot-group > strong,
 .bot-state-panel .overview-progress-cell {
-  padding-left: 24px;
+  position: relative;
+  justify-content: center;
+  text-align: center;
 }
 .overview-notice {
-  margin-left: 24px;
+  padding-inline: 24px;
+  text-align: center;
+  text-wrap: balance;
 }
 .overview-notice-slot > [role='tooltip'] {
-  left: 24px;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+}
+
+/* No session and no notice: the two lines also move to half the height. While a session runs
+ * they stay in place, because its notices come and go. */
+.market-view .resting:not(:has(.overview-notice)) > strong,
+.bot-state-panel .resting:not(:has(.overview-notice)) > .overview-progress-cell {
+  top: calc(var(--overview-notice-height) / 2 - 3px);
 }

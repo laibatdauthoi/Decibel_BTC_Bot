@@ -540,11 +540,12 @@ export const OverviewView = (
       Number.isFinite(level.desiredQuantity) &&
       level.desiredQuantity > 0,
   );
+  // Without a session the line under the status says so once; the fields only show a dash.
   const sessionMetric = (value: Value) =>
     !sessionFresh
       ? 'UNAVAILABLE'
       : !activeSession
-        ? 'NO SESSION'
+        ? '-'
         : !matched
           ? 'NOT VERIFIED'
           : !accountingFresh
@@ -566,7 +567,7 @@ export const OverviewView = (
     ? 'STALE'
     : activeSession
       ? formatSessionDurationV1(active.startedAt, null, props.now)
-      : 'NO SESSION';
+      : '-';
   const progressRatio =
     target !== null && target > 0 && targetVolume !== null ? targetVolume / target : null;
   const progressText = !activeSession
@@ -673,7 +674,7 @@ export const OverviewView = (
         </div>
       </section>
       <section className="bot-state-panel">
-        <div className="overview-bot-group">
+        <div className={`overview-bot-group ${noSession ? 'resting' : ''}`}>
           <div className="section-label">[ BOT STATE ]</div>
           <strong>
             {status}
