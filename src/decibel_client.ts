@@ -7,12 +7,6 @@ import {
 } from '@decibeltrade/sdk';
 import { z } from 'zod';
 
-import {
-  CandleIntervalSchema,
-  alignTimestamp,
-  getNextTimestamp,
-  type candle_interval,
-} from './candle_interval.js';
 import type { application_config } from './config.js';
 import { normalizeDepthPayload } from './microstructure.js';
 
@@ -34,32 +28,6 @@ const SDKMarketSchema = SDKMarketCandidateSchema.extend({
   max_leverage: z.number().positive(),
 });
 
-const SDKCandlestickSchema = z
-  .object({
-    T: z.number().int().safe().nonnegative(),
-    c: z.number().positive().finite(),
-    h: z.number().positive().finite(),
-    i: CandleIntervalSchema,
-    l: z.number().positive().finite(),
-    o: z.number().positive().finite(),
-    t: z.number().int().safe().nonnegative(),
-    v: z.number().nonnegative().finite(),
-  })
-  .superRefine((candle, context) => {
-    if (candle.T <= candle.t) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Close time must follow open time',
-      });
-    }
-    if (candle.h < Math.max(candle.o, candle.c, candle.l)) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: 'High price is inconsistent' });
-    }
-    if (candle.l > Math.min(candle.o, candle.c, candle.h)) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: 'Low price is inconsistent' });
-    }
-  });
-
 type sdk_market = z.infer<typeof SDKMarketSchema>;
 export type USD_per_BTC = number;
 export type BTC_amount = number;
@@ -78,39 +46,8 @@ export type BTC_market_metadata = {
   mode: MarketMode;
 };
 
-export type BTC_candlestick = {
-  timestamp: Date;
-  open: USD_per_BTC;
-  high: USD_per_BTC;
-  low: USD_per_BTC;
-  close: USD_per_BTC;
-  volume: BTC_amount;
-};
-
-export type BTC_candlestick_history = {
-  symbol: 'BTC/USD';
-  exchangeSymbol: string;
-  marketAddress: string;
-  interval: candle_interval;
-  candles: BTC_candlestick[];
-};
-
 export interface decibel_market_reader {
   markets: { getAll(input?: { fetchOptions: { signal: AbortSignal } }): Promise<unknown> };
-  candlesticks: {
-    getByName(args: {
-      marketName: string;
-      interval: candle_interval;
-      startTime: number;
-      endTime: number;
-    }): Promise<unknown>;
-    subscribeByName(
-      this: void,
-      marketName: string,
-      interval: candle_interval,
-      onData: (message: unknown) => void,
-    ): () => void;
-  };
   marketDepth: {
     subscribeByName(
       this: void,
@@ -118,13 +55,6 @@ export interface decibel_market_reader {
       aggregationSize: 1,
       onData: (message: unknown) => void,
     ): () => void;
-  };
-  marketTrades: {
-    subscribeByName(this: void, marketName: string, onData: (message: unknown) => void): () => void;
-  };
-  marketPrices: {
-    getByName(args: { marketName: string }): Promise<unknown>;
-    subscribeByName(this: void, marketName: string, onData: (message: unknown) => void): () => void;
   };
   deps?: { ws: { close(): void } };
 }
@@ -422,60 +352,6 @@ export class decibel_client {
     return this.normalizeMarket(market);
   }
 
-  async getBTCCandlesticks(
-    interval: candle_interval,
-    startTime: Date,
-    endTime: Date,
-    now: Date = new Date(),
-  ): Promise<BTC_candlestick_history> {
-    const startUnixMs = startTime.getTime();
-    const endUnixMs = endTime.getTime();
-    const nowUnixMs = now.getTime();
-    if (![startUnixMs, endUnixMs, nowUnixMs].every(Number.isSafeInteger)) {
-      throw new Error('Candlestick time range must contain valid dates');
-    }
-    if (startUnixMs >= endUnixMs) {
-      throw new Error('Candlestick start time must precede end time');
-    }
-
-    // Resolving metadata first binds the request and response to Decibel's concrete BTC market.
-    const market = await this.getBTCMarketMetadata();
-    const candles = z.array(SDKCandlestickSchema).parse(
-      await this.reader.candlesticks.getByName({
-        marketName: market.exchangeSymbol,
-        interval,
-        startTime: startUnixMs,
-        endTime: endUnixMs,
-      }),
-    );
-    const timestamps = new Set<number>();
-    for (const candle of candles) {
-      if (candle.i !== interval) {
-        throw new Error(`Decibel returned an unexpected candle interval: ${candle.i}`);
-      }
-      if (candle.t !== alignTimestamp(candle.t, interval)) {
-        throw new Error(`Decibel returned a misaligned ${interval} candle: ${candle.t}`);
-      }
-      if (timestamps.has(candle.t)) {
-        throw new Error(`Decibel returned duplicate BTC candle timestamp: ${candle.t}`);
-      }
-      timestamps.add(candle.t);
-    }
-
-    return {
-      symbol: 'BTC/USD',
-      exchangeSymbol: market.exchangeSymbol,
-      marketAddress: market.marketAddress,
-      interval,
-      candles: candles
-        .filter((candle) => getNextTimestamp(candle.t, interval) <= nowUnixMs)
-        .sort((left, right) => left.t - right.t)
-        .map((candle) => ({
-          ...this.normalizeCandlestick(candle),
-        })),
-    };
-  }
-
   subscribeBTCDepth(exchangeSymbol: string, onData: (message: unknown) => void): () => void {
     return this.reader.marketDepth.subscribeByName(exchangeSymbol, 1, onData);
   }
@@ -501,17 +377,6 @@ export class decibel_client {
       maximumLeverage: market.max_leverage,
       maximumOpenInterest: market.max_open_interest,
       mode: market.mode,
-    };
-  }
-
-  private normalizeCandlestick(candle: z.infer<typeof SDKCandlestickSchema>): BTC_candlestick {
-    return {
-      timestamp: new Date(candle.t),
-      open: candle.o,
-      high: candle.h,
-      low: candle.l,
-      close: candle.c,
-      volume: candle.v,
     };
   }
 }

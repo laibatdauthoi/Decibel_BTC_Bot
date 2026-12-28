@@ -46,7 +46,7 @@ export type decibel_backtest_config_v1 = Readonly<{
   dcaEnabled: boolean;
   adverseRuleEnabled: boolean;
   /**
-   * Research variant (off by default): no new entry against a move larger than `maxMoveBps`
+   * Production rule, null turns it off: no new entry against a move larger than `maxMoveBps`
    * over the last `lookbackMs` (no BUY after a drop, no SELL after a rise).
    */
   trendFilter: Readonly<{ lookbackMs: number; maxMoveBps: number }> | null;
@@ -59,7 +59,7 @@ export type decibel_backtest_config_v1 = Readonly<{
   /** No entry on either side while `trendFilter` and this shorter move disagree. */
   reboundFilter: Readonly<{ lookbackMs: number; minMoveBps: number }> | null;
   /**
-   * Research variant (off by default): the entry size shrinks by referenceRangeBps / range
+   * Production rule, null turns it off: the entry size shrinks by referenceRangeBps / range
    * (5-minute range) above the reference, down to `minimumFraction` of the entry size.
    */
   volatilitySizing: Readonly<{ referenceRangeBps: number; minimumFraction: number }> | null;
@@ -484,18 +484,6 @@ export function runDecibelStrategyBacktestV1(
             side === 'BUY'
               ? Math.min(price, roundToTick(limit, tick, 'DOWN'))
               : Math.max(price, roundToTick(limit, tick, 'UP'));
-        }
-        // Chase cap: stay near the signal candle's extreme instead of following a bounce.
-        const signal = candles?.at(-1);
-        if (signal !== undefined && P.entry.maxChaseBps > 0) {
-          const cap =
-            side === 'BUY'
-              ? signal.low * (1 + P.entry.maxChaseBps / 10_000)
-              : signal.high * (1 - P.entry.maxChaseBps / 10_000);
-          price =
-            side === 'BUY'
-              ? Math.min(price, roundToTick(cap, tick, 'DOWN'))
-              : Math.max(price, roundToTick(cap, tick, 'UP'));
         }
         const resting = entries[side];
         const band = scaleDecibelBacktestBpsV1(range, P.entry.replacementBand);

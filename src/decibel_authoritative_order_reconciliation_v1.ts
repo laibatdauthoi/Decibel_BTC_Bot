@@ -1,6 +1,3 @@
-export const DECIBEL_AUTHORITATIVE_ORDER_RECONCILIATION_V1 =
-  'DECIBEL_AUTHORITATIVE_ORDER_RECONCILIATION_V1' as const;
-
 export type decibel_canonical_order_state_v1 =
   | 'SUBMISSION_PENDING'
   | 'ACKNOWLEDGED'

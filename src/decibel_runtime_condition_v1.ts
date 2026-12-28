@@ -230,7 +230,7 @@ const MEANINGS_V1: Readonly<Record<string, string>> = Object.freeze({
   EXECUTION_SUBMISSION_WATCHDOG_TIMEOUT:
     'An order submission did not finish in time. Its outcome is reconciled before trading resumes.',
   EXECUTION_SINGLE_LIVE_ORDER_BLOCKED: 'Only one live order is allowed at this release stage.',
-  ENTRY_GAS_BALANCE_LOW: `The APT gas wallet is below the protection reserve (${POLICY_V1.gas.entryReserveApt} APT). New entries are paused; top up APT on the signing account.`,
+  ENTRY_GAS_BALANCE_LOW: `Bot gas wallet is below ${POLICY_V1.gas.entryReserveApt} APT: new entries are paused, exits continue. Use TOP UP GAS in the wallet menu.`,
   ENTRY_BOT_ACCESS_EXPIRING:
     'The bot access to this subaccount is gone or ends within an hour. New entries are paused; renew it in the wallet menu.',
   ENTRY_AGAINST_TREND: `The price moved over ${POLICY_V1.entry.trendFilter.maxMoveBps} bps in ${POLICY_V1.entry.trendFilter.lookbackMs / 3_600_000} hours or ${POLICY_V1.entry.shortTrendFilter.maxMoveBps} bps in 1 hour: no entry against it. The other side waits too while the last ${POLICY_V1.entry.reboundFilter.lookbackMs / 60_000} minutes go over ${POLICY_V1.entry.reboundFilter.minMoveBps} bps against it. Exits continue.`,

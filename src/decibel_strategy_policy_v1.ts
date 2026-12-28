@@ -40,10 +40,6 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
     reentryExpiryMs: 5 * 60_000,
     /** A resting entry is repriced only when the market moved more than this. */
     replacementBand: Object.freeze({ factor: 0.3, minBps: 3, maxBps: 15 }),
-    /** A flat entry rests at most this far above the signal candle's low (BUY) or below its
-     * high (SELL), so it does not chase a bounce after the signal; 0 disables the cap
-     * (research, 2026-11-15). */
-    maxChaseBps: 0,
     /** No new entry or DCA while the 5-minute range is wider than this (bps). */
     volatilityPauseBps: 40,
     /** Below the pause, a flat entry shrinks by referenceRangeBps / 5-minute range once the
@@ -114,7 +110,9 @@ export const DECIBEL_STRATEGY_POLICY_V1 = Object.freeze({
     coverageReplaceFraction: 1,
   }),
   adverse: Object.freeze({
-    /** How far the price may run against the entry before adverse steps are considered;
+    /** safeBand, candleCloses, breakEvenStaleCloses and rescueOffset belong to the old candle
+     * rule: only the backtest reads them, and only with rSteps.enabled = 0.
+     * How far the price may run against the entry before adverse steps are considered;
      * max 40 -> 25 on 2026-11-14 (a break-even TP sat for an hour inside a 40 bps band). */
     safeBand: Object.freeze({ factor: 1.2, minBps: 10, maxBps: 25 }),
     /** Closed 5-minute candles outside the band (no return inside) before a step.

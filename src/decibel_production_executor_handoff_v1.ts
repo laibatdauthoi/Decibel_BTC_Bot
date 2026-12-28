@@ -4,8 +4,6 @@ import type {
   execution_result_v1,
 } from './decibel_execution_lifecycle_v1.js';
 
-export const DECIBEL_PRODUCTION_EXECUTOR_HANDOFF_V1 =
-  'DECIBEL_PRODUCTION_EXECUTOR_HANDOFF_V1' as const;
 export type production_execution_result_v1 = Readonly<{
   outcome:
     | 'PLACE_ACKNOWLEDGED'

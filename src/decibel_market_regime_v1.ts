@@ -1,5 +1,3 @@
-export const DECIBEL_MARKET_REGIME_V1 = 'DECIBEL_MARKET_REGIME_V1' as const;
-
 export type decibel_market_regime_name_v1 = 'QUIET' | 'NORMAL' | 'FAST' | 'ONE_SIDED' | 'THIN';
 
 export type decibel_market_regime_observation_v1 = Readonly<{

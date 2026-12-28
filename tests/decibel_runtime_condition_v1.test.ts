@@ -113,7 +113,7 @@ describe('decibel runtime condition v1', () => {
 
   it('takes the numbers in its messages from the strategy policy', () => {
     expect(describeDecibelRuntimeConditionV1('ENTRY_GAS_BALANCE_LOW')).toContain(
-      `(${DECIBEL_STRATEGY_POLICY_V1.gas.entryReserveApt} APT)`,
+      `below ${DECIBEL_STRATEGY_POLICY_V1.gas.entryReserveApt} APT`,
     );
     expect(describeDecibelRuntimeConditionV1('ENTRY_VOLATILITY_PAUSE')).toContain(
       `above ${DECIBEL_STRATEGY_POLICY_V1.entry.volatilityPauseBps} bps`,

@@ -366,8 +366,7 @@ export function buildOperatorAlertsV1(
         timestamp: input.now,
         severity: 'WARNING' as const,
         source: 'WALLET',
-        message:
-          'Bot gas wallet is below 0.1 APT: new entries are paused, exits continue. Use TOP UP GAS in the wallet menu.',
+        message: describeDecibelRuntimeConditionV1('ENTRY_GAS_BALANCE_LOW'),
         code: 'ENTRY_GAS_BALANCE_LOW',
         active: true,
       }),

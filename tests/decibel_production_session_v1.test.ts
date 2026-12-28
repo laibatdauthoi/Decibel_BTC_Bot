@@ -226,6 +226,21 @@ describe('production web authenticated bootstrap ordering', () => {
   });
 });
 
+function markUnwind(
+  Sessions: decibel_production_session_store_v1,
+  running: Readonly<{ sessionId: string }>,
+): void {
+  const { ownerPid, ownerInstanceId } = Sessions.get(running.sessionId)!;
+  expect(
+    Sessions.markUnwindRequestedIfOwner(
+      running.sessionId,
+      { pid: ownerPid!, instanceId: ownerInstanceId! },
+      'TARGET_VOLUME_REACHED',
+      1_100,
+    ),
+  ).toBe(true);
+}
+
 function createFixture(now = 1_000) {
   const root = mkdtempSync(join(tmpdir(), 'production-session-'));
   const sessionPath = join(root, 'sessions.sqlite');
@@ -1194,16 +1209,6 @@ describe('Decibel production session V1', () => {
         2_000,
       ),
     ).toBe(false);
-    expect(() =>
-      Fixture.Sessions.claimOwner(
-        running.sessionId,
-        {
-          pid: process.pid,
-          instanceId: 'non-owner',
-        },
-        2_000,
-      ),
-    ).toThrow('SESSION_DIRECT_OWNER_CLAIM_FORBIDDEN');
     expect(Fixture.Sessions.get(running.sessionId)?.lastHeartbeatAt).toBe(originalHeartbeat);
     expect(Fixture.Sessions.get(running.sessionId)).toMatchObject({
       ownerPid: process.pid,
@@ -1511,7 +1516,7 @@ describe('Decibel production session V1', () => {
   it('restores a persisted session unwind runtime after process restart', async () => {
     const Fixture = createFixture();
     const running = await Fixture.Controller.start(0);
-    Fixture.Sessions.markUnwindRequested(running.sessionId, 'TARGET_VOLUME_REACHED', 1_100);
+    markUnwind(Fixture.Sessions, running);
     Fixture.Sessions.close();
 
     const Reopened = new decibel_production_session_store_v1(Fixture.sessionPath);
@@ -1547,7 +1552,7 @@ describe('Decibel production session V1', () => {
   it('completes restart recovery exactly once after an old resting order reconciles to flat', async () => {
     const Fixture = createFixture();
     const running = await Fixture.Controller.start(0);
-    Fixture.Sessions.markUnwindRequested(running.sessionId, 'TARGET_VOLUME_REACHED', 1_100);
+    markUnwind(Fixture.Sessions, running);
     Fixture.Sessions.close();
 
     const venueState = {
@@ -1620,7 +1625,7 @@ describe('Decibel production session V1', () => {
   it('migrates only legacy ended-flat unwind markers with no unresolved execution', async () => {
     const Fixture = createFixture();
     const running = await Fixture.Controller.start(0);
-    Fixture.Sessions.markUnwindRequested(running.sessionId, 'TARGET_VOLUME_REACHED', 1_100);
+    markUnwind(Fixture.Sessions, running);
     Fixture.Sessions.finalizeAccounting(running.sessionId, {
       finalPositionBase: 0,
       unresolvedExecutionCount: 0,
@@ -1639,21 +1644,6 @@ describe('Decibel production session V1', () => {
     });
     expect(Fixture.Sessions.migrateLegacyCompletedUnwindMarkers()).toBe(0);
     Fixture.Sessions.close();
-  });
-
-  it('marks stale running sessions INTERRUPTED and never auto-resumes them', async () => {
-    const Fixture = createFixture();
-    await Fixture.Controller.start(0);
-    Fixture.Sessions.close();
-    const Reopened = new decibel_production_session_store_v1(Fixture.sessionPath);
-    expect(Reopened.recoverInterrupted(32_001, 30_000)).toBe(1);
-    expect(Reopened.getActive()).toBeNull();
-    expect(Reopened.list()[0]).toMatchObject({
-      status: 'INTERRUPTED',
-      endedAt: 32_001,
-      stopReason: 'PROCESS_INTERRUPTED',
-    });
-    Reopened.close();
   });
 });
 

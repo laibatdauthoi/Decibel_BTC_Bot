@@ -22,5 +22,5 @@ config/production_state/
 config/allowed_wallets.json
 config/allowed_wallets.json.bak
 config/allowed_wallets.json.tmp
-# Multi-wallet registry (subaccounts and local ports); see config/wallets.example.json
+# Old multi-wallet registry, no longer read; stays private where it still exists
 config/wallets.json

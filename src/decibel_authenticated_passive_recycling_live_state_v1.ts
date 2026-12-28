@@ -2,8 +2,6 @@ import { createHash } from 'node:crypto';
 
 import { canonicalizeDecibelAuthenticatedLiveCanarySuccessV1 } from './decibel_authenticated_live_canary_success_freeze_v1.js';
 
-export const DECIBEL_AUTHENTICATED_PASSIVE_RECYCLING_LIVE_STATE_V1 =
-  'DECIBEL_AUTHENTICATED_PASSIVE_RECYCLING_LIVE_STATE_V1' as const;
 export const FROZEN_CANARY_MANIFEST_SHA256 =
   'ff0e0b7b69729500a902e7857ca3e67ae1efc1a75f054eba7af975f273395130' as const;
 export const FROZEN_CANARY_MANIFEST_BODY_SHA256 =

@@ -279,7 +279,6 @@ export class decibel_production_live_orchestrator_v1 {
   private cycleSequence = 0;
   private paused = false;
   private economicWarming: string | null = null;
-  private cancelAllRequested = false;
   private sessionUnwindRequested = false;
   /** Target reached: cancel resting entries, keep TP, finish when flat. No taker unwind. */
   private sessionDrainRequested = false;
@@ -1469,10 +1468,6 @@ export class decibel_production_live_orchestrator_v1 {
       );
     }
     evaluation = this.coordinateInventoryExit(snapshot, evaluation);
-    if (this.cancelAllRequested && snapshot.input.openOrders.length === 0) {
-      this.cancelAllRequested = false;
-      return this.result('HOLD', null, null, evaluation, 0);
-    }
     if (
       this.sessionUnwindRequested &&
       evaluation.status === 'SESSION_COMPLETE' &&
@@ -1495,31 +1490,27 @@ export class decibel_production_live_orchestrator_v1 {
       this.paused = true;
       return this.result('HOLD', null, 'SESSION_TARGET_DRAIN_COMPLETE', evaluation, 0);
     }
-    if (this.paused && !this.cancelAllRequested && !this.shutdownPauseRequested)
+    if (this.paused && !this.shutdownPauseRequested)
       return this.result('HOLD', null, 'OPERATOR_PAUSED', evaluation, 0);
     if (
       this.economicWarming &&
       this.HistoricalRecoveryBlocker === null &&
-      !this.cancelAllRequested &&
       !this.sessionUnwindRequested &&
       !this.shutdownPauseRequested &&
       evaluation.operatingState !== 'RISK_REDUCTION'
     )
       return this.result('HOLD', null, this.economicWarming, evaluation, 0);
-    const cancellation =
-      this.cancelAllRequested || this.sessionUnwindRequested
-        ? snapshot.input.openOrders[0]
-          ? {
-              action: 'WOULD_CANCEL' as const,
-              side: snapshot.input.openOrders[0].side,
-              current: snapshot.input.openOrders[0],
-              desired: null,
-              reason: this.sessionUnwindRequested
-                ? 'SESSION_UNWIND_CANCEL_OPEN'
-                : 'OPERATOR_CANCEL_ALL',
-            }
-          : null
-        : this.selectDrainCancellation(snapshot);
+    const cancellation = this.sessionUnwindRequested
+      ? snapshot.input.openOrders[0]
+        ? {
+            action: 'WOULD_CANCEL' as const,
+            side: snapshot.input.openOrders[0].side,
+            current: snapshot.input.openOrders[0],
+            desired: null,
+            reason: 'SESSION_UNWIND_CANCEL_OPEN',
+          }
+        : null
+      : this.selectDrainCancellation(snapshot);
     let selection: decibel_mutation_selection_v1 =
       selectDecibelInventoryCrossingSafetyCancelV1(snapshot) ??
       (cancellation === null
@@ -1595,20 +1586,17 @@ export class decibel_production_live_orchestrator_v1 {
         );
       }
       refreshedEvaluation = this.coordinateInventoryExit(current, refreshedEvaluation);
-      const refreshedCancellation =
-        this.cancelAllRequested || this.sessionUnwindRequested
-          ? current.input.openOrders[0]
-            ? {
-                action: 'WOULD_CANCEL' as const,
-                side: current.input.openOrders[0].side,
-                current: current.input.openOrders[0],
-                desired: null,
-                reason: this.sessionUnwindRequested
-                  ? 'SESSION_UNWIND_CANCEL_OPEN'
-                  : 'OPERATOR_CANCEL_ALL',
-              }
-            : null
-          : this.selectDrainCancellation(current);
+      const refreshedCancellation = this.sessionUnwindRequested
+        ? current.input.openOrders[0]
+          ? {
+              action: 'WOULD_CANCEL' as const,
+              side: current.input.openOrders[0].side,
+              current: current.input.openOrders[0],
+              desired: null,
+              reason: 'SESSION_UNWIND_CANCEL_OPEN',
+            }
+          : null
+        : this.selectDrainCancellation(current);
       snapshot = current;
       this.syncOpenOrderObservations(current);
       evaluation = refreshedEvaluation;
@@ -3074,15 +3062,6 @@ export class decibel_production_live_orchestrator_v1 {
     reason = 'PRODUCTION_ECONOMIC_INITIALIZATION_REQUIRED',
   ): void {
     this.economicWarming = warming ? reason : null;
-  }
-
-  public isEconomicWarming(): boolean {
-    return this.economicWarming !== null;
-  }
-
-  public requestCancelAll(): void {
-    this.paused = true;
-    this.cancelAllRequested = true;
   }
 
   public requestSessionUnwind(): void {

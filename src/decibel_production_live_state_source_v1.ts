@@ -76,8 +76,6 @@ import {
   readDecibelRowTimeV1,
 } from './decibel_read_cache_v1.js';
 
-export const DECIBEL_PRODUCTION_LIVE_STATE_SOURCE_V1 =
-  'DECIBEL_PRODUCTION_LIVE_STATE_SOURCE_V1' as const;
 export const DECIBEL_MAX_HISTORY_RANGE_MS = 15_552_000_000 as const;
 /** One page of the per-cycle snapshot history reads (venue maximum). */
 export const DECIBEL_SNAPSHOT_HISTORY_LIMIT_V1 = 200;

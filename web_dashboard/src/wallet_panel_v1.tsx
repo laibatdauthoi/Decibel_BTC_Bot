@@ -1,5 +1,6 @@
 import { AccountStatus, loadAccountStatsV1 } from './account_stats_v1';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1';
 import { botApiPathV1 } from './bot_switcher_v1';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import {
@@ -92,8 +93,9 @@ export function checkWithdrawAmountV1(text: string, balanceOctas: number | null)
   return null;
 }
 
-/** Bot gas below this pauses new entries (policy gas.entryReserveApt = 0.1 APT). */
-export const WALLET_GAS_ENTRY_RESERVE_OCTAS_V1 = 10_000_000;
+/** Bot gas below this pauses new entries. */
+const GAS_ENTRY_RESERVE_APT_V1 = DECIBEL_STRATEGY_POLICY_V1.gas.entryReserveApt;
+export const WALLET_GAS_ENTRY_RESERVE_OCTAS_V1 = Math.round(GAS_ENTRY_RESERVE_APT_V1 * 1e8);
 /** Amount the top-up dialog suggests: about 10 days of trading at the observed rate. */
 export const WALLET_GAS_TOPUP_SUGGESTED_APT_V1 = '0.5';
 
@@ -452,7 +454,7 @@ export const WalletMenu = () => {
                           }
                           title={
                             accounts.botGasOctas < WALLET_GAS_ENTRY_RESERVE_OCTAS_V1
-                              ? 'Below the 0.1 APT reserve: new entries are paused.'
+                              ? `Below the ${GAS_ENTRY_RESERVE_APT_V1} APT reserve: new entries are paused.`
                               : undefined
                           }
                         >
@@ -489,7 +491,7 @@ export const WalletMenu = () => {
                         title="WITHDRAW GAS"
                         message={
                           `Send APT from the bot wallet back to ${shortAddressV1(connected)}. ` +
-                          'New entries pause while the bot wallet holds less than 0.1 APT (TOP UP GAS ' +
+                          `New entries pause while the bot wallet holds less than ${GAS_ENTRY_RESERVE_APT_V1} APT (TOP UP GAS ` +
                           'adds more).'
                         }
                         confirmLabel="WITHDRAW"
@@ -547,7 +549,7 @@ export const WalletMenu = () => {
                         title="TOP UP GAS"
                         message={
                           `Send APT from ${shortAddressV1(connected)} to the bot wallet, which pays the ` +
-                          'fee of every order, cancel and exit. New entries pause below 0.1 APT.'
+                          `fee of every order, cancel and exit. New entries pause below ${GAS_ENTRY_RESERVE_APT_V1} APT.`
                         }
                         confirmLabel="TOP UP"
                         confirmDisabled={topUpCheck !== null}

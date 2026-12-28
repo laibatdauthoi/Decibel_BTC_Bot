@@ -1,8 +1,6 @@
 import { getDecibelQuantityUnitsV1 } from './decibel_chain_units_v1.js';
 import { createHash } from 'node:crypto';
 
-export const DECIBEL_ACTUAL_FILL_TRUTH_V1 = 'DECIBEL_ACTUAL_FILL_TRUTH_V1' as const;
-
 export type decibel_actual_fill_truth_v1 = Readonly<{
   venueFillId: string;
   venueOrderId: string;

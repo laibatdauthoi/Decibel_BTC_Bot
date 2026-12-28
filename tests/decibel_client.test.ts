@@ -40,24 +40,7 @@ const market = {
 function makeReader(): decibel_market_reader {
   return {
     markets: { getAll: vi.fn().mockResolvedValue([market]) },
-    marketPrices: {
-      getByName: vi.fn().mockResolvedValue([
-        {
-          market: 'BTC-USD',
-          mark_px: 65_001.25,
-          mid_px: 65_000.5,
-          oracle_px: 65_002,
-          transaction_unix_ms: 1_700_000_000_000,
-        },
-      ]),
-      subscribeByName: vi.fn(() => vi.fn()),
-    },
     marketDepth: { subscribeByName: vi.fn(() => vi.fn()) },
-    marketTrades: { subscribeByName: vi.fn(() => vi.fn()) },
-    candlesticks: {
-      getByName: vi.fn().mockResolvedValue([]),
-      subscribeByName: vi.fn(() => vi.fn()),
-    },
   };
 }
 
@@ -613,42 +596,5 @@ describe('decibel_client', () => {
     expect(metadata.tickSize).toBe(0.025);
     expect(metadata.minimumSize).toBe(0.001);
     expect(metadata.lotSize).toBe(0.00000001);
-  });
-
-  it('keeps completed 5-minute candles on exact UTC boundaries and excludes the open candle', async () => {
-    const reader = makeReader();
-    reader.candlesticks.getByName = vi.fn().mockResolvedValue([
-      { t: 0, T: 299_999, i: '5m', o: 1, h: 2, l: 1, c: 2, v: 3 },
-      { t: 300_000, T: 599_999, i: '5m', o: 2, h: 3, l: 2, c: 3, v: 4 },
-    ]);
-    const client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => reader,
-    );
-
-    const history = await client.getBTCCandlesticks(
-      '5m',
-      new Date(0),
-      new Date(600_000),
-      new Date(450_000),
-    );
-
-    expect(history.interval).toBe('5m');
-    expect(history.candles.map((candle) => candle.timestamp.getTime())).toEqual([0]);
-  });
-
-  it('rejects a misaligned 5-minute candle timestamp', async () => {
-    const reader = makeReader();
-    reader.candlesticks.getByName = vi
-      .fn()
-      .mockResolvedValue([{ t: 1, T: 300_000, i: '5m', o: 1, h: 2, l: 1, c: 2, v: 3 }]);
-    const client = new decibel_client(
-      { network: 'testnet', marketSymbol: 'BTC/USD' },
-      () => reader,
-    );
-
-    await expect(
-      client.getBTCCandlesticks('5m', new Date(0), new Date(600_000), new Date(1_000_000)),
-    ).rejects.toThrow('misaligned 5m candle');
   });
 });

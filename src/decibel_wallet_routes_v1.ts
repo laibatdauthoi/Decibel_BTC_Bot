@@ -28,14 +28,17 @@ import {
   type decibel_delegation_v1,
   type decibel_wallet_payload_v1,
 } from './decibel_agent_delegation_v1.js';
+import { DECIBEL_STRATEGY_POLICY_V1 } from './decibel_strategy_policy_v1.js';
 import {
   normalizeDecibelAddressV1,
   resolveDecibelWalletPathsV1,
   writeDecibelSelectedSubaccountV1,
 } from './decibel_wallet_workspace_v1.js';
 
-/** Gas top-up is offered only when the bot key holds less than 0.1 APT. */
-export const DECIBEL_MINIMUM_AGENT_GAS_OCTAS_V1 = 10_000_000;
+/** Gas top-up is offered only when the bot key holds less than the entry reserve. */
+export const DECIBEL_MINIMUM_AGENT_GAS_OCTAS_V1 = Math.round(
+  DECIBEL_STRATEGY_POLICY_V1.gas.entryReserveApt * 1e8,
+);
 
 /** Largest manual gas top-up (10 APT), the transfer builder's own limit. */
 export const DECIBEL_MAXIMUM_AGENT_GAS_TOPUP_OCTAS_V1 = 1_000_000_000;

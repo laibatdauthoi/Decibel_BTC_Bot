@@ -69,7 +69,10 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
 3. **Gas reserve.** No new entry or DCA while the gas wallet holds < 0.1 APT
    (`ENTRY_GAS_BALANCE_LOW`). Exits are never blocked.
    Without a session the server reads the balance every minute, for the notice only.
-4. **Size.** Preferred entry = target × 3/20, raised to the venue minimum, floored to the lot,
+   **Order book filter** (`entry.depthFilter`, live trial since 2026-12-14): no BUY while the top-5
+   depth imbalance averaged over 30 seconds (at least 3 samples) is below -0.25, no SELL while it is
+   above +0.25 (`ENTRY_AGAINST_BOOK`). Not in the backtest: the recorded BBO has no depth.
+4. **Size.** Preferred entry = target × 3/20, at most 21 × Max Loss, raised to the venue minimum, floored to the lot,
    capped by margin and by the risk capacity. Near the end each side may rest the remaining
    target, the preferred size or the venue minimum, whichever is largest: the two flat entries
    are alternatives, so the target may be overshot by up to one entry.
@@ -177,7 +180,8 @@ error (`decibel_process_error_policy_v1.ts`). Every other uncaught exception sti
 
 ## 8. Flags (all default on)
 
-The adverse-TP candle rule is always on (its flag was removed with the legacy rule).
+The adverse TP rules (time exit and R steps) have no flag. The candle rule they replaced runs only
+in the backtest, with `--set adverse.rSteps.enabled=0`.
 
 | Flag                                  | Effect when off                            |
 | ------------------------------------- | ------------------------------------------ |
@@ -188,8 +192,8 @@ The adverse-TP candle rule is always on (its flag was removed with the legacy ru
 Each cycle the web runtime projects `decibel_strategy_status_v1` into telemetry
 `runtime.strategy` (GET `/api/telemetry`): candle source, R, DCA additions used, the
 catastrophe stop trigger, and for each rule its state (PASS / BLOCK / WAIT / IDLE), reason
-and blocked cycles this session. It is not shown on the dashboard (the operator's status
-areas are Settings and the top-right indicator) and never feeds back into decisions.
+and blocked cycles this session. The dashboard reads only its gas and catastrophe stop
+rules, for notices. It never feeds back into decisions.
 
 **Status and errors** (since 2026-11-16): `decibel_runtime_condition_v1.ts` classifies each reason as FAULT,
 DEGRADED, RECONCILING or WAITING. Only a FAULT (or confirmation stuck for more than 60 s) is an error on the

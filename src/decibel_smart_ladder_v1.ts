@@ -1,4 +1,3 @@
-export const DECIBEL_SMART_LADDER_V1 = 'DECIBEL_SMART_LADDER_V1' as const;
 export const DECIBEL_PRODUCTION_NEUTRAL_INVENTORY_BAND_USD_V1 = 2.5 as const;
 // Quote-admission filter, not a hard loss limit or an OPEN cancellation threshold.
 export const DECIBEL_PRODUCTION_LIFECYCLE_COST_BUDGET_BPS_V1 = 11.25 as const;

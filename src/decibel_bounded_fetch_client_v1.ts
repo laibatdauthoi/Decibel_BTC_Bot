@@ -1,7 +1,5 @@
 import type { Client, ClientRequest, ClientResponse } from '@aptos-labs/ts-sdk';
 
-export const DECIBEL_BOUNDED_FETCH_CLIENT_V1 = 'DECIBEL_BOUNDED_FETCH_CLIENT_V1' as const;
-
 type fetch_v1 = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 function appendQueryParameters(url: string, parameters: unknown): string {

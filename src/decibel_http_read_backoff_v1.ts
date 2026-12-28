@@ -1,5 +1,3 @@
-export const DECIBEL_HTTP_READ_BACKOFF_V1 = 'DECIBEL_HTTP_READ_BACKOFF_V1' as const;
-
 let BackoffUntil = 0;
 
 export function getDecibelHTTPReadBackoffUntilV1(): number {

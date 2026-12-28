@@ -2,7 +2,6 @@
   "name": "decibel_btc_bot",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
   "scripts": {
     "decibel:production": "node src/run_decibel_production_bootstrap_v1.mjs",
     "install:production": "node src/run_decibel_production_bootstrap_v1.mjs --install-dependencies",
@@ -15,7 +14,6 @@
     "build": "tsc -p tsconfig.production.json",
     "build:web-dashboard": "vite build --config web_dashboard/vite.config.ts",
     "decibel:production:economic-inputs-audit-v1": "tsx src/run_decibel_production_economic_inputs_audit_v1.ts",
-    "decibel:production:web-v1": "npm run build:web-dashboard && tsx src/run_decibel_production_web_launcher_v1.ts",
     "decibel:backtest": "tsx src/run_decibel_strategy_backtest_v1.ts",
     "wl": "tsx src/run_decibel_whitelist_v1.ts"
   },

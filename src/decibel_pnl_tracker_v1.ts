@@ -1,7 +1,5 @@
 import type { decibel_actual_fill_truth_v1 } from './decibel_actual_fill_truth_v1.js';
 
-export const DECIBEL_PNL_TRACKER_V1 = 'DECIBEL_PNL_TRACKER_V1' as const;
-
 export type decibel_realized_pnl_window_v1 = Readonly<{
   windowMs: number;
   realizedPnlUsd: number;

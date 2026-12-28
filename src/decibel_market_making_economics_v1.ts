@@ -1,5 +1,3 @@
-export const DECIBEL_MARKET_MAKING_ECONOMICS_V1 = 'DECIBEL_MARKET_MAKING_ECONOMICS_V1' as const;
-
 export type decibel_bbo_observation_v1 = Readonly<{
   timestamp: number;
   bestBid: number;

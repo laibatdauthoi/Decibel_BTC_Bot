@@ -1,6 +1,3 @@
-export const DECIBEL_AUTHENTICATED_LIVE_CANARY_SUCCESS_FREEZE_V1 =
-  'DECIBEL_AUTHENTICATED_LIVE_CANARY_SUCCESS_FREEZE_V1' as const;
-
 type json_record = Record<string, unknown>;
 
 function canonicalValue(value: unknown): unknown {

@@ -9,7 +9,6 @@ import type { decibel_operator_settings_v1 } from './decibel_operator_settings_v
 import { DECIBEL_ACTIVE_SESSION_STATUSES_V1 } from './decibel_lifecycle_statuses_v1.js';
 import { readMetricsResetAtV1 } from './decibel_lifetime_totals_v1.js';
 
-export const DECIBEL_PRODUCTION_SESSION_V1 = 'DECIBEL_PRODUCTION_SESSION_V1' as const;
 export const DECIBEL_PRODUCTION_SESSION_HEARTBEAT_STALE_MS_V1 = 30_000;
 
 export type decibel_production_session_status_v1 =
@@ -211,16 +210,6 @@ export class decibel_production_session_store_v1 {
       );
   }
 
-  public recoverInterrupted(
-    now: number,
-    staleMs = DECIBEL_PRODUCTION_SESSION_HEARTBEAT_STALE_MS_V1,
-  ): number {
-    return this.Database.prepare(
-      `UPDATE production_sessions_v1 SET status='INTERRUPTED',ended_at=?,stop_reason='PROCESS_INTERRUPTED'
-       WHERE status IN ('STARTING','RUNNING','STOPPING') AND unwind_requested=0 AND last_heartbeat_at<?`,
-    ).run(now, now - staleMs).changes;
-  }
-
   public create(
     settings: decibel_operator_settings_v1,
     now: number,
@@ -311,17 +300,6 @@ export class decibel_production_session_store_v1 {
     ).run(status, status, now, status, now, now, stopReason, sessionId, ...expected);
     if (result.changes !== 1) throw new Error('SESSION_TRANSITION_CONFLICT');
     return this.get(sessionId)!;
-  }
-
-  public claimOwner(
-    sessionId: string,
-    owner: Readonly<{ pid: number; instanceId: string }>,
-    now: number,
-  ): decibel_production_session_record_v1 {
-    void sessionId;
-    void owner;
-    void now;
-    throw new Error('SESSION_DIRECT_OWNER_CLAIM_FORBIDDEN');
   }
 
   public acquireRecoveryLease(
@@ -498,15 +476,6 @@ export class decibel_production_session_store_v1 {
          AND owner_state='OWNED' AND status IN ('RUNNING','STOPPING')`,
       ).run(now, sessionId, owner.pid, owner.instanceId).changes === 1
     );
-  }
-
-  public markUnwindRequested(sessionId: string, reason: string, now: number): void {
-    const result = this.Database.prepare(
-      `UPDATE production_sessions_v1
-       SET unwind_requested=1,unwind_reason=?,status='STOPPING',stop_reason=COALESCE(stop_reason,?),last_heartbeat_at=?
-       WHERE session_id=? AND status IN ('STARTING','RUNNING','STOPPING')`,
-    ).run(reason, reason, now, sessionId);
-    if (result.changes !== 1) throw new Error('SESSION_UNWIND_PERSISTENCE_CONFLICT');
   }
 
   public markUnwindRequestedIfOwner(

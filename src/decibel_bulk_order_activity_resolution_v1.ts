@@ -1,6 +1,3 @@
-export const DECIBEL_BULK_ORDER_ACTIVITY_RESOLUTION_V1 =
-  'DECIBEL_BULK_ORDER_ACTIVITY_RESOLUTION_V1' as const;
-
 export type decibel_bulk_order_activity_classification_v1 =
   | 'NO_BULK_ORDER_RECORD'
   | 'BULK_ORDER_RECORD_INACTIVE'

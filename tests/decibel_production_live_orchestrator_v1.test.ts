@@ -2224,12 +2224,10 @@ describe('Decibel production live orchestrator V1', () => {
       mutationInvocations: 0,
     });
     expect(test.orchestrator.isPaused()).toBe(false);
-    expect(test.orchestrator.isEconomicWarming()).toBe(true);
     expect(test.calls()).toBe(0);
 
     test.orchestrator.setEconomicWarming(false);
     expect(test.orchestrator.isPaused()).toBe(false);
-    expect(test.orchestrator.isEconomicWarming()).toBe(false);
     const active = await test.orchestrator.evaluateOnce();
     expect(active.blocker).not.toBe('OPERATOR_PAUSED');
     expect(active.blocker).not.toBe('PRODUCTION_ECONOMIC_INITIALIZATION_REQUIRED');
@@ -3162,7 +3160,7 @@ describe('Decibel production live orchestrator V1', () => {
     });
     test.journal.prepare(tracked);
     test.journal.transition(tracked.intentId, 'ACKNOWLEDGED', 2, openOrder.venueOrderId);
-    test.orchestrator.requestCancelAll();
+    test.orchestrator.requestSessionUnwind();
 
     await expect(test.orchestrator.evaluateOnce()).resolves.toMatchObject({
       action: 'RECONCILE_ONLY',

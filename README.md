@@ -10,8 +10,9 @@ risk engine.
 
 ## How it trades
 
-- **Entries:** post-only limit orders near the best bid/ask, sized from the session capital,
-  paused in high volatility. DCA additions follow fixed rules.
+- **Entries:** post-only limit orders near the best bid/ask, sized from the session volume
+  target and Max Loss, paused in high volatility, strong trends and after a large loss. DCA is
+  off.
 - **Exits:** a reduce-only TP rests against every open position and is repriced as the market
   moves. No tight per-position stop-losses: they would realize noise as taker losses.
 - **Session limits:** each session has a volume target and a Max Loss. Reaching the Max Loss
@@ -85,7 +86,7 @@ small funds.
 | Variable                                                            | Required | Purpose                                                           |
 | ------------------------------------------------------------------- | -------- | ----------------------------------------------------------------- |
 | `DECIBEL_NODE_API_KEY`                                              | yes      | Decibel / Aptos read API key                                      |
-| `TRADING_MODE`, `LIVE_TRADING_ENABLED`                              | yes      | Both must allow mainnet before any live order                     |
+| `TRADING_MODE`, `LIVE_TRADING_ENABLED`                              | yes      | `mainnet` is required to start; live orders also need `true`      |
 | `DECIBEL_EXECUTION_MODE`, `DECIBEL_EXECUTION_RELEASE_STAGE`, `DECIBEL_EXECUTOR_*` | yes | Execution stage; defaults submit nothing                |
 | `DECIBEL_GAS_STATION_API_KEY`                                       | no       | Geomi Gas Station key; the bot key then needs no APT              |
 | `DECIBEL_DASHBOARD_AUTH`                                            | no       | `wallet` requires signing in with the owner wallet                |

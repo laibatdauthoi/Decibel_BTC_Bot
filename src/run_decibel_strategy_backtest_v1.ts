@@ -7,6 +7,7 @@
  *     [--entry 30] [--target 200] [--max-loss 1.5] [--maker-fee 1.5] [--taker-fee 4.5]
  *     [--no-dca] [--no-adverse] [--json]
  *     [--trend <minutes>:<bps>] [--vol-size <reference bps>:<minimum fraction>] [--no-vol-size] [--no-trend]
+ *     [--no-short-trend] [--no-chase-filter] [--no-rebound] [--no-loss-pause]
  *
  * Every `--set` adds a dimension; all combinations are run.
  */
