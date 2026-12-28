@@ -11,18 +11,15 @@ Evidence labels used below: **VERIFIED** (checked directly during this audit), *
 
 ---
 
-## 0. Tóm tắt nhanh (tiếng Việt)
+## 0. Current state (2026-12-28)
 
-- Bot không còn là market maker hai chiều đơn giản như bản 21/10. Luồng hiện tại là: **ENTRY maker (PostOnly) → TP reduce-only**, có Max Loss theo session và Target Volume do người vận hành đặt trên dashboard.
-- **`.env` đang cấu hình giao dịch tiền thật trên mainnet**: `TRADING_MODE=mainnet`, `LIVE_TRADING_ENABLED=true`, `DECIBEL_EXECUTOR_ENABLED=true`, `DECIBEL_EXECUTOR_DRY_RUN=false`, `RELEASE_STAGE=CANARY`.
-- Bot **đang tắt**. Lần chạy cuối dừng bằng Ctrl+C lúc **2026-11-10 01:03** (giờ VN), trạng thái IDLE, không có session, không có owner.
-- Code sửa sau thời điểm đó (đến khoảng 19:12 ngày 10/11) **chưa từng chạy thật**.
-- Từ 21/10 đến nay **chưa có commit nào**. Có 32 file sửa (+34.973 / −1.274 dòng) và 213 mục chưa track, trong đó có khoảng 50 module `src` cốt lõi.
-- **Với Settings hiện tại (Capital $5, Max Loss $0,20, Target $300), bot gần như chắc chắn không vào lệnh được.** Kích thước entry ưu tiên là $15, vượt trần rủi ro stress-loss (khoảng $12,4), nên bị `RISK_BLOCKED`. 4 session gần nhất đều có 0 fill. Đây là cơ chế an toàn hoạt động đúng thiết kế, không phải bug. Muốn bot giao dịch thì bạn phải tự quyết thay đổi tham số.
-- **DCA đã bị xóa ngày 2026-11-12, rồi được thêm lại ở dạng đơn giản ngày 2026-11-13 (theo yêu cầu của user, `decibel_dca_v1.ts`).** Tối đa 2 lần thêm (đếm theo số lệnh mở đã khớp trong vị thế), maker PostOnly, mỗi lần chỉ khi giá ngược ≥ 25 bps so với entry basis trung bình hiện tại; kích thước ≤ entry ưu tiên và ≤ risk capacity còn lại sau vị thế hiện tại; lần thêm < 1/3 vị thế bị từ chối. Mô phỏng trước khi làm (67 entry từ 5/11) cho thấy DCA làm tổng PnL tệ hơn và tạo một vòng vượt Max Loss; user vẫn chọn làm. Mã chặn: `DCA_*`, `POSITION_GROWTH_DISABLED` khi không có DCA được duyệt.
-- Kết quả thực tế ghi trong DB: 64 session có PnL đầy đủ, **tổng −$5,77** trên khoảng $5.200 maker volume (xấp xỉ −11 bps/volume). Bot chưa có lãi.
-- Kiểm tra hôm nay: typecheck **PASS**; lint **FAIL** (2 file nháp `.tmp*`); format **FAIL** (4 file); `npm test` **chưa chạy lại được** (xem mục 9).
-- Xung đột stop-loss trong `AGENTS.md` **vẫn chưa giải quyết**. Không có logic stop-loss nào trong `src`.
+- The bot trades live on mainnet with small funds: maker entry (PostOnly), reduce-only TP, at most
+  two DCA steps, a wide catastrophe stop on the venue, and a Max Loss and Target Volume per
+  session. The rules are in [docs/decibel_strategy_v1.md](docs/decibel_strategy_v1.md).
+- `main` on GitHub is the published code. Every change passes the five checks of `CLAUDE.md`.
+- The bot has not shown a profit after costs. Read the all-time figures on the dashboard.
+- The formulas of section 4 and the invariants of section 5 come from the audit of 2026-11-12. When
+  they disagree with the code or with the strategy document, the code and that document win.
 
 ---
 
@@ -89,6 +86,7 @@ Business flow per session (DOCUMENTED, `docs/archive/decibel_unified_trading_dec
    8s. **Trend filter wiring** (2026-12-03): the trend blocker is merged into `entryCandleBlockers`, so the final submission check sees it too; the separate field was not carried into the runner snapshot. On data after its selection (25/11-02/12) the filter made almost no difference (0.96 -> 0.87 bps).
    8t. **Simplification** (2026-12-06, operator decision): removed the tools the running bot does not use (multi-wallet gateway, venue capability probe, economic viability report, read-only auth check, metrics reset, data retention and pre-submission failure CLIs), plus production code only tests reached: the unused authenticated HTTP reader (the runtime reads through the worker), the never-instantiated `decibel_production_execution_v1` class, BTC activity resync derivation, legacy stable-pair derivation, next-session limit projections, unused market-data client methods and journal pre-submission repair. `decibel_data_retention_v1.ts` stays (the runtime uses it). All remain in git history.
    8u. **Entry candle filter removed** (2026-12-08, operator decision): entries no longer wait for the last closed 5-minute candle to make a lower low (long) or higher high (short); flag `DECIBEL_ENTRY_CANDLE_FILTER_ENABLED` and reasons `ENTRY_REQUIRES_NEW_LOW/HIGH`, `ENTRY_CANDLE_EVIDENCE_REQUIRED` are gone (a leftover flag in `.env` is ignored). Backtest on recorded BBO 16/09-08/12 (about $850k volume): net loss per volume 1.65 -> 1.48 bps with about 45% more volume, better in 4 of 5 periods. Entries at range extremes, Bollinger bands, after a confirmed bounce or with the trend were all worse. Live trips 20/11-08/12: 24 large losers (-$39.9) vs +$11.1 for the other 250; no entry feature separated them reliably.
+   8v. **Dashboard and process** (2026-12-26 to 2026-12-28): auto turn-off 5 minutes after a session ends (`decibel_bot_power_v1.ts`; any open position, open order or missing evidence keeps the bot on), account window with AMPs, streak and PnL (`decibel_account_stats_v1.ts`), AMPs per daily update measured from the totals (`decibel_amps_log_v1.ts`), share cards, and the bot state with progress and the reason it waits. The launcher builds the dashboard only when its source changed (`decibel_dashboard_build_stamp_v1.mjs`). New journal indexes, compressed decision snapshots and a faster adverse-selection scan shorten the pauses of the event loop.
 9. **Session end**: operator END, `TARGET_VOLUME_REACHED`, `MAX_LOSS_REACHED`, or `TARGET_UNREACHABLE_MINIMUM_ORDER`. The session terminalizes only after an authenticated FLAT position, zero orders, zero unresolved intents and a completed unwind.
 
 `evaluateTradingDecision(snapshot, session)` is pure and deterministic. It outputs TRADE / WAIT / STOP plus reasons, executable sizes and evidence timestamps. If mandatory evidence keeps failing, WAIT escalates to STOP after **60,000 ms** (`DECIBEL_EVIDENCE_FAILURE_STOP_AFTER_MS_V1`, VERIFIED).
@@ -182,102 +180,39 @@ All invariants in the 21/10 handover §6 still apply. In addition:
 
 **`AGENTS.md` safety rule "Live trading must be disabled by default":** this is satisfied in code defaults (DOCUMENTED). The local `.env` deliberately enables live trading.
 
-### Runtime state at last shutdown (VERIFIED `data/production_runtime/`)
+---
 
-- Last process: launcher PID 24840 / node PID 29584. Stopped by **SIGINT at 2026-11-10 01:03:26 (UTC+7)**, `autoRestart: false`.
-- `last_runtime_state.json`: `runtimeState=IDLE`, `ownerState=NONE`, `executionRunning=false`. Economic, recovery and authenticatedState dependencies were all `READY`.
-- Final stdout: `SESSION_CONTROL_STATE=WAITING_FOR_USER_START`, `LAST_START_BLOCKER=SESSION_TRANSITION_CONFLICT`. This START issue is addressed in source after the shutdown but not runtime-verified.
-- `config/production_state/decibel_restart_safety_v1.json` is **stale** (2026-10-31). At that time it recorded position 0.00073 BTC and 1 open order. Current venue position and open orders are **UNKNOWN** to this audit, because no authenticated read was performed. The last session rows record `final_position_base = 0` (§7).
-- Source files changed **after** the shutdown (still not run): `decibel_risk_capacity_v1.ts`, `decibel_trading_decision_v1.ts`, `decibel_production_live_orchestrator_v1.ts`, `tests/decibel_entry_size_v1.test.ts`, plus docs.
+## 7. Operational history
+
+The audit of 2026-11-12 counted 126 sessions, 64 of them with complete PnL: -$5.77 on about $5,200
+of maker volume. That session store no longer exists. The current one is in `data/wallets/<owner>/`,
+and the dashboard shows its totals.
 
 ---
 
-## 7. Operational history (VERIFIED from a copy of `decibel_production_sessions_v1.sqlite`)
+## 8. Known issues and risks
 
-- **126 sessions**, from 2026-09-08 to 2026-11-10.
-- Status: ENDED 99, INTERRUPTED 21, **BLOCKED 6**.
-- Stop reasons: OPERATOR_END 75, PROCESS_INTERRUPTED 21, PROCESS_SHUTDOWN 16, **SESSION_UNWIND_COMPLETION_CONFLICT 6**, TARGET_UNREACHABLE_MINIMUM_ORDER 5, TARGET_VOLUME_REACHED 2, MAX_LOSS_REACHED 1.
-- **64 sessions with complete PnL: total −$5.7738**, maker volume ≈ $5,202, total executed ≈ $5,616, 168 fills (all sessions), fees ≈ $1.01. Gas is not recorded in this table (NULL).
-- 62 sessions have incomplete PnL (≈ $61 maker volume). They are excluded from the total above.
-- The 4 most recent sessions (2026-11-09 03:32 → 2026-11-10 00:51) all have **0 fills / 0 volume**, consistent with RISK_BLOCKED under the current Settings.
-- The last session with fills (2026-11-08 15:52–20:41) ended `TARGET_UNREACHABLE_MINIMUM_ORDER`: $497 maker volume, −$0.029.
-
-**Interpretation (INFERRED):** the bot has executed real volume with small, consistent net losses (≈ −11 bps of volume). It has not demonstrated a profitable edge. Most sessions were short and manually ended during debugging.
-
----
-
-## 8. Known issues and risks (prioritized)
-
-### Critical
-
-1. **No commits for 9+ weeks of production work.** The core modules, tests and docs are untracked or uncommitted. A disk failure or a stray `git clean` would lose them. A clean clone cannot run the bot.
-2. **Live mainnet execution is armed in `.env` while the newest code is unverified at runtime.** Starting a session now runs code that has never executed against the venue.
-
-### High
-
-3. **The stop-loss policy conflict is still unresolved.** `AGENTS.md` says "Every new position must have a stop-loss". There is no stop-loss implementation anywhere in `src` (VERIFIED by search). Protection relies on TP, inventory/risk limits and canonical unwind. The user must decide whether market-making inventory is exempt.
-4. **The current Settings make entries impossible** (§4). This looks like "the bot does nothing" but is the intended outcome of the stress-loss gate.
-5. ~~DCA is blocked in production.~~ **Resolved 2026-11-12:** DCA removed at the user's request.
-6. **Economics are negative so far** (§7). The lifecycle cost sample was above budget (§4).
-7. **6 sessions are persisted as BLOCKED / `SESSION_UNWIND_COMPLETION_CONFLICT`.** Whether they hold stale ownership or need operator recovery is UNKNOWN. Review them before the next start.
-
-### Medium
-
-8. **Quality gates fail:** lint fails because of 2 stray root files (`.tmp_conflict_readonly.cjs`, `.tmp_exact_evidence.ts`). Format fails on `.tmp_conflict_readonly.cjs`, `src/readonly_exit_architecture_tmp.ts` and 2 fixtures. The last recorded `npm test` (2026-11-10 ~01:05) had **3 failures / 1,355**, all Chromium PNG/screenshot tests that crashed with a GPU error and timed out (`overview_share_v1.test.ts`, `decibel_production_web_presentation_v1.test.ts`). These failures are likely environmental, but that is not proven.
-9. **Workspace bloat:** 272 `.tmp_*` files in the repo root, `src/readonly_exit_architecture_tmp.ts`, ~30 GB in `data/` including multiple 1.28 GB recovery SQLite copies, and a 2.35 GB journal with no retention policy.
-10. **Documentation sprawl and drift:** ~75 incident/fix reports in `docs/` with PNG evidence folders. `README.md` is still legacy. `.env.example` is legacy and omits the current production keys (`DECIBEL_EXECUTION_MODE`, `DECIBEL_EXECUTOR_ENABLED`, `DECIBEL_EXECUTOR_DRY_RUN`, `DECIBEL_EXECUTION_RELEASE_STAGE`, `DECIBEL_PRIVATE_KEY`, `DECIBEL_SUBACCOUNT_ADDRESS`, `DECIBEL_PRODUCTION_EXECUTOR_MODULE`, `DECIBEL_EXECUTION_JOURNAL_PATH`, `DECIBEL_PRODUCTION_LIVE_MIN/MAX_NOTIONAL_USD`, `MAX_EFFECTIVE_LEVERAGE`).
-11. **Authenticated read timeouts** were observed (OPEN_ORDERS 9,015 ms against a 9,000 ms limit, 2026-11-10) (DOCUMENTED).
-12. **`npm test` uses an explicit file list.** `web_dashboard/src/branding_v1.test.ts` is **not** included (VERIFIED). New tests must be added to `package.json` manually or they are silently skipped.
-13. **Dependency drift risk:** caret ranges on several packages, and `@types/node` ^26 while the runtime is Node 22. The repo is Windows-only in practice (bootstrap path, PowerShell, win32 native binaries in `node_modules`).
-14. The local API has no authentication (loopback/OS boundary only), and it can start and end sessions that trade real funds.
+1. **No proven edge.** Costs per volume stay negative; ideas tested without success are listed in
+   the strategy document and in git history.
+2. **The catastrophe stop has never fired.** Its trigger price and its fill in a gap are unobserved.
+3. **Journal size.** Old rows are deleted, but SQLite keeps the file size until a `VACUUM`, which
+   needs the bot to be off.
+4. **Windows only.** The launcher and the native modules must become platform-neutral before a Linux
+   VPS.
+5. **`npm test` uses an explicit file list.** A new test file that is not in `package.json` is
+   silently skipped.
+6. **Large files.** `decibel_production_live_orchestrator_v1.ts`,
+   `decibel_production_live_state_source_v1.ts` and `run_decibel_production_web_v1.ts` are
+   regression-sensitive; change them in small steps.
 
 ---
 
-## 9. Verification performed in this audit (2026-11-12)
-
-Run inside a Linux VM against the mounted Windows workspace, using the existing `node_modules` (Node v22.23.4 in the VM):
-
-| Command                                                            | Result                                                                                                                                                                                       |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tsc -p tsconfig.production.json --noEmit` (= `npm run typecheck`) | **PASS**                                                                                                                                                                                     |
-| `eslint .` (= `npm run lint`)                                      | **FAIL**: 2 parsing errors, only the stray `.tmp_*` root files                                                                                                                               |
-| `prettier --check .` (= `npm run format:check`)                    | **FAIL**: 4 files (listed in §8)                                                                                                                                                             |
-| `npm test`                                                         | **NOT RUN.** `node_modules` contains only win32 `esbuild`/`rollup`/`better-sqlite3` binaries, and a separate Linux install could not finish within the tool's time limit. Run it on Windows. |
-| `npm run build`                                                    | **NOT RUN**: it emits `dist/`, and this audit was read-only.                                                                                                                                 |
-
----
-
-## 10. Recommended next steps (in order)
-
-1. **Safety first:** until the steps below are done, set `LIVE_TRADING_ENABLED=false` (or `DECIBEL_EXECUTOR_DRY_RUN=true`) in `.env`. This is the user's decision.
-2. **Back up and commit:** remove or ignore the stray `.tmp_*` files and `src/readonly_exit_architecture_tmp.ts`. Make sure `config/production_state/*` and `data/` stay uncommitted. Then commit the source, tests and selected docs in focused commits on this branch and push to the remote.
-3. **Run the full gate on Windows:** `npm run format:check && npm run lint && npm run typecheck && npm test && npm run build`. Fix the Chromium screenshot tests or mark them environment-dependent, and add `branding_v1.test.ts` to the test script.
-4. **Resolve the stop-loss policy question** with the user.
-5. **Decide Settings explicitly** (Max Loss / Target / Capital) with the stress-loss arithmetic in §4, or accept that the bot will not enter.
-6. **Review the 6 BLOCKED sessions** and the unresolved journal intents. Run a fresh restart-safety check before any START.
-7. **Mutation-disabled runtime verification of the current build** (dry run): START idempotency, risk diagnostics, market feed reconnect behavior, TP planner diagnostics.
-8. Rewrite `README.md` and `.env.example` from the current implementation, and archive the incident reports into `docs/archive/`.
-9. Define a retention/archive policy for `data/`, and delete the large `.tmp_*recovery*.sqlite` copies after confirming they are not needed.
-
----
-
-## 11. Guidance for future AI/Codex work
+## 9. Guidance for future AI/Codex work
 
 The 21/10 handover §12 still applies (authority, allowed mutations, invariants, structured returns). Additionally:
 
 - Read `docs/archive/decibel_unified_trading_decision_v1.md`, `docs/archive/decibel_dynamic_entry_size_v1.md` and `docs/archive/decibel_risk_blocked_root_cause_audit_v1.md` before touching decision, sizing or risk.
 - Before diagnosing "bot doesn't trade", check the TRADE/WAIT/STOP primary reason and the exact predicate diagnostics. RISK_BLOCKED with small Max Loss is expected.
 - Never write to `.env`, `config/production_state/`, the execution journal or the session DB without explicit user permission.
-- Write fix reports into the existing docs pattern, but prefer updating this handover over creating more one-off reports.
+- Update this handover or the strategy document instead of writing one-off reports.
 - Do not create new `.tmp_*` files in the repo root. Use a scratch directory outside the repo.
-
----
-
-## 12. Unknowns
-
-- Current venue position, open orders and unresolved journal intents (no authenticated read in this audit).
-- Whether the 6 BLOCKED sessions require manual recovery.
-- Whether the market-pipeline lifecycle fixes described on 2026-11-09 are fully implemented.
-- Whether the Chromium test failures are purely environmental.
-- The user's profitability target, risk appetite and stop-loss decision.
-- The intended remote/backup state: the branch has no upstream configured, and the remote URL is `github.com/laibatdauthoi/Decibel_BTC_Bot`.

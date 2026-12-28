@@ -110,7 +110,7 @@ Never commit `.env`. The bot redacts known secrets from its logs.
 
 | Command                         | What it does                                                        |
 | ------------------------------- | ------------------------------------------------------------------- |
-| `npm run decibel:production`    | Build the dashboard and run the bot (restarts itself on a subaccount switch) |
+| `npm run decibel:production`    | Run the bot; builds the dashboard first when its source changed (restarts itself on a subaccount switch) |
 | `npm run decibel:backtest`      | Offline backtest: replays recorded BBO rows over parameter variants  |
 
 ## Development
