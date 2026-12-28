@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import dotenv from 'dotenv';
+import { isDashboardBuildCurrentV1 } from './decibel_dashboard_build_stamp_v1.mjs';
 
 const ProjectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 dotenv.config({ path: join(ProjectRoot, '.env'), quiet: true });
@@ -71,12 +72,14 @@ if (mode !== undefined) {
     `PRODUCTION_STARTUP_CHECK=PASS NODE=v22.23.2 ROOT=${ProjectRoot} LAUNCHER=${Launcher}`,
   );
 } else {
-  runNode([
-    join(ProjectRoot, 'node_modules', 'vite', 'bin', 'vite.js'),
-    'build',
-    '--config',
-    'web_dashboard/vite.config.ts',
-  ]);
+  if (isDashboardBuildCurrentV1(ProjectRoot)) console.log('PRODUCTION_DASHBOARD_BUILD=CURRENT');
+  else
+    runNode([
+      join(ProjectRoot, 'node_modules', 'vite', 'bin', 'vite.js'),
+      'build',
+      '--config',
+      'web_dashboard/vite.config.ts',
+    ]);
   // Exit code 75: the operator picked another subaccount in the wallet menu while idle; start
   // the launcher again so it runs on that subaccount (no manual restart).
   const SUBACCOUNT_SWITCH_EXIT_CODE = 75;

@@ -26,7 +26,7 @@ import {
 } from './decibel_persisted_execution_mode_v1.js';
 import { prepareDecibelWalletWorkspaceV1 } from './decibel_wallet_workspace_v1.js';
 import { readDecibelSubaccountsV1 } from './decibel_wallet_routes_v1.js';
-import { loadDecibelSdkRuntimeV1 } from './decibel_sdk_runtime_v1.js';
+import { DECIBEL_MAINNET_ENDPOINTS_V1 } from './decibel_mainnet_endpoints_v1.js';
 import { decibel_terminal_line_formatter_v1 } from './decibel_terminal_line_v1.js';
 
 const Secrets = collectDecibelSecretValuesV1(process.env);
@@ -36,12 +36,11 @@ const StderrRedactor = new decibel_line_redactor_v1(Secrets);
 const launcherStartedAt = Date.now();
 const instanceId = `${process.pid}-${launcherStartedAt}`;
 // Per-wallet workspace: whitelist check and the one-time move of the legacy files.
-const { MAINNET_CONFIG } = await loadDecibelSdkRuntimeV1();
 const Workspace = await prepareDecibelWalletWorkspaceV1(process.env, {
-  fullnodeUrl: MAINNET_CONFIG.fullnodeUrl,
+  fullnodeUrl: DECIBEL_MAINNET_ENDPOINTS_V1.fullnodeUrl,
   readSubaccounts: (owner) =>
     readDecibelSubaccountsV1({
-      tradingHttpUrl: MAINNET_CONFIG.tradingHttpUrl,
+      tradingHttpUrl: DECIBEL_MAINNET_ENDPOINTS_V1.tradingHttpUrl,
       owner,
       apiKey: process.env.DECIBEL_NODE_API_KEY,
     }),

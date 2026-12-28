@@ -197,13 +197,22 @@ const RuntimeForensics = new decibel_process_forensics_v1(
 );
 const LoadedSourceFingerprint = calculateDecibelSourceBuildFingerprintV1();
 
+/** Reads and hashes every source file (10-40 ms), so each telemetry refresh reuses it. */
+const SOURCE_FINGERPRINT_CACHE_MS = 30_000;
+let CurrentSourceFingerprint = { value: LoadedSourceFingerprint, readAt: 0 };
+
 function readBuildFingerprint(): Readonly<{
   buildId: string;
   processStart: number;
   sourceBuildTimestamp: number;
   restartRequired: boolean;
 }> {
-  const current = calculateDecibelSourceBuildFingerprintV1();
+  if (Date.now() - CurrentSourceFingerprint.readAt >= SOURCE_FINGERPRINT_CACHE_MS)
+    CurrentSourceFingerprint = {
+      value: calculateDecibelSourceBuildFingerprintV1(),
+      readAt: Date.now(),
+    };
+  const current = CurrentSourceFingerprint.value;
   return Object.freeze({
     buildId: LoadedSourceFingerprint.buildId,
     processStart: ProcessStartedAt,
