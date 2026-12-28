@@ -2440,8 +2440,8 @@ body:has(.settings-view:not([hidden])) {
   font-size: 14.586px;
   line-height: 19.8px;
 }
-/* HOLD (reason): the reason is cut with an ellipsis; hover or focus shows all of it. */
-.runtime-status-grid .overview-hold {
+/* ACTION (warning +n): the first warning is cut with an ellipsis; hover or focus shows all. */
+.runtime-status-grid .overview-warning {
   position: relative;
   display: flex;
   gap: 5px;
@@ -2449,18 +2449,31 @@ body:has(.settings-view:not([hidden])) {
   overflow: visible;
   cursor: help;
 }
-.overview-hold > em {
+.overview-warning > em {
   display: flex;
   min-width: 0;
   color: var(--color-warning);
   font-style: normal;
 }
-.overview-hold > em > i {
+.overview-warning > em.severe {
+  color: var(--color-negative);
+}
+.runtime-status-grid .overview-warning span {
+  color: inherit;
+  font: inherit;
+}
+.overview-warning > [role='tooltip'] > span {
+  display: block;
+}
+.overview-warning > [role='tooltip'] > span + span {
+  margin-top: 8px;
+}
+.overview-warning > em > i {
   overflow: hidden;
   font-style: inherit;
   text-overflow: ellipsis;
 }
-.overview-hold > [role='tooltip'] {
+.overview-warning > [role='tooltip'] {
   position: absolute;
   right: 0;
   bottom: calc(100% + 6px);
@@ -2480,15 +2493,15 @@ body:has(.settings-view:not([hidden])) {
   visibility: hidden;
   white-space: normal;
 }
-.overview-hold > [role='tooltip'] > strong {
+.overview-warning > [role='tooltip'] strong {
   display: block;
   margin-bottom: 3px;
   font-size: inherit;
   line-height: inherit;
   overflow-wrap: anywhere;
 }
-.overview-hold:hover > [role='tooltip'],
-.overview-hold:focus-visible > [role='tooltip'] {
+.overview-warning:hover > [role='tooltip'],
+.overview-warning:focus-visible > [role='tooltip'] {
   opacity: 1;
   visibility: visible;
 }
@@ -2551,6 +2564,41 @@ body:has(.settings-view:not([hidden])) {
   outline-offset: 3px;
 }
 .overview-share-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* All-time card: at the start of the strip, because the alert bell covers its end. */
+.market-view .inventory-strip {
+  grid-template-columns: auto repeat(5, 1fr);
+}
+.all-time-share {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: 18px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.all-time-share svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.all-time-share:not(:disabled):hover {
+  color: var(--surface-light);
+  background: var(--surface-dark);
+}
+.all-time-share:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+.all-time-share:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -3502,4 +3550,55 @@ body:has(.settings-view:not([hidden])) {
 
 .alert-bell.critical b {
   background: var(--color-negative);
+}
+
+/* An alert that needs the operator: the bell swings and its fill blinks until it is opened. */
+.alert-bell.blinking {
+  animation: alert-bell-blink 1.2s steps(1) infinite;
+  --bell-alert: var(--color-warning);
+}
+.alert-bell.blinking.critical {
+  --bell-alert: var(--color-negative);
+}
+.alert-bell.blinking svg {
+  transform-origin: 50% 10%;
+  animation: alert-bell-swing 1.2s ease-in-out infinite;
+}
+@keyframes alert-bell-blink {
+  0% {
+    border-color: var(--bell-alert);
+    background: var(--bell-alert);
+    color: var(--surface-light);
+  }
+  50% {
+    border-color: var(--bell-alert);
+    background: var(--surface-light);
+    color: var(--bell-alert);
+  }
+}
+@keyframes alert-bell-swing {
+  0%,
+  50%,
+  100% {
+    transform: rotate(0);
+  }
+  10%,
+  30% {
+    transform: rotate(14deg);
+  }
+  20%,
+  40% {
+    transform: rotate(-14deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-bell.blinking,
+  .alert-bell.blinking svg {
+    animation: none;
+  }
+  .alert-bell.blinking {
+    border-color: var(--bell-alert);
+    background: var(--bell-alert);
+    color: var(--surface-light);
+  }
 }

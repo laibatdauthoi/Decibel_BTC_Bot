@@ -5,6 +5,7 @@ import {
 } from '../../src/decibel_lifecycle_statuses_v1';
 import {
   classifyDecibelRuntimeConditionV1,
+  describeDecibelRuntimeConditionV1,
   getDecibelConditionSourceV1,
   type decibel_condition_source_v1,
   type decibel_runtime_condition_kind_v1,
@@ -764,6 +765,74 @@ export function getOneSidedEntryV1(
   const blockedSide = side === 'BUY' ? 'SELL' : 'BUY';
   const reason = plan[blockedSide].reason.trim().toUpperCase();
   return reason ? { side, blockedSide, reason } : null;
+}
+
+export type action_warning_v1 = Readonly<{
+  code: string;
+  /** Short form for the row; the tooltip shows the title and the text. */
+  label: string;
+  title: string;
+  text: string;
+  severe: boolean;
+}>;
+
+/** The bot is stopped or at risk until the operator acts: the bell blinks. */
+export function isUrgentAlertV1(alert: operator_alert_v1): boolean {
+  return (
+    alert.active &&
+    (alert.severity === 'CRITICAL' ||
+      alert.severity === 'ERROR' ||
+      alert.id === 'gas-entry-reserve' ||
+      alert.code === 'BOT_ACCESS_ENDED')
+  );
+}
+
+/** Alerts that change what the bot does now; the others stay in the bell only. */
+function affectsCurrentActionV1(alert: operator_alert_v1): boolean {
+  return (
+    alert.active &&
+    (alert.source === 'RECONCILIATION' ||
+      alert.id === 'gas-entry-reserve' ||
+      alert.code === 'BOT_ACCESS_ENDED' ||
+      (alert.source === 'SESSION' && alert.id !== 'session-admission') ||
+      (alert.id === 'risk-max-loss' && alert.severity === 'CRITICAL'))
+  );
+}
+
+/**
+ * What holds the bot back, shown next to Current Action: the alerts that affect it, most
+ * severe first, then the entry rules that wait. A code is listed once.
+ */
+export function getActionWarningsV1(
+  alerts: readonly operator_alert_v1[],
+  waits: readonly Readonly<{ code: string; blockedSide: 'BUY' | 'SELL' | null }>[],
+): readonly action_warning_v1[] {
+  const short = (code: string) => code.replace(/^ENTRY_/u, '');
+  const warnings: action_warning_v1[] = [
+    ...alerts
+      .filter(affectsCurrentActionV1)
+      .sort((left, right) => alertPriority[right.severity] - alertPriority[left.severity])
+      .map((alert) => {
+        const code = alert.code ?? alert.source;
+        return {
+          code,
+          label: short(code),
+          title: code,
+          text: alert.message,
+          severe: alert.severity === 'CRITICAL' || alert.severity === 'ERROR',
+        };
+      }),
+    ...waits.map(({ code, blockedSide }) => ({
+      code,
+      label: (blockedSide === null ? '' : `${blockedSide}: `) + short(code),
+      title: (blockedSide === null ? '' : `NO ${blockedSide}: `) + code,
+      text: describeDecibelRuntimeConditionV1(code),
+      severe: false,
+    })),
+  ];
+  return warnings.filter(
+    (warning, index) => warnings.findIndex(({ code }) => code === warning.code) === index,
+  );
 }
 
 /** Current-state presentation only; terminal/idle states discard previous execution errors. */

@@ -1,6 +1,5 @@
 import { useSessionSharePreviewV1 } from './share_preview_v1';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1.js';
-import { describeDecibelRuntimeConditionV1 } from '../../src/decibel_runtime_condition_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
 import { noticeLifetimeMsV1, useDismissNoticeV1 } from './notice_timing_v1';
 import {
@@ -22,6 +21,7 @@ import {
 } from '../../src/settings_max_loss_floor_v1';
 import {
   calculateOverviewCostPerMillionV1,
+  getAllTimeShareCardV1,
   getCostPerMillionDisplayValueV1,
 } from './overview_share_v1';
 import { selectNewerSnapshotV1 } from './snapshot_v1';
@@ -58,6 +58,8 @@ import {
   formatSettingsSessionEtaV1,
   type session_volume_sample_v1,
   getOneSidedEntryV1,
+  getActionWarningsV1,
+  isUrgentAlertV1,
   getSessionStatusCodeV1,
   buildOperatorAlertsV1,
   canStartOperatorSessionV1,
@@ -141,6 +143,9 @@ type Telemetry = {
     lifecycleBlocker: string | null;
     rateLimitBackoff: boolean;
     botAccess?: Readonly<{ status: string; expiresAtMs: number | null }> | null;
+    strategy?: Readonly<{
+      rules: readonly Readonly<{ rule: string; state: string; reason: string | null }>[];
+    }> | null;
     lastError: string | null;
     readiness: {
       processReady: boolean;
@@ -349,6 +354,24 @@ const QuoteLine = (props: Readonly<{ level: Telemetry['ladder'][number] }>) => (
   </div>
 );
 
+const ShareIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <path d="m8.59 13.51 6.82 3.98M15.41 6.51l-6.82 3.98" />
+  </svg>
+);
+
 export const OverviewView = (
   props: Readonly<{
     telemetry: Telemetry;
@@ -357,6 +380,7 @@ export const OverviewView = (
     connected: boolean;
     now: number;
     sessionObservedAt?: number | null;
+    alerts?: readonly operator_alert_v1[];
   }>,
 ) => {
   const { openShare, preview } = useSessionSharePreviewV1();
@@ -458,6 +482,19 @@ export const OverviewView = (
     : holding && decision && decision.state !== 'TRADE'
       ? getSessionStatusCodeV1({ sessionState: 'RUNNING', active: true, blocker: null, decision })
       : null;
+  // The gas and bot access rule can wait behind another rule that is reported first.
+  const reserve =
+    activeSession && frameFresh
+      ? t.runtime.strategy?.rules.find(({ rule }) => rule === 'GAS_RESERVE')
+      : undefined;
+  const [warning, ...moreWarnings] = getActionWarningsV1(props.alerts ?? [], [
+    ...(reserve?.state === 'BLOCK' && reserve.reason
+      ? [{ code: reserve.reason, blockedSide: null }]
+      : []),
+    ...(holdReason === null
+      ? []
+      : [{ code: holdReason, blockedSide: oneSided?.blockedSide ?? null }]),
+  ]);
   const asks = t.ladder
     .filter(
       (level) =>
@@ -522,6 +559,7 @@ export const OverviewView = (
     history?.allTimeNetPnlUsd ?? null,
     history?.lifetimeVolumeUsd ?? null,
   );
+  const allTimeShare = frameFresh ? getAllTimeShareCardV1(history, t.generatedAt) : null;
   const todayStart = Math.floor(props.now / 86400000) * 86400000;
   const shareEnabled =
     sessionFresh &&
@@ -642,26 +680,22 @@ export const OverviewView = (
               </div>
               <div className="runtime-status-grid">
                 <span>CURRENT ACTION</span>
-                {holdReason === null ? (
+                {warning === undefined ? (
                   <b>{action}</b>
                 ) : (
-                  <b className="overview-hold" tabIndex={0} aria-describedby="overview-hold-reason">
+                  <b className="overview-warning" tabIndex={0} aria-describedby="overview-warnings">
                     {action}
-                    <em>
-                      (
-                      <i>
-                        {oneSided
-                          ? `${oneSided.blockedSide}: ${oneSided.reason.replace(/^ENTRY_/u, '')}`
-                          : holdReason}
-                      </i>
-                      )
+                    <em className={warning.severe ? 'severe' : undefined}>
+                      (<i>{warning.label}</i>
+                      {moreWarnings.length > 0 && <span>&nbsp;+{moreWarnings.length}</span>})
                     </em>
-                    <small role="tooltip" id="overview-hold-reason">
-                      <strong>
-                        {oneSided && `NO ${oneSided.blockedSide}: `}
-                        {holdReason}
-                      </strong>
-                      {describeDecibelRuntimeConditionV1(holdReason)}
+                    <small role="tooltip" id="overview-warnings">
+                      {[warning, ...moreWarnings].map((item) => (
+                        <span key={item.code}>
+                          <strong>{item.title}</strong>
+                          {item.text}
+                        </span>
+                      ))}
                     </small>
                   </b>
                 )}
@@ -699,21 +733,7 @@ export const OverviewView = (
                     : 'Share Card: a verified running session is required'
                 }
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <circle cx="18" cy="5" r="3" />
-                  <circle cx="6" cy="12" r="3" />
-                  <circle cx="18" cy="19" r="3" />
-                  <path d="m8.59 13.51 6.82 3.98M15.41 6.51l-6.82 3.98" />
-                </svg>
+                <ShareIcon />
               </button>
             </div>
             {preview}
@@ -738,6 +758,20 @@ export const OverviewView = (
         </div>
       </section>
       <section className="inventory-strip">
+        <button
+          type="button"
+          className="all-time-share"
+          aria-label="Share All-Time Card"
+          onClick={() => allTimeShare && openShare(allTimeShare.data, allTimeShare.rows)}
+          disabled={allTimeShare === null}
+          title={
+            allTimeShare === null
+              ? 'All-time Share Card: verified all-time figures are required'
+              : 'All-time Share Card: preview the all-time PNG'
+          }
+        >
+          <ShareIcon />
+        </button>
         <div>
           <small>TOTAL SESSIONS EXECUTED</small>
           <strong title="All persisted sessions that reached RUNNING, including the current session; failed starts excluded">
@@ -850,6 +884,44 @@ const AlertDrawer = (
     </aside>
   </div>
 );
+
+/** Blinks for an urgent alert until the drawer is opened; a new or returning one blinks again. */
+export const AlertBell = (
+  props: Readonly<{ alerts: readonly operator_alert_v1[]; open: boolean; onOpen: () => void }>,
+) => {
+  const [seen, setSeen] = useState<readonly string[]>([]);
+  const urgent = props.alerts.filter(isUrgentAlertV1).map((alert) => alert.id);
+  const urgentKey = urgent.join('|');
+  useEffect(() => {
+    const ids = urgentKey === '' ? [] : urgentKey.split('|');
+    setSeen((current) => (props.open ? ids : current.filter((id) => ids.includes(id))));
+  }, [urgentKey, props.open]);
+  const critical = props.alerts.some(
+    (alert) => alert.severity === 'CRITICAL' || alert.severity === 'ERROR',
+  );
+  const blinking = !props.open && urgent.some((id) => !seen.includes(id));
+  return (
+    <button
+      type="button"
+      className={[
+        'alert-bell',
+        critical ? 'critical' : '',
+        props.alerts.length > 0 ? 'has-alerts' : '',
+        blinking ? 'blinking' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      aria-label={`${props.alerts.length} active alerts${blinking ? ', action needed' : ''}`}
+      onClick={props.onOpen}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" />
+        <path d="M10 20a2 2 0 0 0 4 0" />
+      </svg>
+      {props.alerts.length > 0 && <b>{props.alerts.length}</b>}
+    </button>
+  );
+};
 
 const AlertRow = (props: Readonly<{ alert: operator_alert_v1 }>) => (
   <div
@@ -1900,8 +1972,10 @@ const App = () => {
     admissionReadinessBlocker: telemetry.runtime.readiness.blockingReason,
     botAccess: telemetry.runtime.botAccess ?? null,
     gasEntryPaused:
-      telemetry.runtime.tradingDecision?.detailedReasons?.includes('ENTRY_GAS_BALANCE_LOW') ??
-      false,
+      telemetry.runtime.tradingDecision?.detailedReasons?.includes('ENTRY_GAS_BALANCE_LOW') ===
+        true ||
+      telemetry.runtime.strategy?.rules.some(({ reason }) => reason === 'ENTRY_GAS_BALANCE_LOW') ===
+        true,
   });
   const currentAlert = selectHighestPriorityOperatorAlertV1(alerts.active);
   const sessionStartGate = deriveSessionStartGateV1({
@@ -1915,9 +1989,6 @@ const App = () => {
     intents: telemetry.intents,
     blockers: telemetry.blockers,
   });
-  const hasCriticalAlert = alerts.active.some(
-    (alert) => alert.severity === 'CRITICAL' || alert.severity === 'ERROR',
-  );
   return (
     <main className={`app-shell ${presentation.abnormal ? 'has-alert' : ''}`}>
       <header className="top-bar">
@@ -1943,20 +2014,11 @@ const App = () => {
           <WalletMenu />
         </div>
       </header>
-      <button
-        type="button"
-        className={`alert-bell ${hasCriticalAlert ? 'critical' : ''} ${
-          alerts.active.length > 0 ? 'has-alerts' : ''
-        }`}
-        aria-label={`${alerts.active.length} active alerts`}
-        onClick={() => setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" />
-          <path d="M10 20a2 2 0 0 0 4 0" />
-        </svg>
-        {alerts.active.length > 0 && <b>{alerts.active.length}</b>}
-      </button>
+      <AlertBell
+        alerts={alerts.active}
+        open={alertDrawerOpen}
+        onOpen={() => setAlertDrawerOpen((current) => getNextAlertDrawerStateV1(current, 'OPEN'))}
+      />
       {alertDrawerOpen && (
         <AlertDrawer
           active={alerts.active}
@@ -1972,6 +2034,7 @@ const App = () => {
           connected={connected}
           now={now}
           sessionObservedAt={sessionObservedAt}
+          alerts={alerts.active}
         />
       ) : view === 'ACTIVITY' ? (
         <ActivityView telemetry={telemetry} sessions={sessions} />

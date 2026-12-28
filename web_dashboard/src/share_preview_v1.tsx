@@ -5,7 +5,7 @@ import {
   createSessionSharePngV1,
   downloadSessionSharePngV1,
   getOverviewShareRowsV1,
-  type overview_share_data_v1,
+  type share_card_data_v1,
 } from './overview_share_v1';
 
 export type share_copy_status_v1 = 'COPYING' | 'COPIED' | 'COPY_FAILED' | 'UNSUPPORTED';
@@ -31,13 +31,15 @@ export function copySessionPngV1(png: Promise<Blob>): Promise<share_copy_status_
 let NextPreviewId = 0;
 export type share_preview_request_v1 = Readonly<{
   id: number;
-  data: overview_share_data_v1;
+  data: share_card_data_v1;
   png: Promise<Blob>;
   rows: readonly (readonly [string, string])[];
 }>;
 export function startSessionShareV1(
-  data: overview_share_data_v1,
-  rows: readonly (readonly [string, string])[] = getOverviewShareRowsV1(data),
+  data: share_card_data_v1,
+  rows: readonly (readonly [string, string])[] = 'headline' in data
+    ? []
+    : getOverviewShareRowsV1(data),
 ): share_preview_request_v1 {
   const png = createSessionSharePngV1(data, rows);
   void png.catch(() => undefined);
@@ -213,7 +215,7 @@ export const SharePreview = (
 export function useSessionSharePreviewV1() {
   const [request, setRequest] = useState<share_preview_request_v1 | null>(null);
   return {
-    openShare: (data: overview_share_data_v1, rows?: readonly (readonly [string, string])[]) =>
+    openShare: (data: share_card_data_v1, rows?: readonly (readonly [string, string])[]) =>
       setRequest(startSessionShareV1(data, rows)),
     preview: request
       ? createPortal(

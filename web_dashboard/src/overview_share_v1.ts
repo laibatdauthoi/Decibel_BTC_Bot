@@ -13,6 +13,15 @@
   costPerMillion?: number | null;
 }>;
 
+/** A card without session fields: the headline figure is drawn large above the rows. */
+export type headline_share_data_v1 = Readonly<{
+  sessionId: string;
+  observedAt: number;
+  tag: string;
+  headline: readonly [string, string];
+}>;
+export type share_card_data_v1 = overview_share_data_v1 | headline_share_data_v1;
+
 export function calculateOverviewCostPerMillionV1(
   pnlUsd: number | null,
   volumeUsd: number | null,
@@ -46,6 +55,53 @@ export function getOverviewShareRowsV1(
   ];
 }
 
+/** All-time card, or null while a figure is unverified. */
+export function getAllTimeShareCardV1(
+  history:
+    | Readonly<{
+        totalSessionsExecuted: number | null;
+        lifetimeVolumeUsd?: number | null;
+        allTimeNetPnlUsd?: number | null;
+      }>
+    | null
+    | undefined,
+  observedAt: number,
+): Readonly<{
+  data: headline_share_data_v1;
+  rows: readonly (readonly [string, string])[];
+}> | null {
+  const sessions = history?.totalSessionsExecuted ?? null;
+  const volume = history?.lifetimeVolumeUsd ?? null;
+  const pnl = history?.allTimeNetPnlUsd ?? null;
+  if (sessions === null || sessions <= 0 || volume === null || volume <= 0 || pnl === null)
+    return null;
+  if (![sessions, volume, pnl].every(Number.isFinite)) return null;
+  const usd = (value: number) =>
+    value.toLocaleString(undefined, {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  return {
+    data: {
+      sessionId: 'all_time',
+      observedAt,
+      tag: 'ALL TIME',
+      headline: ['Total Executed Volume', usd(volume)],
+    },
+    rows: [
+      ['All-Time PnL', (pnl > 0 ? '+' : '') + usd(pnl)],
+      [
+        'COST / 1M VOL',
+        formatShareCostPerMillionV1(calculateOverviewCostPerMillionV1(pnl, volume)),
+      ],
+      ['Sessions', sessions.toLocaleString()],
+      ['Avg Volume / Session', usd(volume / sessions)],
+    ],
+  };
+}
+
 /**
  * Display value of a cost per 1M volume, signed like PnL: a loss is negative (red, "-"),
  * a profit is positive (green, "+").
@@ -68,7 +124,7 @@ export function formatShareCostPerMillionV1(value: number | null): string {
         });
 }
 
-const SIGNED_SHARE_LABELS_V1 = new Set(['SESSION PNL', 'NET PNL', 'COST / 1M VOL']);
+const SIGNED_SHARE_LABELS_V1 = new Set(['SESSION PNL', 'ALL-TIME PNL', 'NET PNL', 'COST / 1M VOL']);
 
 /** PnL-like rows are red when negative and green when positive, like the dashboard. */
 export function getShareValueColorV1(label: string, value: string): string {
@@ -81,8 +137,10 @@ export function getShareValueColorV1(label: string, value: string): string {
 
 /** One PNG renderer for Overview, Activity, preview, clipboard and explicit downloads. */
 export async function createSessionSharePngV1(
-  data: overview_share_data_v1,
-  rows: readonly (readonly [string, string])[] = getOverviewShareRowsV1(data),
+  data: share_card_data_v1,
+  rows: readonly (readonly [string, string])[] = 'headline' in data
+    ? []
+    : getOverviewShareRowsV1(data),
 ): Promise<Blob> {
   await document.fonts.ready;
   const Logo = new Image();
@@ -113,11 +171,23 @@ export async function createSessionSharePngV1(
   const logoWidth = (Logo.naturalWidth / Logo.naturalHeight) * logoHeight;
   Context.drawImage(Logo, 48, (120 - logoHeight) / 2, logoWidth, logoHeight);
   Context.fillText('DECIBEL / MM V1', 48 + logoWidth + 14, 76);
+  const headline = 'headline' in data ? data.headline : null;
+  if ('tag' in data) {
+    Context.font = '500 30px Fredoka, sans-serif';
+    Context.textAlign = 'right';
+    Context.fillText(data.tag, Canvas.width - 48, 71);
+    Context.textAlign = 'left';
+  }
+  const headlineFont = '500 92px Fredoka, sans-serif';
+  Context.font = headlineFont;
+  const headlineRight =
+    headline === null ? 0 : 48 + Math.min(Context.measureText(headline[1]).width, 700);
   const valueLeft = 475;
   const valueMaxWidth = Canvas.width * 0.75 - 24 - valueLeft;
   Context.font = '500 27px Fredoka, sans-serif';
   const valueRight = Math.max(
     valueLeft,
+    headlineRight,
     ...rows.map(
       ([, value]) => valueLeft + Math.min(Context.measureText(value).width, valueMaxWidth),
     ),
@@ -142,8 +212,16 @@ export async function createSessionSharePngV1(
     bodyLogoHeight,
   );
   Context.restore();
+  if (headline !== null) {
+    Context.fillStyle = '#77766f';
+    Context.font = '400 26px Fredoka, sans-serif';
+    Context.fillText(headline[0].toUpperCase(), 48, 210);
+    Context.fillStyle = '#0a0b0c';
+    Context.font = headlineFont;
+    Context.fillText(headline[1], 48, 312, 700);
+  }
   for (const [index, [label, value]] of rows.entries()) {
-    const y = 180 + index * (rows.length > 9 ? 60 : 66);
+    const y = headline === null ? 180 + index * (rows.length > 9 ? 60 : 66) : 430 + index * 78;
     Context.fillStyle = '#77766f';
     Context.font = '400 23px Fredoka, sans-serif';
     Context.fillText(label.toUpperCase(), 48, y, 400);

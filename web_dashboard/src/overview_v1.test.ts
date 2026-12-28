@@ -4,7 +4,9 @@ import { selectNewerSnapshotV1 } from './snapshot_v1';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { OverviewView } from './main.js';
+import { AlertBell, OverviewView } from './main.js';
+import { getAllTimeShareCardV1 } from './overview_share_v1.js';
+import { buildOperatorAlertsV1 } from './presentation.js';
 
 type Props = {
   -readonly [K in keyof Parameters<typeof OverviewView>[0]]: Parameters<typeof OverviewView>[0][K];
@@ -441,9 +443,9 @@ it('names the reason of a HOLD in the running session only while no trade is dec
     recoveryStatus: 'NOT_REQUIRED' as const,
   };
   p.telemetry.runtime.tradingDecision = decision;
-  expect(bot()).toContain('(<i>ENTRY_LOSS_PAUSE</i>)</em>');
+  expect(bot()).toContain('(<i>LOSS_PAUSE</i>)</em>');
   expect(bot()).toMatch(
-    /role="tooltip"[^>]*><strong>ENTRY_LOSS_PAUSE<\/strong>The last trade lost/,
+    /role="tooltip"[^>]*><span><strong>ENTRY_LOSS_PAUSE<\/strong>The last trade lost/,
   );
   p.telemetry.runtime.tradingDecision = { ...decision, state: 'TRADE' };
   expect(bot()).toContain('<b>HOLD</b>');
@@ -451,6 +453,110 @@ it('names the reason of a HOLD in the running session only while no trade is dec
   const idle = createProps();
   idle.telemetry.runtime.tradingDecision = decision;
   expect(getSection(renderOverview(idle), 'bot-state-panel')).not.toContain('ENTRY_LOSS_PAUSE');
+});
+
+it('shows the alerts that affect the current action and leaves the others to the bell', () => {
+  const p = createProps();
+  activateSession(p);
+  const base = {
+    now: p.now,
+    connected: true,
+    degraded: false,
+    runtimeState: 'READY',
+    blockers: [],
+    events: [],
+    sessionState: 'RUNNING',
+    sessionStopReason: null,
+    lossUtilization: null,
+  };
+  const show = (alerts: Partial<Parameters<typeof buildOperatorAlertsV1>[0]>) =>
+    getSection(
+      renderOverview({ ...p, alerts: buildOperatorAlertsV1({ ...base, ...alerts }).active }),
+      'bot-state-panel',
+    ).replace(/<[^>]+>/g, '');
+  p.telemetry.runtime.tradingDecision = {
+    state: 'WAIT',
+    primaryReason: 'ENTRY_VOLATILITY_PAUSE',
+    detailedReasons: ['ENTRY_VOLATILITY_PAUSE'],
+    executablePositionLimitUsd: null,
+    perOrder: { BUY: null, SELL: null },
+    evidence: { accountObservedAt: null },
+    recoveryStatus: 'NOT_REQUIRED',
+  };
+  // Not about the current action: a loss above 80%, an access that ends later, a past start.
+  expect(
+    show({
+      lossUtilization: 0.85,
+      degraded: true,
+      botAccess: { status: 'EXPIRING_SOON', expiresAtMs: p.now + 1e8 },
+      sessionAdmissionError: 'OLD_START',
+    }),
+  ).toContain('HOLD(VOLATILITY_PAUSE)ENTRY_VOLATILITY_PAUSE');
+  // The operator has to act on it, so it comes before the rule that waits.
+  const gas = show({ gasEntryPaused: true });
+  expect(gas).toContain('HOLD(GAS_BALANCE_LOW\u00a0+1)');
+  expect(gas).toContain('ENTRY_GAS_BALANCE_LOWBot gas wallet is below 0.1 APT');
+  expect(gas).toContain('ENTRY_VOLATILITY_PAUSE');
+  expect(show({ lossUtilization: 1 })).toContain('HOLD(MAX_LOSS_UTILIZATION');
+  // Gas is reported even while another rule is the first reason, and only once.
+  p.telemetry.runtime.strategy = {
+    rules: [{ rule: 'GAS_RESERVE', state: 'BLOCK', reason: 'ENTRY_GAS_BALANCE_LOW' }],
+  };
+  expect(show({})).toContain('HOLD(GAS_BALANCE_LOW\u00a0+1)');
+  expect(show({ gasEntryPaused: true })).toContain('HOLD(GAS_BALANCE_LOW\u00a0+1)');
+});
+
+it('blinks the bell only for an alert the operator has to act on', () => {
+  const bell = (alerts: Partial<Parameters<typeof buildOperatorAlertsV1>[0]>, open = false) =>
+    renderToStaticMarkup(
+      createElement(AlertBell, {
+        alerts: buildOperatorAlertsV1({
+          now: 1,
+          connected: true,
+          degraded: false,
+          runtimeState: 'READY',
+          blockers: [],
+          events: [],
+          sessionState: 'RUNNING',
+          sessionStopReason: null,
+          lossUtilization: null,
+          ...alerts,
+        }).active,
+        open,
+        onOpen: () => undefined,
+      }),
+    );
+  expect(bell({})).not.toContain('blinking');
+  expect(bell({ lossUtilization: 0.85 })).toContain('has-alerts');
+  expect(bell({ lossUtilization: 0.85 })).not.toContain('blinking');
+  expect(bell({ lossUtilization: 1 })).toContain('blinking');
+  expect(bell({ gasEntryPaused: true })).toContain('blinking');
+  expect(bell({ gasEntryPaused: true }, true)).not.toContain('blinking');
+  expect(bell({ botAccess: { status: 'EXPIRED', expiresAtMs: 0 } })).toContain('blinking');
+  expect(bell({ connected: false })).toContain('blinking');
+});
+
+it('offers the all-time card at the start of the strip once the figures are verified', () => {
+  const p = createProps();
+  const strip = () => getSection(renderOverview(p), 'inventory-strip');
+  expect(strip()).toMatch(/^<button[^>]*class="all-time-share"/);
+  expect(strip()).not.toContain('disabled=""');
+  expect(getAllTimeShareCardV1(p.telemetry.overviewHistory, 1)).toEqual({
+    data: {
+      sessionId: 'all_time',
+      observedAt: 1,
+      tag: 'ALL TIME',
+      headline: ['Total Executed Volume', '$2,654.50'],
+    },
+    rows: [
+      ['All-Time PnL', '+$12.00'],
+      ['COST / 1M VOL', '+$4,520.63'],
+      ['Sessions', '104'],
+      ['Avg Volume / Session', '$25.52'],
+    ],
+  });
+  p.telemetry.overviewHistory = { ...p.telemetry.overviewHistory!, allTimeNetPnlUsd: null };
+  expect(strip()).toContain('disabled=""');
 });
 
 it('says which single side a flat bot can enter on and why the other waits', () => {
@@ -479,7 +585,7 @@ it('says which single side a flat bot can enter on and why the other waits', () 
   expect(show(open, blocked)).toContain('BUY ONLY(SELL: AGAINST_TREND)');
   // An order that still rests can fill, although its side takes no new entry.
   expect(show(blocked, { ...blocked, resting: true })).toContain('SELL ONLY(BUY:');
-  expect(show(blocked, blocked)).toContain('HOLD(ENTRY_AGAINST_TREND)');
+  expect(show(blocked, blocked)).toContain('HOLD(AGAINST_TREND)ENTRY_AGAINST_TREND');
   expect(show(open, open)).toContain('CURRENT ACTIONHOLDPOSITION');
   // With a position the bot works on its exit: no entry side to name.
   p.telemetry.inventory = { ...p.telemetry.inventory, direction: 'LONG', positionBase: 0.001 };
