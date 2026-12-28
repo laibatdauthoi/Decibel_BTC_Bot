@@ -97,8 +97,8 @@ export function getAccountStatusGroupsV1(
     hint: 'Measured by the bot at the daily AMPs update of Decibel. More than one date: the bot was off for the updates between them.',
   });
   const yesterdayRows = [
-    yesterdayRow('AMPs yesterday', yesterday?.amps),
-    yesterdayRow('Streak AMPs yesterday', yesterday?.streak),
+    yesterdayRow("Yesterday's AMPs", yesterday?.amps),
+    yesterdayRow("Yesterday's streak AMPs", yesterday?.streak),
   ];
   const pnlRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
     label,
@@ -171,7 +171,9 @@ export function getAccountStatusGroupsV1(
         tierRow,
         ...yesterdayRows
           .filter((row) => row.highlight)
-          .map((row) => (whole ? row : { ...row, label: row.label.replace('yesterday', range) })),
+          .map((row) =>
+            whole ? row : { ...row, label: `${row.label.replace("Yesterday's ", '')} ${range}` },
+          ),
       ]),
     },
     {

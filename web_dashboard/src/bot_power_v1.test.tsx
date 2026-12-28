@@ -93,6 +93,8 @@ describe('Account status', () => {
     expect(show({ ...stats, ampsYesterday: missed })).toContain('(25/12 - 27/12)');
     const [group] = getAccountStatusGroupsV1({ ...stats, ampsYesterday: missed });
     expect(group.card!.rows).toContainEqual(['AMPs 25/12 - 27/12', '+30']);
+    const [complete] = getAccountStatusGroupsV1(stats);
+    expect(complete?.card?.rows).toContainEqual(["Yesterday's streak AMPs", '+8']);
   });
 
   it('takes the streak of today from the days Decibel counted', () => {
