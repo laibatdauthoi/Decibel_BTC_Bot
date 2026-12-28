@@ -105,6 +105,18 @@ describe('Decibel persisted execution mode V1', () => {
     expect(readFileSync(path, 'utf8')).toBe(before);
   });
 
+  it('refuses a live executor while the live switch is off, and allows a dry run', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'decibel-execution-mode-')), '.env');
+    writeEnvironment(path);
+    const load = (dryRun: boolean) =>
+      loadDecibelPersistedExecutionModeV1({
+        ...environment(path, dryRun),
+        LIVE_TRADING_ENABLED: 'false',
+      });
+    expect(() => load(false)).toThrow();
+    expect(load(true).mode).toMatchObject({ dryRun: true, liveTradingEnabled: false });
+  });
+
   it('fails closed when any required environment mode field is missing or inconsistent', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'decibel-execution-mode-')), '.env');
     writeEnvironment(path);

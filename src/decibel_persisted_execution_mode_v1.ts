@@ -34,6 +34,13 @@ const EnvironmentExecutionModeSchema = z
         path: ['TRADING_MODE'],
         message: 'LIVE_TRADING_ENABLED requires TRADING_MODE=mainnet',
       });
+    // Without this check a live executor would send orders with the live switch off.
+    if (mode.DECIBEL_EXECUTOR_DRY_RUN === 'false' && mode.LIVE_TRADING_ENABLED !== 'true')
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['LIVE_TRADING_ENABLED'],
+        message: 'Non-dry-run production requires LIVE_TRADING_ENABLED=true',
+      });
     if (mode.DECIBEL_EXECUTOR_DRY_RUN === 'false' && mode.DECIBEL_EXECUTOR_ENABLED !== 'true')
       context.addIssue({
         code: z.ZodIssueCode.custom,
