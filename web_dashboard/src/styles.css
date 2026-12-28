@@ -3025,10 +3025,11 @@ body:has(.settings-view:not([hidden])) {
   align-items: center;
   justify-content: center;
 }
-/* The frame keeps a light card apart from the light window. */
 .session-share-preview .share-preview-image img {
-  box-sizing: border-box;
-  border: 3px solid var(--surface-dark);
+  /* Lifts the card off the window, whose colour is close to that of the light parts. */
+  box-shadow:
+    0 1px 3px rgb(10 11 12 / 22%),
+    0 10px 26px rgb(10 11 12 / 26%);
   display: block;
   width: auto;
   height: auto;
@@ -3078,6 +3079,7 @@ body:has(.settings-view:not([hidden])) {
 .inline-session-config b,
 .summary-list strong {
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .history-view button.session-history-row:not(.selected):hover {

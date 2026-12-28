@@ -5,6 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AlertBell, OverviewView } from './main.js';
+import { findFigureScaleV1 } from './fit_figures_v1.js';
 import { getAllTimeShareCardV1 } from './overview_share_v1.js';
 import { buildOperatorAlertsV1, getMissingProtectionV1 } from './presentation.js';
 
@@ -187,6 +188,24 @@ function activateSession(p: Props, id = 'session-2') {
 function getSection(html: string, className: string): string {
   return html.split(`<section class="${className}">`)[1]?.split('</section>')[0] ?? '';
 }
+describe('Figures too long for their place', () => {
+  const measure = (scale: number) => 100 + 300 * scale;
+
+  it('keeps the normal size while it fits', () => {
+    expect(findFigureScaleV1(400, measure)).toBe(1);
+  });
+
+  it('shrinks until it fits, although the padding stays', () => {
+    const scale = findFigureScaleV1(300, measure);
+    expect(measure(scale)).toBeLessThanOrEqual(300);
+    expect(scale).toBeGreaterThan(0.6);
+  });
+
+  it('stops at half the size', () => {
+    expect(findFigureScaleV1(120, measure)).toBe(0.5);
+  });
+});
+
 describe('Overview evidence and original presentation', () => {
   it('keeps original market header, two columns, planned BUY/SELL quotes and five metric cards', () => {
     const p = createProps();

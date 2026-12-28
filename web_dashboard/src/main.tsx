@@ -4,6 +4,7 @@ import {
   type share_card_v1,
   type share_option_v1,
 } from './share_preview_v1';
+import { FitFigures } from './fit_figures_v1';
 import { DECIBEL_STRATEGY_POLICY_V1 } from '../../src/decibel_strategy_policy_v1.js';
 import { calculateDecibelPreferredEntrySizeUsdV1 } from '../../src/decibel_entry_size_v1.js';
 import { ConfirmDialog } from './confirm_dialog_v1';
@@ -1590,6 +1591,7 @@ export const SettingsView = (
   };
   return (
     <div className="detail-view settings-view" hidden={props.hidden}>
+      <FitFigures />
       <div className="detail-heading">
         <h2>SESSION CONFIGURATION</h2>
       </div>
@@ -2039,6 +2041,7 @@ const App = () => {
   });
   return (
     <main className={`app-shell ${presentation.abnormal ? 'has-alert' : ''}`}>
+      <FitFigures />
       <header className="top-bar">
         <button className="wordmark" onClick={() => navigateTab('OVERVIEW')}>
           <img src="/branding/mm-logo.png" alt="" className="wordmark-logo" />
