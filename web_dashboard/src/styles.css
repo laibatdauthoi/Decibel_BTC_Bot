@@ -3283,6 +3283,11 @@ body:has(.settings-view:not([hidden])) {
   margin-top: 10px;
 }
 
+/* Room for the scroll bar, which some browsers draw over the content. */
+.wallet-subaccounts.scrolls {
+  padding-right: 16px;
+}
+
 .wallet-subaccounts label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

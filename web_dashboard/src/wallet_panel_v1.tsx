@@ -405,7 +405,11 @@ export const WalletMenu = () => {
                   <p className="wallet-note">No Decibel subaccount on this wallet.</p>
                 ) : (
                   <>
-                    <div className="wallet-subaccounts" role="radiogroup" aria-label="Subaccount">
+                    <div
+                      className={`wallet-subaccounts ${accounts.subaccounts.length > 4 ? 'scrolls' : ''}`}
+                      role="radiogroup"
+                      aria-label="Subaccount"
+                    >
                       {[...accounts.subaccounts]
                         .sort(
                           (left, right) =>
