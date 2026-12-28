@@ -37,7 +37,6 @@ making trading decisions.
 - Never retry order submission unless duplicate execution is impossible.
 - Never open a position using stale or incomplete market/account data.
 - Reconcile balance, orders and positions after startup and reconnect.
-- Stop trading after the configured daily loss limit is reached.
 - Mainnet order submission requires both:
   - `TRADING_MODE=mainnet`
   - `LIVE_TRADING_ENABLED=true`
