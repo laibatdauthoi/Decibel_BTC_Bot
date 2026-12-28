@@ -155,7 +155,7 @@ describe('authenticated HTTP worker client', () => {
     const Server = createServer((request, response) => {
       response.setHeader('content-type', 'application/json');
       if (request.url?.startsWith('/api/v1/account_overviews') === true) {
-        setTimeout(() => response.end('{}'), 500);
+        setTimeout(() => response.end('{}'), 3_000);
         return;
       }
       response.end(JSON.stringify([]));
@@ -166,7 +166,8 @@ describe('authenticated HTTP worker client', () => {
       throw new Error('TEST_SERVER_PORT_MISSING');
     const Client = createDecibelAuthenticatedHttpWorkerClientV1({
       baseUrl: `http://127.0.0.1:${address.port}`,
-      timeoutMs: 100,
+      // Includes the start of the worker, which takes over 100 ms on a busy computer.
+      timeoutMs: 1_000,
     });
     closers.push(async () => {
       await Client.close();
