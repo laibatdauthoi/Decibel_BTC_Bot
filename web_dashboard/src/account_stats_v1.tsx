@@ -79,11 +79,10 @@ export function getAccountStatusGroupsV1(
   // Decibel's own list of counted days decides, not the volume seen by the bot.
   const todayDone = streak?.qualifyingDates.includes(toUtcDate(observedAt)) === true;
   const yesterday = stats.ampsYesterday;
-  const whole = yesterday === undefined || yesterday.from === yesterday.to;
   const range =
     yesterday === undefined
       ? ''
-      : whole
+      : yesterday.from === yesterday.to
         ? formatDay(yesterday.to)
         : `${formatDay(yesterday.from)} - ${formatDay(yesterday.to)}`;
   const yesterdayRow = (
@@ -92,13 +91,13 @@ export function getAccountStatusGroupsV1(
   ): account_status_row_v1 => ({
     label,
     value: present(value, (known) => `+${format(known)}`) ?? '-',
-    detail: whole ? range : `(${range})`,
+    detail: range,
     highlight: value != null,
     hint: 'Measured by the bot at the daily AMPs update of Decibel. More than one date: the bot was off for the updates between them.',
   });
   const yesterdayRows = [
-    yesterdayRow("Yesterday's AMPs", yesterday?.amps),
-    yesterdayRow("Yesterday's streak AMPs", yesterday?.streak),
+    yesterdayRow('AMPs from', yesterday?.amps),
+    yesterdayRow('Streak AMPs from', yesterday?.streak),
   ];
   const pnlRow = (label: string, value: number | null | undefined): account_status_row_v1 => ({
     label,
@@ -118,6 +117,10 @@ export function getAccountStatusGroupsV1(
     value: present(tier, ({ current_tier }) => (current_tier ? formatTier(current_tier) : 'NONE')),
     hint: 'Decibel ranks wallets by total AMPs in three tiers: Gold, Double Platinum, Diamond.',
   };
+  const streakTotal: account_status_row_v1 = {
+    label: 'Total streak AMPs',
+    value: present(amps?.streak_amps, (value) => format(value)),
+  };
   const trading = [
     pnlRow('Realized PnL 24H', pnl['24h']),
     pnlRow('Realized PnL 7D', pnl['7d']),
@@ -132,6 +135,7 @@ export function getAccountStatusGroupsV1(
       headline: total,
       rows: [
         { label: 'Current streak', value: days, highlight: true },
+        streakTotal,
         ...yesterdayRows,
         {
           label: "Today's streak",
@@ -167,13 +171,12 @@ export function getAccountStatusGroupsV1(
       ],
       card: card('amps', 'AMPS & STREAK', total, [
         { label: 'Current streak', value: days },
+        streakTotal,
         rank,
         tierRow,
         ...yesterdayRows
           .filter((row) => row.highlight)
-          .map((row) =>
-            whole ? row : { ...row, label: `${row.label.replace("Yesterday's ", '')} ${range}` },
-          ),
+          .map((row) => ({ ...row, label: `${row.label} ${range}` })),
       ]),
     },
     {

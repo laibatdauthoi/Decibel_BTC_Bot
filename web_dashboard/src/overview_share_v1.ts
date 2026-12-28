@@ -230,7 +230,7 @@ export async function createSessionSharePngV1(
     const y =
       headline === null
         ? 180 + index * (rows.length > 9 ? 60 : 66)
-        : (dark ? 412 : 430) + index * (dark ? 74 : 78);
+        : (dark ? 412 : 430) + index * (dark ? (rows.length > 5 ? 65 : 74) : 78);
     Context.fillStyle = mutedColor;
     Context.font = `400 ${dark ? 28 : 23}px Fredoka, sans-serif`;
     Context.fillText(label.toUpperCase(), 48, y, 400);

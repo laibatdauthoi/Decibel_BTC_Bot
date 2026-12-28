@@ -81,6 +81,7 @@ describe('Account status', () => {
     for (const text of [
       'NOT YET',
       '#7 of 12,000',
+      '2,957.18',
       '4 DAYS',
       '-$2.00',
       'UNKNOWN',
@@ -90,11 +91,11 @@ describe('Account status', () => {
     ])
       expect(markup).toContain(text);
     const missed = { from: '2026-12-25', to: '2026-12-27', amps: 30, streak: null };
-    expect(show({ ...stats, ampsYesterday: missed })).toContain('(25/12 - 27/12)');
+    expect(show({ ...stats, ampsYesterday: missed })).toContain('<small>25/12 - 27/12</small>');
     const [group] = getAccountStatusGroupsV1({ ...stats, ampsYesterday: missed });
-    expect(group.card!.rows).toContainEqual(['AMPs 25/12 - 27/12', '+30']);
+    expect(group.card!.rows).toContainEqual(['AMPs from 25/12 - 27/12', '+30']);
     const [complete] = getAccountStatusGroupsV1(stats);
-    expect(complete?.card?.rows).toContainEqual(["Yesterday's streak AMPs", '+8']);
+    expect(complete?.card?.rows).toContainEqual(['Streak AMPs from 27/12', '+8']);
   });
 
   it('takes the streak of today from the days Decibel counted', () => {
@@ -115,7 +116,7 @@ describe('Account status', () => {
       '4,159.02',
       '$88,000.00',
     ]);
-    expect(groups.every(({ card }) => card!.rows.length <= 5)).toBe(true);
+    expect(groups.every(({ card }) => card!.rows.length <= 6)).toBe(true);
     const shared = JSON.stringify(groups.map(({ card }) => card));
     for (const secret of ['77.77', '0xowner', '0xsubaccount', 'UNKNOWN'])
       expect(shared).not.toContain(secret);
