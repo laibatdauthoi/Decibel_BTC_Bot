@@ -1,10 +1,11 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import {
   applyDecibelRetentionPlanV1,
+  deleteDecibelRepeatedOpenRowsV1,
   deleteDecibelSnapshotsBeforeV1,
   planDecibelDataRetentionV1,
   readDecibelRetentionInputsV1,
@@ -12,6 +13,8 @@ import {
   runDecibelRetentionV1,
   type decibel_retention_session_v1,
 } from '../src/decibel_data_retention_v1.js';
+import { trimDecibelRawWsBboFileV1 } from '../src/decibel_adverse_selection_evidence_v1.js';
+import { decibel_execution_lifecycle_journal_v1 } from '../src/decibel_execution_lifecycle_journal_v1.js';
 
 const ended = (index: number): decibel_retention_session_v1 => ({
   sessionId: `ended-${index}`,
@@ -21,7 +24,7 @@ const ended = (index: number): decibel_retention_session_v1 => ({
 });
 
 describe('data retention plan', () => {
-  it('keeps the newest N terminal sessions and cuts snapshots at the oldest kept one', () => {
+  it('keeps the newest N terminal sessions and cuts snapshots at the tenth newest', () => {
     const sessions = Array.from({ length: 35 }, (_, index) => ended(index));
     const plan = planDecibelDataRetentionV1({
       sessions,
@@ -31,7 +34,7 @@ describe('data retention plan', () => {
     });
     expect(plan.keepSessionIds).toHaveLength(30);
     expect(plan.deleteSessionIds).toEqual(['ended-4', 'ended-3', 'ended-2', 'ended-1', 'ended-0']);
-    expect(plan.snapshotCutoffMs).toBe(1_005);
+    expect(plan.snapshotCutoffMs).toBe(1_025);
   });
 
   it('never deletes active sessions or sessions with open intents', () => {
@@ -106,8 +109,8 @@ describe('data retention against SQLite', () => {
     const plan = planDecibelDataRetentionV1(readDecibelRetentionInputsV1(sessionDb, journalDb));
     const result = applyDecibelRetentionPlanV1(sessionDb, journalDb, plan);
     expect(result.deletedSessions).toBe(4); // s-0, s-1, s-2 and the never-started BLOCKED session
-    expect(plan.snapshotCutoffMs).toBe(103);
-    expect(result.deletedSnapshots).toBe(5); // observed_at 98..102
+    expect(plan.snapshotCutoffMs).toBe(123);
+    expect(result.deletedSnapshots).toBe(10); // all observed before 123
     expect(
       (sessionDb.prepare('SELECT COUNT(*) n FROM production_sessions_v1').get() as { n: number }).n,
     ).toBe(30);
@@ -116,6 +119,57 @@ describe('data retention against SQLite', () => {
     ).toBe(1);
     sessionDb.close();
     journalDb.close();
+  });
+
+  it('drops the repeated open rows of finished orders only, never the first or the last', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'retention-repeats-')), 'journal.sqlite');
+    const journal = new decibel_execution_lifecycle_journal_v1(path);
+    const db = new Database(path);
+    const intent = db.prepare("INSERT INTO execution_intents VALUES(?,?,'{}',?,NULL,1,1)");
+    const observe = db.prepare(
+      'INSERT INTO reconciliation_observations(intent_id,state,observed_at) VALUES(?,?,?)',
+    );
+    const prove = db.prepare(
+      "INSERT INTO reconciliation_provenance(intent_id,source,matched_identifier,venue_status,observed_at) VALUES(?,'s','m',?,?)",
+    );
+    const move = db.prepare(
+      'INSERT INTO lifecycle_transitions(intent_id,from_state,to_state,observed_at) VALUES(?,?,?,?)',
+    );
+    for (const [id, status] of [
+      ['done', 'APPLIED'],
+      ['open', 'ACKNOWLEDGED'],
+    ] as const) {
+      intent.run(id, id, status);
+      for (let at = 1; at <= 5; at += 1) {
+        observe.run(id, 'ORDER_OPEN', at);
+        prove.run(id, 'OPEN', at);
+        move.run(id, 'ACKNOWLEDGED', 'RECONCILING', at);
+        move.run(id, 'RECONCILING', 'ACKNOWLEDGED', at);
+      }
+    }
+    observe.run('done', 'FULL_FILL', 6);
+    prove.run('done', 'FILLED', 6);
+    move.run('done', 'RECONCILING', 'APPLIED', 6);
+    const times = (table: string, id: string) =>
+      db.prepare(`SELECT observed_at FROM ${table} WHERE intent_id=? ORDER BY id`).pluck().all(id);
+    expect(deleteDecibelRepeatedOpenRowsV1(db)).toBe(12);
+    expect(times('reconciliation_observations', 'done')).toEqual([1, 5, 6]);
+    expect(times('reconciliation_provenance', 'done')).toEqual([1, 5, 6]);
+    expect(times('lifecycle_transitions', 'done')).toEqual([1, 1, 5, 5, 6]);
+    expect(times('reconciliation_observations', 'open')).toHaveLength(5);
+    expect(times('lifecycle_transitions', 'open')).toHaveLength(10);
+    expect(journal.getLatestReconciliationProvenance('done')?.venueStatus).toBe('FILLED');
+    expect(deleteDecibelRepeatedOpenRowsV1(db)).toBe(0);
+    db.close();
+    journal.close();
+  });
+
+  it('trims the price file to its newest whole rows only above the limit', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'retention-bbo-')), 'bbo.jsonl');
+    writeFileSync(path, 'row-1\nrow-2\nrow-3\nrow-4\n');
+    expect(trimDecibelRawWsBboFileV1(path, 24, 13)).toBe(false);
+    expect(trimDecibelRawWsBboFileV1(path, 20, 13)).toBe(true);
+    expect(readFileSync(path, 'utf8')).toBe('row-3\nrow-4\n');
   });
 
   it('cuts snapshots exactly at the cutoff, with gaps in the cycle numbers', () => {
@@ -152,7 +206,7 @@ describe('data retention against SQLite', () => {
       (line) => lines.push(line),
     );
     expect(lines).toEqual([
-      'DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=0 DELETED_SESSIONS=0 DELETED_SNAPSHOTS=0',
+      'DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=0 DELETED_SESSIONS=0 DELETED_SNAPSHOTS=0 DELETED_REPEATS=0',
     ]);
     runDecibelRetentionV1(
       () => {

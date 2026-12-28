@@ -9,10 +9,13 @@ import {
  * Keep-N retention for the session store and the execution journal's decision snapshots.
  *
  * strategy_decision_snapshots held 88% of the 2.35 GB journal (2026-11-12) and is only read
- * for recent windows. Order intents, reconciliation and fills are never deleted here: they
- * back duplicate-submission protection and reconciliation.
+ * for recent windows. Order intents, fills and the results of reconciliation are never deleted
+ * here: they back duplicate-submission protection and reconciliation. Only the repeated "still
+ * open" rows of finished orders are, see deleteDecibelRepeatedOpenRowsV1.
  */
 export const DECIBEL_SESSION_RETENTION_COUNT_V1 = 30;
+/** Decision snapshots are large, so they are kept for fewer sessions. */
+export const DECIBEL_SNAPSHOT_SESSION_COUNT_V1 = 10;
 const TERMINAL_STATUSES = new Set(['ENDED', 'INTERRUPTED']);
 
 export type decibel_retention_session_v1 = Readonly<{
@@ -64,7 +67,16 @@ export function planDecibelDataRetentionV1(
       deleted.add(session.sessionId);
     else kept.add(session.sessionId);
   }
-  const keptTimes = input.sessions.filter((s) => kept.has(s.sessionId)).map(at);
+  const newest = new Set(terminal.slice(0, DECIBEL_SNAPSHOT_SESSION_COUNT_V1));
+  const keptTimes = input.sessions
+    .filter(
+      (session) =>
+        kept.has(session.sessionId) &&
+        (newest.has(session) ||
+          isDecibelActiveSessionStatusV1(session.status) ||
+          input.sessionsWithOpenIntents.has(session.sessionId)),
+    )
+    .map(at);
   return Object.freeze({
     keepSessionIds: Object.freeze([...kept]),
     deleteSessionIds: Object.freeze([...deleted]),
@@ -145,11 +157,43 @@ export function deleteDecibelSnapshotsBeforeV1(
     .run(low, cutoffMs).changes;
 }
 
+/** The rows every cycle writes again while an order rests, about 100 of each per order. */
+const REPEATED_OPEN_ROWS = [
+  ['reconciliation_observations', "state='ORDER_OPEN'"],
+  ['reconciliation_provenance', "venue_status='OPEN'"],
+  ['lifecycle_transitions', "from_state='ACKNOWLEDGED' AND to_state='RECONCILING'"],
+  ['lifecycle_transitions', "from_state='RECONCILING' AND to_state='ACKNOWLEDGED'"],
+] as const;
+
+/**
+ * Deletes the repeated "still open" rows of orders in a terminal status. The first and the last
+ * of each kind stay, so every reader (latest row, "was it ever open", "open after the last
+ * blocker") gets the same answer as before.
+ */
+export function deleteDecibelRepeatedOpenRowsV1(journalDb: Database.Database): number {
+  if (!tableExists(journalDb, 'execution_intents')) return 0;
+  let deleted = 0;
+  journalDb.transaction(() => {
+    for (const [table, repeated] of REPEATED_OPEN_ROWS) {
+      if (!tableExists(journalDb, table)) continue;
+      deleted += journalDb
+        .prepare(
+          `DELETE FROM ${table} WHERE ${repeated}
+             AND intent_id IN (SELECT intent_id FROM execution_intents WHERE status IN ${DECIBEL_TERMINAL_INTENT_STATUSES_SQL_V1})
+             AND id NOT IN (SELECT MIN(id) FROM ${table} WHERE ${repeated} GROUP BY intent_id
+                            UNION SELECT MAX(id) FROM ${table} WHERE ${repeated} GROUP BY intent_id)`,
+        )
+        .run().changes;
+    }
+  })();
+  return deleted;
+}
+
 export function applyDecibelRetentionPlanV1(
   sessionDb: Database.Database,
   journalDb: Database.Database,
   plan: decibel_retention_plan_v1,
-): Readonly<{ deletedSessions: number; deletedSnapshots: number }> {
+): Readonly<{ deletedSessions: number; deletedSnapshots: number; deletedRepeats: number }> {
   let deletedSessions = 0;
   if (plan.deleteSessionIds.length > 0 && tableExists(sessionDb, 'production_sessions_v1')) {
     const remove = sessionDb.prepare('DELETE FROM production_sessions_v1 WHERE session_id=?');
@@ -162,7 +206,11 @@ export function applyDecibelRetentionPlanV1(
   let deletedSnapshots = 0;
   if (plan.snapshotCutoffMs !== null && tableExists(journalDb, 'strategy_decision_snapshots'))
     deletedSnapshots = deleteDecibelSnapshotsBeforeV1(journalDb, plan.snapshotCutoffMs);
-  return Object.freeze({ deletedSessions, deletedSnapshots });
+  return Object.freeze({
+    deletedSessions,
+    deletedSnapshots,
+    deletedRepeats: deleteDecibelRepeatedOpenRowsV1(journalDb),
+  });
 }
 
 /** Housekeeping: plan + apply without VACUUM. Never throws. */
@@ -179,7 +227,7 @@ export function runDecibelRetentionV1(
     );
     const result = applyDecibelRetentionPlanV1(handles.sessionDb, handles.journalDb, plan);
     log(
-      `DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=${plan.keepSessionIds.length} DELETED_SESSIONS=${result.deletedSessions} DELETED_SNAPSHOTS=${result.deletedSnapshots}`,
+      `DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=${plan.keepSessionIds.length} DELETED_SESSIONS=${result.deletedSessions} DELETED_SNAPSHOTS=${result.deletedSnapshots} DELETED_REPEATS=${result.deletedRepeats}`,
     );
   } catch (error) {
     log(

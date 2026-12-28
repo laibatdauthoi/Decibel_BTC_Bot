@@ -5,6 +5,7 @@ import {
   readSync,
   statSync,
   existsSync,
+  readFileSync,
   mkdirSync,
   renameSync,
   writeFileSync,
@@ -183,10 +184,35 @@ export class decibel_raw_ws_bbo_store_v1 {
   }
 }
 
+/** The bot reads the last hour; the rest is kept for the backtest, up to this size. */
+export const DECIBEL_RAW_WS_BBO_MAXIMUM_BYTES_V1 = 64 * 1024 * 1024;
+const RAW_WS_BBO_KEPT_BYTES = 48 * 1024 * 1024;
+
+/** Drops the oldest rows of a file above the limit; the file is replaced in one step. */
+export function trimDecibelRawWsBboFileV1(
+  path: string,
+  maximumBytes = DECIBEL_RAW_WS_BBO_MAXIMUM_BYTES_V1,
+  keptBytes = RAW_WS_BBO_KEPT_BYTES,
+): boolean {
+  if (!existsSync(path) || statSync(path).size <= maximumBytes) return false;
+  const content = readFileSync(path);
+  const lineEnd = content.indexOf(10, content.length - keptBytes);
+  if (lineEnd === -1) return false;
+  const candidatePath = `${path}.${process.pid}-${Date.now()}.tmp`;
+  writeFileSync(candidatePath, content.subarray(lineEnd + 1));
+  renameSync(candidatePath, path);
+  return true;
+}
+
 export function hydrateDecibelProductionRawWsBboStoreV1(
   environment: NodeJS.ProcessEnv,
 ): decibel_raw_ws_bbo_store_v1 {
   const paths = resolveDecibelProductionEconomicStorePathsV1(environment);
+  try {
+    trimDecibelRawWsBboFileV1(paths.rawWsBboPath);
+  } catch {
+    // A file that cannot be replaced now stays as it is; the next start tries again.
+  }
   if (existsSync(paths.rawWsBboPath)) return new decibel_raw_ws_bbo_store_v1(paths.rawWsBboPath);
 
   const legacyPaths = [

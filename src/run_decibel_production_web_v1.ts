@@ -408,7 +408,7 @@ export async function runDecibelProductionWebV1(
     initialSettings,
   );
   SettingsStore.read();
-  // Keep the 30 most recent sessions and their decision snapshots (no VACUUM).
+  // Keep the newest sessions, fewer decision snapshots and no repeated rows (no VACUUM).
   const applyRetention = (): void =>
     runDecibelRetentionV1(
       () => ({
