@@ -475,8 +475,8 @@ it('says which single side a flat bot can enter on and why the other waits', () 
   };
   const open = { eligible: true, reason: 'EXECUTABLE' };
   const blocked = { eligible: false, reason: 'ENTRY_AGAINST_TREND', resting: false };
-  expect(show(blocked, open)).toContain('SELL ONLY(BUY: ENTRY_AGAINST_TREND)NO BUY: ENTRY_AGAINST');
-  expect(show(open, blocked)).toContain('BUY ONLY(SELL: ENTRY_AGAINST_TREND)');
+  expect(show(blocked, open)).toContain('SELL ONLY(BUY: AGAINST_TREND)NO BUY: ENTRY_AGAINST');
+  expect(show(open, blocked)).toContain('BUY ONLY(SELL: AGAINST_TREND)');
   // An order that still rests can fill, although its side takes no new entry.
   expect(show(blocked, { ...blocked, resting: true })).toContain('SELL ONLY(BUY:');
   expect(show(blocked, blocked)).toContain('HOLD(ENTRY_AGAINST_TREND)');

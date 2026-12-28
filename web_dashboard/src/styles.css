@@ -2445,6 +2445,7 @@ body:has(.settings-view:not([hidden])) {
   position: relative;
   display: flex;
   gap: 5px;
+  padding-right: 14px; /* keeps the reason clear of the share button */
   overflow: visible;
   cursor: help;
 }

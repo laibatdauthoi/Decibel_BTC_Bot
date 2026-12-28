@@ -650,8 +650,9 @@ export const OverviewView = (
                     <em>
                       (
                       <i>
-                        {oneSided && `${oneSided.blockedSide}: `}
-                        {holdReason}
+                        {oneSided
+                          ? `${oneSided.blockedSide}: ${oneSided.reason.replace(/^ENTRY_/u, '')}`
+                          : holdReason}
                       </i>
                       )
                     </em>
