@@ -806,7 +806,6 @@ it('keeps unknown Settings values compact and lets the document scroll without c
   expect(source).not.toContain('`UNKNOWN ?');
   expect(source).not.toContain('EXECUTED VOLUME EVIDENCE UNAVAILABLE');
   expect(source).toContain("formatNumber(props.availableMarginUsd, 2, '$')");
-  expect(source).toContain("formatNumber(props.marginUsedUsd, 2, '$')");
   expect(source).toContain('const estimatedTime = formatSettingsSessionEtaV1({');
   expect(css).toContain('html:has(.settings-view:not([hidden]))');
   expect(css).toContain('.app-shell:has(.settings-view:not([hidden]))');
@@ -913,12 +912,13 @@ it('restores the minimal session summary using the existing typography and lifec
     'Authenticated Update',
     'BUY / SELL Quote',
     'tradingDecision',
+    'Available Margin<',
+    'Margin Used',
   ])
     expect(summary).not.toContain(removed);
   for (const label of [
     'Account Equity',
-    'Available Margin',
-    'Margin Used',
+    'Auto Turn Off Bot',
     'Capital',
     'Max Loss',
     'Volume',

@@ -1733,10 +1733,6 @@ button.session-history-row.selected {
   padding: 8px 4px;
 }
 
-.summary-list .secondary-summary-value {
-  font-size: 0.88em;
-}
-
 .session-state-slot + .summary-list {
   margin-top: 8px;
 }
@@ -1868,6 +1864,71 @@ body:has(.settings-view:not([hidden])) {
   font-size: 0.8em;
   font-style: normal;
   font-weight: 500;
+}
+/* On the title line, at the free edge of the panel: it takes no row of its own. */
+.auto-off-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  margin-top: -5px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  padding: 0;
+}
+.auto-off-toggle em {
+  color: var(--color-negative);
+  font-style: normal;
+}
+.auto-off-toggle > i {
+  box-sizing: border-box;
+  width: 50px;
+  height: 26px;
+  border: 1px solid var(--line);
+  padding: 2px;
+  transition: background 150ms ease;
+}
+.auto-off-toggle svg {
+  display: block;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  background: var(--surface-dark);
+  fill: none;
+  padding: 3px;
+  stroke: var(--surface-light);
+  stroke-linecap: round;
+  stroke-width: 2.5;
+  transition: translate 150ms ease;
+}
+.auto-off-toggle[aria-checked='true'] > i {
+  background: var(--color-positive);
+}
+.auto-off-toggle[aria-checked='true'] svg {
+  translate: 24px 0;
+}
+.auto-off-toggle:not(:disabled):hover {
+  color: var(--foreground);
+}
+.auto-off-toggle:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 4px;
+}
+.auto-off-toggle:disabled {
+  cursor: default;
+}
+.auto-off-toggle:disabled > i {
+  opacity: 0.45;
 }
 /* What holds the bot back. Its height is kept free; a long text shrinks (fit_figures_v1). */
 .overview-notice-slot {
@@ -3343,6 +3404,7 @@ body:has(.settings-view:not([hidden])) {
  * Under it only a hint of a line; the page borders stay dark. */
 .market-view .overview-bot-group {
   --overview-notice-height: clamp(76px, 10vh, 92px);
+  position: relative;
   width: 100%;
 }
 

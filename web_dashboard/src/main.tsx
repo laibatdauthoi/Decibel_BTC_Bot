@@ -10,10 +10,12 @@ import { calculateDecibelPreferredEntrySizeUsdV1 } from '../../src/decibel_entry
 import { ConfirmDialog } from './confirm_dialog_v1';
 import {
   AUTO_OFF_ALERT_ID_V1,
-  AutoOffSwitch,
+  AutoOffField,
+  AutoOffToggle,
   BotOffScreen,
   getAutoOffAlertV1,
   useBotPowerV1,
+  type bot_power_v1,
 } from './bot_power_v1';
 import { noticeLifetimeMsV1, useDismissNoticeV1 } from './notice_timing_v1';
 import {
@@ -399,6 +401,7 @@ export const OverviewView = (
     alerts?: readonly operator_alert_v1[];
     /** Newest first: its last session is shared while none is running. */
     sessions?: readonly ProductionSession[];
+    power?: bot_power_v1;
   }>,
 ) => {
   const { openShareOptions, preview } = useSessionSharePreviewV1();
@@ -676,6 +679,14 @@ export const OverviewView = (
       <section className="bot-state-panel">
         <div className={`overview-bot-group ${noSession ? 'resting' : ''}`}>
           <div className="section-label">[ BOT STATE ]</div>
+          {props.power !== undefined && (
+            <AutoOffToggle
+              power={props.power}
+              sessionRunning={
+                sessionFresh && props.session?.state === 'RUNNING' && active?.status === 'RUNNING'
+              }
+            />
+          )}
           <strong>
             {status}
             {action !== 'HOLD' && action !== 'WAIT' && <em> {action}</em>}
@@ -1175,12 +1186,10 @@ export const SettingsView = (
     availableMarginUsd: number | null;
     availableMarginReason: string | null;
     marginEvidenceStatus: 'fresh' | 'stale' | 'unknown';
-    marginUsedUsd: number | null;
-    marginUsedReason: string | null;
     telemetryGeneratedAt: number;
     sessionTargetVolumeUsd: number | null;
     typicalVolumeRateUsdPerMs: number | null;
-    autoOffSwitch?: ReactNode;
+    power?: bot_power_v1;
     volumeSessionId: string | null;
     latestSessionStatus: ProductionSession['status'] | null;
     latestSessionId: string | null;
@@ -1292,7 +1301,11 @@ export const SettingsView = (
       current.targetVolume === null || (current.targetVolume ?? -1) < 0 ? 'UNTIL_LIMIT' : 'FIXED',
     );
   }, [props.settings?.revision]);
-  const dirtyCount = getSettingsChangeCountV1(current, pending, volumeMode === 'UNTIL_LIMIT');
+  const settingsChangeCount = getSettingsChangeCountV1(
+    current,
+    pending,
+    volumeMode === 'UNTIL_LIMIT',
+  );
   const capitalValidation = validateSettingsCapitalMarginV1(pending.capital, {
     availableMarginUsd: props.availableMarginUsd,
     status: props.marginEvidenceStatus,
@@ -1303,13 +1316,6 @@ export const SettingsView = (
         ? true
         : value.trim() !== '' && Number.isFinite(Number(value)) && Number(value) > 0,
     ) && Number(pending.maxLoss) <= Number(pending.capital);
-  const baseSaveDisabled =
-    saving ||
-    StartRequest.isBusy() ||
-    props.settings === null ||
-    dirtyCount === 0 ||
-    capitalValidation !== 'valid' ||
-    !fieldsValid;
 
   const savedCapitalValid =
     validateSettingsCapitalMarginV1(String(current.capital ?? ''), {
@@ -1390,6 +1396,12 @@ export const SettingsView = (
   } | null>(null);
   // Declared after the other hooks: the Settings tests address hook state by position.
   const [confirmingEnd, setConfirmingEnd] = useState(false);
+  /** Null while the operator has not touched the choice. */
+  const [pendingAutoOff, setPendingAutoOff] = useState<boolean | null>(null);
+  const savedAutoOff = props.power?.status?.autoOff ?? null;
+  const autoOffChanged =
+    pendingAutoOff !== null && savedAutoOff !== null && pendingAutoOff !== savedAutoOff;
+  const dirtyCount = settingsChangeCount + (autoOffChanged ? 1 : 0);
   const draftQuery = new URLSearchParams({
     capitalToUseUsd: pending.capital,
     maxLossUsd: pending.maxLoss,
@@ -1429,7 +1441,18 @@ export const SettingsView = (
           targetMakerVolumeUsd: Number(pending.targetVolume),
         })
       : null;
-  const saveDisabled = baseSaveDisabled || !props.projectionReady || draftEntrySizeUsd === null;
+  // Auto turn-off is stored apart from the session settings and needs none of their checks.
+  const settingsSaveBlocked =
+    props.settings === null ||
+    capitalValidation !== 'valid' ||
+    !fieldsValid ||
+    !props.projectionReady ||
+    draftEntrySizeUsd === null;
+  const saveDisabled =
+    saving ||
+    StartRequest.isBusy() ||
+    dirtyCount === 0 ||
+    (settingsChangeCount > 0 && settingsSaveBlocked);
   // Advisory only: a Max Loss below the policy-floor minimum makes every entry RISK_BLOCKED.
   const maxLossFloorUsd = calculateSettingsMinimumMaxLossUsdV1(draftEntrySizeUsd);
   const maxLossBelowFloor = isSettingsMaxLossBelowEntryFloorV1(pending.maxLoss, draftEntrySizeUsd);
@@ -1613,7 +1636,7 @@ export const SettingsView = (
       </div>
       <div className={`settings-status ${dirtyCount > 0 ? 'dirty' : ''}`}>
         {dirtyCount > 0
-          ? `${dirtyCount} UNSAVED CHANGES`
+          ? `${dirtyCount} UNSAVED CHANGE${dirtyCount === 1 ? '' : 'S'}`
           : `SAVED \u00b7 REV ${props.settings?.revision ?? 0}`}
         {isRunning && <span>NEXT SESSION</span>}
         {isRunning && props.session?.activeSession !== null && (
@@ -1666,7 +1689,7 @@ export const SettingsView = (
                     : 'UNAVAILABLE'}
               </b>
             </div>
-            {props.autoOffSwitch}
+            <AutoOffField value={pendingAutoOff ?? savedAutoOff} onChange={setPendingAutoOff} />
           </fieldset>
           <div className="settings-actions">
             <button
@@ -1683,6 +1706,7 @@ export const SettingsView = (
                     ? 'UNTIL_LIMIT'
                     : 'FIXED',
                 );
+                setPendingAutoOff(null);
               }}
             >
               DISCARD
@@ -1700,22 +1724,30 @@ export const SettingsView = (
                   targetMakerVolumeUsd:
                     volumeMode === 'UNTIL_LIMIT' ? -1 : Number(pending.targetVolume),
                 };
-                void fetch(botApiPathV1('/api/operator-settings'), {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ expectedRevision: props.settings?.revision, values }),
-                })
-                  .then(async (response) => {
-                    const result: unknown = await response.json();
-                    if (!response.ok) throw new Error('SETTINGS_SAVE_FAILED');
-                    if (typeof result !== 'object' || result === null || !('settings' in result))
-                      throw new Error('SETTINGS_CONFIRMATION_MISSING');
-                    const confirmed = parseSavedSettingsV1(result.settings);
-                    if (confirmed.revision <= (props.settings?.revision ?? -1))
-                      throw new Error('SETTINGS_CONFIRMATION_STALE');
-                    await props.refreshSettings(confirmed);
-                    setApplyResult('CHANGES SAVED');
-                  })
+                const saveSettings = async (): Promise<void> => {
+                  const response = await fetch(botApiPathV1('/api/operator-settings'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ expectedRevision: props.settings?.revision, values }),
+                  });
+                  const result: unknown = await response.json();
+                  if (!response.ok) throw new Error('SETTINGS_SAVE_FAILED');
+                  if (typeof result !== 'object' || result === null || !('settings' in result))
+                    throw new Error('SETTINGS_CONFIRMATION_MISSING');
+                  const confirmed = parseSavedSettingsV1(result.settings);
+                  if (confirmed.revision <= (props.settings?.revision ?? -1))
+                    throw new Error('SETTINGS_CONFIRMATION_STALE');
+                  await props.refreshSettings(confirmed);
+                };
+                void (async () => {
+                  if (settingsChangeCount > 0) await saveSettings();
+                  if (autoOffChanged) {
+                    if (!(await props.power?.send('auto', { enabled: pendingAutoOff })))
+                      throw new Error('AUTO_OFF_SAVE_FAILED');
+                    setPendingAutoOff(null);
+                  }
+                  setApplyResult('CHANGES SAVED');
+                })()
                   .catch(() => setApplyResult(SETTINGS_SAVE_FAILED_NOTICE_V1))
                   .finally(() => {
                     SaveInFlight.current = false;
@@ -1757,17 +1789,9 @@ export const SettingsView = (
             </span>
           </div>
           <div className="summary-list">
-            <div>
+            <div title={`Available margin: ${formatNumber(props.availableMarginUsd, 2, '$')}`}>
               <span className="session-configuration-label">Account Equity</span>
               <strong>{formatNumber(props.accountEquityUsd, 2, '$')}</strong>
-            </div>
-            <div className="secondary-summary-value">
-              <span className="session-configuration-label">Available Margin</span>
-              <strong>{formatNumber(props.availableMarginUsd, 2, '$')}</strong>
-            </div>
-            <div className="secondary-summary-value">
-              <span className="session-configuration-label">Margin Used</span>
-              <strong>{formatNumber(props.marginUsedUsd, 2, '$')}</strong>
             </div>
             <div>
               <span className="session-configuration-label">Capital</span>
@@ -1805,6 +1829,10 @@ export const SettingsView = (
                 {isRunning ? 'Time Left' : 'Estimated Time'}
               </span>
               <strong>{estimatedTime}</strong>
+            </div>
+            <div>
+              <span className="session-configuration-label">Auto Turn Off Bot</span>
+              <strong>{savedAutoOff === null ? 'UNKNOWN' : savedAutoOff ? 'On' : 'Off'}</strong>
             </div>
           </div>
           <>
@@ -2090,7 +2118,7 @@ const App = () => {
       {alertDrawerOpen && (
         <AlertDrawer
           active={bellAlerts}
-          onKeepOn={() => power.send('keep-on')}
+          onKeepOn={() => void power.send('keep-on')}
           recent={[...AlertHistory.current.cleared, ...alerts.recent].sort(
             (left, right) => right.timestamp - left.timestamp,
           )}
@@ -2107,6 +2135,7 @@ const App = () => {
           sessionObservedAt={sessionObservedAt}
           alerts={alerts.active}
           sessions={sessions}
+          power={power}
         />
       ) : view === 'ACTIVITY' ? (
         <ActivityView telemetry={telemetry} sessions={sessions} />
@@ -2140,13 +2169,11 @@ const App = () => {
               ? 'fresh'
               : 'stale'
         }
-        marginUsedUsd={telemetry.account.marginUsedUsd}
-        marginUsedReason={telemetry.account.marginUsedReason}
         telemetryGeneratedAt={telemetry.generatedAt}
         sessionTargetVolumeUsd={telemetry.volume.totalExecutedVolumeUsd ?? null}
         volumeSessionId={telemetry.runtime.executionSessionId}
         typicalVolumeRateUsdPerMs={getTypicalVolumeRateV1(sessions)}
-        autoOffSwitch={<AutoOffSwitch power={power} />}
+        power={power}
         latestSessionStatus={sessions[0]?.status ?? null}
         latestSessionId={sessions[0]?.sessionId ?? null}
         maximumEffectiveLeverage={telemetry.account.effectiveLeverage}

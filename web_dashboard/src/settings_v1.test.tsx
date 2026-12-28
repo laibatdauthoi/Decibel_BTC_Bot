@@ -71,8 +71,6 @@ function createProps(): MutableProps {
     availableMarginUsd: 5.44,
     availableMarginReason: null,
     marginEvidenceStatus: 'fresh',
-    marginUsedUsd: 0,
-    marginUsedReason: null,
     telemetryGeneratedAt: 1000,
     sessionTargetVolumeUsd: null,
     typicalVolumeRateUsdPerMs: null,
@@ -529,6 +527,58 @@ describe('Settings draft, saved and active configuration', () => {
   });
 });
 
+it('saves auto turn-off alone, without the checks of the session settings', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  const send = vi.fn(() => Promise.resolve(false));
+  const props = createProps();
+  // No projection and stale margin: the capital could not be saved now.
+  props.marginEvidenceStatus = 'stale';
+  props.power = {
+    status: { autoOff: false, turnOffAt: null, blocker: null },
+    off: false,
+    error: null,
+    send,
+  };
+  type FieldProps = { value: boolean | null; onChange: (enabled: boolean) => void };
+  const choose = (enabled: boolean) =>
+    (
+      renderView(props).elements.find(
+        (item) => typeof item.type === 'function' && item.type.name === 'AutoOffField',
+      )!.props as unknown as FieldProps
+    ).onChange(enabled);
+  expect(renderView(props).button('SAVE CHANGES').props.disabled).toBe(true);
+  choose(true);
+  let view = renderView(props);
+  expect(view.html).toContain('1 UNSAVED CHANGE<');
+  expect(send).not.toHaveBeenCalled();
+  view.button('SAVE CHANGES').props.onClick!();
+  await flushRequests();
+  // A failed save says so and keeps the choice.
+  view = renderView(props);
+  expect(view.html).toContain('Unable to confirm save');
+  expect(view.html).toContain('1 UNSAVED CHANGE<');
+  send.mockImplementation(() => {
+    props.power = { ...props.power!, status: { autoOff: true, turnOffAt: null, blocker: null } };
+    return Promise.resolve(true);
+  });
+  view.button('SAVE CHANGES').props.onClick!();
+  await flushRequests();
+  view = renderView(props);
+  expect(send).toHaveBeenLastCalledWith('auto', { enabled: true });
+  expect(view.html).toContain('CHANGES SAVED');
+  expect(view.html).toContain('<strong>On</strong>');
+  expect(fetchMock).not.toHaveBeenCalled();
+  // Discard takes back a choice that was not saved.
+  choose(false);
+  renderView(props).button('DISCARD').props.onClick!();
+  expect(renderView(props).html).toContain('SAVED');
+  // With another change that cannot be saved, the button stays off.
+  choose(false);
+  Hooks.values[0] = { capital: '4', maxLoss: '1', targetVolume: '100' };
+  expect(renderView(props).button('SAVE CHANGES').props.disabled).toBe(true);
+});
+
 it('scopes Session Configuration uppercase to its labels and preserves values', () => {
   const { html } = renderView(createProps());
   const labels = [
@@ -536,12 +586,11 @@ it('scopes Session Configuration uppercase to its labels and preserves values', 
   ].map((match) => match[1]);
   expect(labels).toEqual([
     'Account Equity',
-    'Available Margin',
-    'Margin Used',
     'Capital',
     'Max Loss',
     'Volume',
     'Entry Size',
     'Estimated Time',
+    'Auto Turn Off Bot',
   ]);
 });

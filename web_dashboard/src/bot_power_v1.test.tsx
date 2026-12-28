@@ -1,9 +1,11 @@
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { decibel_account_stats_v1 } from '../../src/decibel_account_stats_v1';
 import { AccountStatusView, getAccountStatusGroupsV1 } from './account_stats_v1';
 import {
-  AutoOffSwitch,
+  AutoOffField,
+  AutoOffToggle,
   getAutoOffAlertV1,
   isExpectedOffV1,
   type bot_power_v1,
@@ -14,21 +16,35 @@ const power = (status: bot_power_v1['status']): bot_power_v1 => ({
   status,
   off: false,
   error: null,
-  send: vi.fn(),
+  send: vi.fn(() => Promise.resolve(true)),
 });
 
 describe('Bot power', () => {
   it('marks the current choice, and none before the bot answered', () => {
-    const show = (status: bot_power_v1['status']) =>
-      renderToStaticMarkup(<AutoOffSwitch power={power(status)} />);
-    expect(show({ autoOff: true, turnOffAt: null, blocker: null })).toMatch(
-      /aria-pressed="true"[^>]*>AFTER SESSION/,
-    );
-    expect(show({ autoOff: false, turnOffAt: null, blocker: null })).toMatch(
-      /aria-pressed="true"[^>]*>OFF/,
-    );
+    const show = (value: boolean | null) =>
+      renderToStaticMarkup(<AutoOffField value={value} onChange={vi.fn()} />);
+    expect(show(true)).toMatch(/aria-pressed="true"[^>]*>AFTER SESSION/);
+    expect(show(false)).toMatch(/aria-pressed="true"[^>]*>OFF/);
     expect(show(null).match(/disabled=""/g)).toHaveLength(2);
     expect(show(null)).not.toContain('aria-pressed="true"');
+  });
+
+  it('switches from the bot state only while a session runs, and always shows the setting', () => {
+    const status = { autoOff: true, turnOffAt: null, blocker: null };
+    const show = (sessionRunning: boolean, value: bot_power_v1['status'] = status) =>
+      renderToStaticMarkup(<AutoOffToggle power={power(value)} sessionRunning={sessionRunning} />);
+    expect(show(true)).toContain('aria-checked="true"');
+    expect(show(true)).not.toContain('disabled=""');
+    expect(show(false)).toContain('aria-checked="true"');
+    expect(show(false)).toContain('disabled=""');
+    expect(show(false, { ...status, autoOff: false })).toContain('aria-checked="false"');
+    expect(show(true, null)).toBe('');
+    const Power = power(status);
+    const Toggle = AutoOffToggle({ power: Power, sessionRunning: true }) as ReactElement<{
+      onClick: () => void;
+    }>;
+    Toggle.props.onClick();
+    expect(Power.send).toHaveBeenCalledWith('auto', { enabled: false });
   });
 
   it('shows the countdown and tells an automatic turn-off from a lost bot', () => {
