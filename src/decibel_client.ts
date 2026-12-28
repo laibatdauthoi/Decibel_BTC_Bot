@@ -78,15 +78,6 @@ export type BTC_market_metadata = {
   mode: MarketMode;
 };
 
-export type BTC_market_price = {
-  symbol: 'BTC/USD';
-  exchangeSymbol: string;
-  markPrice: number;
-  midPrice: number;
-  oraclePrice: number;
-  observedAt: Date;
-};
-
 export type BTC_candlestick = {
   timestamp: Date;
   open: USD_per_BTC;

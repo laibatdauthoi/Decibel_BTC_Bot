@@ -51,12 +51,6 @@ export type decibel_authenticated_btc_resync_checkpoint_v2 = Readonly<{
 export type decibel_authenticated_btc_resync_checkpoint =
   decibel_authenticated_btc_resync_checkpoint_v1 | decibel_authenticated_btc_resync_checkpoint_v2;
 
-export type decibel_btc_activity_class_v1 =
-  | 'FROZEN_CANARY_STRATEGY_FILL'
-  | 'CAPTURED_RECYCLING_STRATEGY_FILL'
-  | 'AUTHENTICATED_OUT_OF_BAND_ACCOUNT_FILL'
-  | 'UNPROVEN';
-
 export function validateDecibelAuthenticatedBtcResyncCheckpointV1(
   value: unknown,
 ): decibel_authenticated_btc_resync_checkpoint_v1 {

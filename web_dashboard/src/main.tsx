@@ -1354,6 +1354,8 @@ export const SettingsView = (
   const projectionKey = `${props.settings?.revision}:${projectionQuery}`;
   useEffect(() => {
     if (isRunning || props.settings === null || !props.projectionReady) return;
+    // A closed page keeps its answer; it is read again when the page opens.
+    if (props.hidden && projection?.key === projectionKey) return;
     const Abort = new AbortController();
     void fetch(botApiPathV1(`/api/operator-settings?${projectionQuery}`), { signal: Abort.signal })
       .then(async (response) => {
@@ -1373,7 +1375,7 @@ export const SettingsView = (
         if (!Abort.signal.aborted) setProjection({ key: projectionKey, value: null });
       });
     return () => Abort.abort();
-  }, [isRunning, projectionKey, props.telemetryGeneratedAt, props.projectionReady]);
+  }, [isRunning, projectionKey, props.telemetryGeneratedAt, props.projectionReady, props.hidden]);
   const savedEntrySizeUsd = isRunning
     ? summary !== undefined && summary.targetMakerVolumeUsd > 0
       ? getPlannedEntrySizeUsd(summary)
@@ -1395,6 +1397,7 @@ export const SettingsView = (
   const draftKey = `${props.settings?.revision}:${draftQuery}`;
   useEffect(() => {
     if (props.settings === null || !props.projectionReady) return;
+    if (props.hidden && draftProjection?.key === draftKey) return;
     const Abort = new AbortController();
     void fetch(botApiPathV1(`/api/operator-settings?${draftQuery}`), { signal: Abort.signal })
       .then(async (response) => {
@@ -1414,7 +1417,7 @@ export const SettingsView = (
         if (!Abort.signal.aborted) setDraftProjection({ key: draftKey, value: null });
       });
     return () => Abort.abort();
-  }, [draftKey, props.telemetryGeneratedAt, props.projectionReady]);
+  }, [draftKey, props.telemetryGeneratedAt, props.projectionReady, props.hidden]);
   const draftEntrySizeUsd = draftProjection?.key === draftKey ? draftProjection.value : null;
   // The margin of a running session is in use, so the bot cannot confirm a size for the next one.
   const plannedDraftSizeUsd =

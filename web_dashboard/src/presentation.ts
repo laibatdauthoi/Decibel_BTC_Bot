@@ -426,7 +426,7 @@ export function buildOperatorAlertsV1(
         timestamp: input.lastTradeAt,
         severity: 'WARNING' as const,
         source: 'EXECUTION',
-        message: `The bot is running but had no fill for ${Math.floor((input.now - input.lastTradeAt) / 60_000)} minutes. Current Action shows what it waits for.`,
+        message: `The bot is running but had no fill for ${Math.floor((input.now - input.lastTradeAt) / 60_000)} minutes. The notice under Bot State shows what it waits for.`,
         code: 'NO_RECENT_FILL',
         active: true,
       }),

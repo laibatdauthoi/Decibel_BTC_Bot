@@ -131,7 +131,8 @@ it('exports PNG bytes and dimensions in Chromium without sending data or submitt
       };
       try {
         document.getElementById('result').textContent='ENCODING';
-        await downloadOverviewShareCardV1({sessionId:'test/session',status:'RUNNING',action:'HOLD',progress:'$30 / $100 | 30%',progressRatio:0.3,elapsed:'00:00:10',capital:'$8',pnl:'-$0.50',maxLoss:'$0.50 / $2',target:'$100',volume:'$30',observedAt:20000});
+        const running = {sessionId:'test/session',status:'RUNNING',action:'HOLD',progress:'$30 / $100 | 30%',progressRatio:0.3,elapsed:'00:00:10',capital:'$8',pnl:'-$0.50',maxLoss:'$0.50 / $2',target:'$100',volume:'$30',observedAt:20000};
+        await downloadSessionSharePngV1(await createSessionSharePngV1(running), running.sessionId);
         document.getElementById('result').textContent='DECODING';
         const buffer = await exportedBlob.arrayBuffer();
         const header = new DataView(buffer);

@@ -339,10 +339,3 @@ export async function downloadSessionSharePngV1(blob: Blob, sessionId: string): 
   Link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-export async function downloadOverviewShareCardV1(
-  data: overview_share_data_v1,
-  rows: readonly (readonly [string, string])[] = getOverviewShareRowsV1(data),
-): Promise<void> {
-  await downloadSessionSharePngV1(await createSessionSharePngV1(data, rows), data.sessionId);
-}
