@@ -57,6 +57,7 @@ import {
   appendSessionVolumeSampleV1,
   formatSettingsSessionEtaV1,
   type session_volume_sample_v1,
+  getOneSidedEntryV1,
   getSessionStatusCodeV1,
   buildOperatorAlertsV1,
   canStartOperatorSessionV1,
@@ -434,7 +435,7 @@ export const OverviewView = (
     : (props.session?.recoveryBlocker ??
       (activeSession && !frameFresh ? 'EXECUTION DATA STALE' : runtimeReason));
   const submitting = pending.find((i) => i.status === 'SUBMITTING');
-  const action =
+  const baseAction =
     submitting?.action === 'PLACE'
       ? `PLACING ${submitting.side}`
       : submitting?.action === 'CANCEL'
@@ -446,8 +447,15 @@ export const OverviewView = (
             : 'WAIT';
   // Why a running bot holds: the same code as the Settings status (none while it trades).
   const decision = t.runtime.tradingDecision;
-  const holdReason =
-    action === 'HOLD' && status === 'RUNNING' && decision && decision.state !== 'TRADE'
+  const holding = baseAction === 'HOLD' && status === 'RUNNING';
+  const oneSided =
+    holding && accountFresh && t.inventory.direction === 'FLAT'
+      ? getOneSidedEntryV1(decision?.actionPlan)
+      : null;
+  const action = oneSided ? `${oneSided.side} ONLY` : baseAction;
+  const holdReason = oneSided
+    ? oneSided.reason
+    : holding && decision && decision.state !== 'TRADE'
       ? getSessionStatusCodeV1({ sessionState: 'RUNNING', active: true, blocker: null, decision })
       : null;
   const asks = t.ladder
@@ -640,10 +648,18 @@ export const OverviewView = (
                   <b className="overview-hold" tabIndex={0} aria-describedby="overview-hold-reason">
                     {action}
                     <em>
-                      (<i>{holdReason}</i>)
+                      (
+                      <i>
+                        {oneSided && `${oneSided.blockedSide}: `}
+                        {holdReason}
+                      </i>
+                      )
                     </em>
                     <small role="tooltip" id="overview-hold-reason">
-                      <strong>{holdReason}</strong>
+                      <strong>
+                        {oneSided && `NO ${oneSided.blockedSide}: `}
+                        {holdReason}
+                      </strong>
                       {describeDecibelRuntimeConditionV1(holdReason)}
                     </small>
                   </b>

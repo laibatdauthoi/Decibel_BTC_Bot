@@ -744,8 +744,27 @@ export type trading_decision_display_v1 = Readonly<{
   executablePositionLimitUsd: number | null;
   perOrder: Readonly<{ BUY: number | null; SELL: number | null }>;
   evidence: Readonly<{ accountObservedAt: number | null }>;
+  actionPlan?: Readonly<
+    Record<'BUY' | 'SELL', Readonly<{ eligible: boolean; reason: string; resting?: boolean }>>
+  >;
   recoveryStatus: 'NOT_REQUIRED' | 'REFRESHING' | 'RECONCILIATION_REQUIRED' | 'TERMINAL';
 }>;
+
+/**
+ * The only side a flat bot can enter on, and why the other one waits; null when both or
+ * neither can. A resting order counts: it can fill even while its side takes no new entry.
+ */
+export function getOneSidedEntryV1(
+  plan: trading_decision_display_v1['actionPlan'],
+): Readonly<{ side: 'BUY' | 'SELL'; blockedSide: 'BUY' | 'SELL'; reason: string }> | null {
+  if (!plan) return null;
+  const works = (side: 'BUY' | 'SELL') => plan[side].eligible || plan[side].resting === true;
+  if (works('BUY') === works('SELL')) return null;
+  const side = works('BUY') ? 'BUY' : 'SELL';
+  const blockedSide = side === 'BUY' ? 'SELL' : 'BUY';
+  const reason = plan[blockedSide].reason.trim().toUpperCase();
+  return reason ? { side, blockedSide, reason } : null;
+}
 
 /** Current-state presentation only; terminal/idle states discard previous execution errors. */
 export function getSessionStatusCodeV1(

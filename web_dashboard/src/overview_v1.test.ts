@@ -453,6 +453,39 @@ it('names the reason of a HOLD in the running session only while no trade is dec
   expect(getSection(renderOverview(idle), 'bot-state-panel')).not.toContain('ENTRY_LOSS_PAUSE');
 });
 
+it('says which single side a flat bot can enter on and why the other waits', () => {
+  const p = createProps();
+  activateSession(p);
+  const show = (
+    buy: { eligible: boolean; reason: string; resting?: boolean },
+    sell: { eligible: boolean; reason: string; resting?: boolean },
+  ) => {
+    p.telemetry.runtime.tradingDecision = {
+      state: buy.eligible || sell.eligible ? 'TRADE' : 'WAIT',
+      primaryReason: 'ENTRY_AGAINST_TREND',
+      detailedReasons: ['ENTRY_AGAINST_TREND'],
+      executablePositionLimitUsd: null,
+      perOrder: { BUY: null, SELL: null },
+      evidence: { accountObservedAt: null },
+      actionPlan: { BUY: buy, SELL: sell },
+      recoveryStatus: 'NOT_REQUIRED',
+    };
+    // Compare the text only.
+    return getSection(renderOverview(p), 'bot-state-panel').replace(/<[^>]+>/g, '');
+  };
+  const open = { eligible: true, reason: 'EXECUTABLE' };
+  const blocked = { eligible: false, reason: 'ENTRY_AGAINST_TREND', resting: false };
+  expect(show(blocked, open)).toContain('SELL ONLY(BUY: ENTRY_AGAINST_TREND)NO BUY: ENTRY_AGAINST');
+  expect(show(open, blocked)).toContain('BUY ONLY(SELL: ENTRY_AGAINST_TREND)');
+  // An order that still rests can fill, although its side takes no new entry.
+  expect(show(blocked, { ...blocked, resting: true })).toContain('SELL ONLY(BUY:');
+  expect(show(blocked, blocked)).toContain('HOLD(ENTRY_AGAINST_TREND)');
+  expect(show(open, open)).toContain('CURRENT ACTIONHOLDPOSITION');
+  // With a position the bot works on its exit: no entry side to name.
+  p.telemetry.inventory = { ...p.telemetry.inventory, direction: 'LONG', positionBase: 0.001 };
+  expect(show(blocked, open)).toContain('CURRENT ACTIONHOLDPOSITION');
+});
+
 it('renders the requested operational/session fields without duplicate status and optional offline visual fixtures', () => {
   const p = createProps();
   activateSession(p);
