@@ -230,11 +230,11 @@ describe('Decibel runtime supervisor V1', () => {
     Supervisor.setDependency('recovery', 'READY');
     Supervisor.setDependency('authenticatedState', 'READY');
     expect(() => Supervisor.assertSessionStartReady()).not.toThrow();
-    expect(() => Supervisor.assertReady()).toThrow('PRODUCTION_ECONOMIC_INITIALIZATION_REQUIRED');
+    expect(Supervisor.getSnapshot().blocker).toBe('PRODUCTION_ECONOMIC_INITIALIZATION_REQUIRED');
     setEconomicReady(Supervisor);
     Supervisor.setMarketDataSnapshot({ observedAt: 1, bestBid: 1, bestAsk: 2 });
     Supervisor.setExecutionSnapshot({ complete: true });
-    expect(() => Supervisor.assertReady()).not.toThrow();
+    expect(Supervisor.getSnapshot().blocker).toBeNull();
   });
 
   it('does not let economic warming bypass ownership, auth, or reconciliation safety', () => {

@@ -2892,7 +2892,6 @@ describe('Decibel production live orchestrator V1', () => {
       executorEnabled: false,
       dryRun: false,
       readRetryCount: 3,
-      readRetryBackoffMs: 250,
       requoteHysteresisFraction: 0.5,
       repriceMinimumTicks: 50,
       minimumActiveOrderLifetimeMs: 30_000,
@@ -5743,7 +5742,6 @@ describe('Decibel production live orchestrator V1', () => {
         DECIBEL_EXECUTOR_DRY_RUN: 'false',
         DECIBEL_RECONCILED_CANARY_EVIDENCE_HASH: 'same',
         DECIBEL_REQUIRED_CANARY_EVIDENCE_HASH: 'same',
-        DECIBEL_PRODUCTION_LIVE_READ_RETRY_BACKOFF_MS: '1',
       },
       snapshots: [makeSnapshot(), makeSnapshot(), makeSnapshot()],
       placeOutcome: 'PLACE_OUTCOME_UNKNOWN',
@@ -6067,7 +6065,6 @@ describe('Decibel production live orchestrator V1', () => {
         DECIBEL_EXECUTION_RELEASE_STAGE: 'CANARY',
         DECIBEL_EXECUTOR_ENABLED: 'true',
         DECIBEL_EXECUTOR_DRY_RUN: 'true',
-        DECIBEL_PRODUCTION_LIVE_READ_RETRY_BACKOFF_MS: '1',
       },
       readFailuresAt: failures,
     });
@@ -6089,7 +6086,6 @@ describe('Decibel production live orchestrator V1', () => {
         DECIBEL_EXECUTION_RELEASE_STAGE: 'CANARY',
         DECIBEL_EXECUTOR_ENABLED: 'true',
         DECIBEL_EXECUTOR_DRY_RUN: 'true',
-        DECIBEL_PRODUCTION_LIVE_READ_RETRY_BACKOFF_MS: '1',
       },
       readFailuresAt: failures,
     });
@@ -6112,7 +6108,6 @@ describe('Decibel production live orchestrator V1', () => {
         DECIBEL_EXECUTION_RELEASE_STAGE: 'CANARY',
         DECIBEL_EXECUTOR_ENABLED: 'true',
         DECIBEL_EXECUTOR_DRY_RUN: 'true',
-        DECIBEL_PRODUCTION_LIVE_READ_RETRY_BACKOFF_MS: '1',
       },
       snapshots: [makeSnapshot(), makeSnapshot()],
       readFailuresAt: new Map([
@@ -6146,7 +6141,6 @@ describe('Decibel production live orchestrator V1', () => {
         DECIBEL_EXECUTION_RELEASE_STAGE: 'CANARY',
         DECIBEL_EXECUTOR_ENABLED: 'true',
         DECIBEL_EXECUTOR_DRY_RUN: 'true',
-        DECIBEL_PRODUCTION_LIVE_READ_RETRY_BACKOFF_MS: '1',
       },
       readFailuresAt: failures,
     });
@@ -6169,7 +6163,6 @@ describe('Decibel production live orchestrator V1', () => {
         DECIBEL_EXECUTION_RELEASE_STAGE: 'CANARY',
         DECIBEL_EXECUTOR_ENABLED: 'true',
         DECIBEL_EXECUTOR_DRY_RUN: 'true',
-        DECIBEL_PRODUCTION_LIVE_READ_RETRY_BACKOFF_MS: '1',
       },
       readFailuresAt: failures,
     });

@@ -5,12 +5,9 @@ import {
 import { createHash } from 'node:crypto';
 
 import {
-  calculateDecibelPassiveVolumeQuotesV1,
-  type decibel_passive_volume_quote_policy_result_v1,
-} from './decibel_passive_volume_recycling_v1.js';
-import { calculateDecibelFairPriceV1 } from './decibel_fair_price_engine_v1.js';
-import { calculateDecibelInventoryConstraintsV1 } from './decibel_inventory_controller_v1.js';
-import { buildDecibelMarketStateV1 } from './decibel_market_state_v1.js';
+  calculateDecibelInventoryQuotesV1,
+  type decibel_inventory_state_v1,
+} from './decibel_inventory_quotes_v1.js';
 import { DECIBEL_BTC_USD_MARKET_ADDRESS_V1 } from './decibel_btc_market_v1.js';
 import type { decibel_actual_fill_ledger_v1 } from './decibel_actual_fill_truth_v1.js';
 import {
@@ -225,7 +222,7 @@ export type DecibelAuthenticatedPassiveRecyclingEvaluationV1 = Readonly<{
   sessionId: string;
   mode: 'AUTHENTICATED_DRY_RUN';
   status: 'READY' | 'FAIL_CLOSED' | 'STOPPING' | 'SESSION_COMPLETE';
-  strategyState: decibel_passive_volume_quote_policy_result_v1['state'] | 'BLOCKED' | 'STOPPING';
+  strategyState: decibel_inventory_state_v1 | 'BLOCKED' | 'STOPPING';
   operatingState:
     | 'NORMAL_MM'
     | 'INVENTORY_PRESSURE'
@@ -601,8 +598,8 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
   if (!(input.book.bestBid > 0) || !(input.book.bestAsk > input.book.bestBid))
     blockers.push('BBO_CROSSED_OR_INVALID');
   if (
-    input.now - input.book.observedAt < 0 ||
-    input.now - input.book.observedAt > input.maxBboAgeMs
+    !(input.now - input.book.observedAt >= 0) ||
+    !(input.now - input.book.observedAt <= input.maxBboAgeMs)
   )
     blockers.push('MARKET_DATA_STALE');
   if (!Number.isFinite(input.actualInventoryBase)) blockers.push('POSITION_MISMATCH');
@@ -789,79 +786,15 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     });
   }
 
-  const at = new Date(input.now);
-  const observed = new Date(input.book.observedAt);
-  const marketState = buildDecibelMarketStateV1({
-    constructedAt: at,
-    metadata: {
-      marketAddress: input.market,
-      exchangeSymbol: input.metadata.symbol,
-      tickSize: input.metadata.tickSize,
-      lotSize: input.metadata.lotSize,
-      minimumSize: input.metadata.minimumSize,
-      priceDecimals: 8,
-      sizeDecimals: 8,
-      mode: 'Open',
-      observedAt: new Date(input.metadata.observedAt),
-    },
-    book: {
-      marketAddress: input.market,
-      exchangeTimestamp: observed,
-      receivedAt: observed,
-      bestBid: input.book.bestBid,
-      bestAsk: input.book.bestAsk,
-      spread: input.book.bestAsk - input.book.bestBid,
-      midPrice: midpoint,
-      microprice: midpoint,
-      bestBidSize: 1,
-      bestAskSize: 1,
-      top5DepthImbalance: 0,
-    },
-    prices: null,
-    sequence: {
-      connectionEpoch: null,
-      sequenceNumber: null,
-      previousSequenceNumber: null,
-      status: 'SEQUENCE_UNAVAILABLE',
-    },
-    connectionHealthy: true,
-    persistenceAvailable: true,
-    configuration: {
-      maximumBookAgeMs: input.maxBboAgeMs,
-      maximumPriceAgeMs: input.maxBboAgeMs,
-      maximumTradeAgeMs: input.maxBboAgeMs,
-      maximumClockSkewMs: 1_000,
-      tradesRequired: false,
-      pricesRequired: false,
-    },
-  });
-  const fair = calculateDecibelFairPriceV1(marketState, {
-    micropriceWeight: 0,
-    maximumMicropriceAdjustmentBps: 0,
-    maximumFairToMarkDeviationBps: 1,
-    maximumFairToOracleDeviationBps: 1,
-    maximumMarkToOracleDeviationBps: 1,
-  });
-  const inventory = calculateDecibelInventoryConstraintsV1(
-    { signedBaseInventory: input.actualInventoryBase, neutralTargetBase: 0 },
-    {
-      softInventoryLimitBase: maximumAbsPositionBase / 2,
-      hardInventoryLimitBase: maximumAbsPositionBase,
-      maximumPriceSkewBps: sizing?.maximumInventoryPriceSkewBps ?? 2,
-      minimumInventoryIncreasingSizeMultiplier: 0,
-    },
-  );
-  const halfSpreadTicks = Math.max(
-    0,
-    Math.ceil(((sizing?.halfSpreadBps ?? 0) * midpoint) / 10_000 / input.metadata.tickSize),
-  );
-  const policy = calculateDecibelPassiveVolumeQuotesV1(marketState, fair, inventory, {
-    targetInventoryBase: 0,
-    nearFlatToleranceBase: 0,
-    flatBidOffsetTicks: halfSpreadTicks,
-    flatAskOffsetTicks: halfSpreadTicks,
-    recyclingBidOffsetTicks: halfSpreadTicks,
-    recyclingAskOffsetTicks: halfSpreadTicks,
+  const inventory = calculateDecibelInventoryQuotesV1({
+    bestBid: input.book.bestBid,
+    bestAsk: input.book.bestAsk,
+    midpoint,
+    tickSize: input.metadata.tickSize,
+    halfSpreadBps: sizing?.halfSpreadBps ?? 0,
+    inventoryBase: input.actualInventoryBase,
+    maximumAbsPositionBase,
+    maximumPriceSkewBps: sizing?.maximumInventoryPriceSkewBps ?? 2,
   });
   const generation = input.generationBySide ?? { BUY: 0, SELL: 0 };
   const ladder = buildDecibelSmartLadderV1({
@@ -881,7 +814,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     ...(sizing?.entryHeadroomUsd === undefined
       ? {}
       : { entryHeadroomUsd: sessionUnwindRequested ? 0 : sizing.entryHeadroomUsd }),
-    fairPrice: fair.fairPrice ?? midpoint,
+    fairPrice: midpoint,
     maximumInventoryPriceSkewBps: sizing?.maximumInventoryPriceSkewBps ?? 2,
     configuration: {
       // One quote level per side (production has quoted a single level since 2026-10).
@@ -957,7 +890,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
             ...(sizing?.entryHeadroomUsd === undefined
               ? {}
               : { entryHeadroomUsd: sessionUnwindRequested ? 0 : sizing.entryHeadroomUsd }),
-            fairPrice: fair.fairPrice ?? midpoint,
+            fairPrice: midpoint,
             maximumInventoryPriceSkewBps: sizing?.maximumInventoryPriceSkewBps ?? 2,
             configuration: {
               maximumLevelsPerSide: 1,
@@ -1003,7 +936,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
         bestBid: input.book.bestBid,
         bestAsk: input.book.bestAsk,
         tickSize: input.metadata.tickSize,
-        fairPrice: fair.fairPrice ?? midpoint,
+        fairPrice: midpoint,
         pressure: Math.max(-1, Math.min(1, input.actualInventoryBase / maximumAbsPositionBase)),
         maximumInventoryPriceSkewBps: sizing.maximumInventoryPriceSkewBps ?? 2,
         halfSpreadBps,
@@ -1065,7 +998,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     .filter(
       (level) =>
         level.side === 'BUY' &&
-        policy.desiredBidPrice !== null &&
+        inventory.bidPrice !== null &&
         level.notionalUsd + Number.EPSILON >= getActionMinimumNotional('BUY'),
     )
     .map((level, index) =>
@@ -1084,7 +1017,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     .filter(
       (level) =>
         level.side === 'SELL' &&
-        policy.desiredAskPrice !== null &&
+        inventory.askPrice !== null &&
         level.notionalUsd + Number.EPSILON >= getActionMinimumNotional('SELL'),
     )
     .map((level, index) =>
@@ -1135,7 +1068,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     if (cappedAsk.order !== desiredAsk)
       desiredAskLadder = cappedAsk.order === null ? [] : [cappedAsk.order];
   }
-  const fairPrice = fair.fairPrice ?? null;
+  const fairPrice = midpoint;
   const makerFeeBps = sizing?.makerFeeBps ?? null;
   const estimatedGasCostUsd = sizing?.estimatedGasCostUsd ?? null;
   const adverseSelectionBufferBps = sizing?.adverseSelectionBufferBps ?? null;
@@ -1288,11 +1221,8 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
         )
           return 1;
         const edge =
-          fairPrice === null
-            ? -Infinity
-            : ((order.side === 'BUY' ? fairPrice - order.price : order.price - fairPrice) /
-                fairPrice) *
-              10000;
+          ((order.side === 'BUY' ? fairPrice - order.price : order.price - fairPrice) / fairPrice) *
+          10000;
         const required = requiredEdge(
           order,
           candidateAdverseForAdmission(order, globalAdverseSelectionBps),
@@ -1353,13 +1283,9 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     }
   }
   const expectedBidEdgeBps =
-    fairPrice === null || desiredBid === null
-      ? null
-      : ((fairPrice - desiredBid.price) / fairPrice) * 10_000;
+    desiredBid === null ? null : ((fairPrice - desiredBid.price) / fairPrice) * 10_000;
   const expectedAskEdgeBps =
-    fairPrice === null || desiredAsk === null
-      ? null
-      : ((desiredAsk.price - fairPrice) / fairPrice) * 10_000;
+    desiredAsk === null ? null : ((desiredAsk.price - fairPrice) / fairPrice) * 10_000;
   desiredBidLadder = desiredBid === null ? [] : [desiredBid];
   desiredAskLadder = desiredAsk === null ? [] : [desiredAsk];
   const selectedBidAdverse =
@@ -1463,7 +1389,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
   }
   let status: DecibelAuthenticatedPassiveRecyclingEvaluationV1['status'] = 'READY';
   let strategyState: DecibelAuthenticatedPassiveRecyclingEvaluationV1['strategyState'] =
-    policy.state;
+    inventory.state;
   const sessionUnwind = sessionUnwindRequested;
   const inventoryNotionalUsd = Math.abs(input.actualInventoryBase) * midpoint;
   const targetReductionNotionalUsd = Math.max(
@@ -1547,7 +1473,7 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
           });
     const buildRiskReductionMakerOrder = (side: 'BUY' | 'SELL') => {
       if (reducingQuantity < input.metadata.minimumSize) return null;
-      const price = side === 'BUY' ? policy.desiredBidPrice : policy.desiredAskPrice;
+      const price = side === 'BUY' ? inventory.bidPrice : inventory.askPrice;
       if (price === null) return null;
       return desiredOrder({
         sessionId: input.sessionId,
@@ -2176,12 +2102,10 @@ export function evaluateDecibelAuthenticatedPassiveRecyclingV1(
     riskReductionTrigger,
     fairPrice,
     fairPriceSource: 'BBO_MIDPOINT',
-    inventoryPressure: inventory.inventoryPressure,
-    inventoryPriceSkewBps: inventory.inventoryPriceSkewBps,
-    inventoryBidSizeMultiplier:
-      (1 - inventory.inventoryPressure) * (1 - Math.max(0, inventory.inventoryPressure)),
-    inventoryAskSizeMultiplier:
-      (1 + inventory.inventoryPressure) * (1 - Math.max(0, -inventory.inventoryPressure)),
+    inventoryPressure: inventory.pressure,
+    inventoryPriceSkewBps: inventory.priceSkewBps,
+    inventoryBidSizeMultiplier: (1 - inventory.pressure) * (1 - Math.max(0, inventory.pressure)),
+    inventoryAskSizeMultiplier: (1 + inventory.pressure) * (1 - Math.max(0, -inventory.pressure)),
     volatilitySpreadMultiplier: sizing?.volatilitySpreadMultiplier ?? 1,
     entryPriceMovementBps: sizing?.entryPriceMovementBps ?? 0,
     marketRegime: sizing?.marketRegime ?? 'UNKNOWN',

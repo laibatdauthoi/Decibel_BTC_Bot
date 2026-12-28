@@ -914,11 +914,6 @@ export class decibel_runtime_supervisor_v1 {
     });
   }
 
-  assertReady(now = Date.now()): void {
-    const snapshot = this.getSnapshot(now);
-    if (snapshot.blocker !== null) throw new Error(snapshot.blocker);
-  }
-
   assertSessionStartReady(now = Date.now()): void {
     this.refreshAuthenticatedFreshness(now);
     if (this.transientBlocker !== null && now >= this.transientBlocker.deadline)

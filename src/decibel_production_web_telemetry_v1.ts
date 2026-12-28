@@ -113,7 +113,6 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
     restartRequired: boolean;
     authenticatedStateAgeMs: nullable_number;
     journalStatus: 'READY' | 'UNAVAILABLE';
-    uptimeMs: number;
     executionLoopRunning: boolean;
     executionLoopHealthy?: boolean;
     positionSafety: ReturnType<typeof deriveDecibelPositionSafetyStatusV1>;
@@ -164,7 +163,6 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
     tickSize: nullable_number;
     lotSize: nullable_number;
     bookAgeMs: nullable_number;
-    volatilityMultiplier: nullable_number;
     wsConnectionState: 'INIT' | 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED' | 'STALLED' | 'UNKNOWN';
     wsSubscriptionState: 'UNSUBSCRIBED' | 'SUBSCRIBING' | 'SUBSCRIBED' | 'UNKNOWN';
     lastWsMessageAgeMs: nullable_number;
@@ -172,16 +170,11 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
     wsReconnectCount: number;
     wsLastDisconnectReason: string | null;
     marketDataGeneration: number;
-    supervisorBboTimestamp: nullable_number;
-    telemetryBboTimestamp: nullable_number;
     executionBboTimestamp: nullable_number;
-    executionSnapshotGeneration: nullable_number;
-    marketDataBlockerSource: string | null;
   }>;
   account: Readonly<{
     configuredSubaccount: string | null;
     authenticatedSubaccount: string | null;
-    subaccountMatches: boolean | null;
     collateralUsd: nullable_number;
     availableMarginUsd: nullable_number;
     availableMarginReason: string | null;
@@ -225,7 +218,6 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
     clientOrderId: string;
     ageMs: nullable_number;
     lifecycleStatus: string;
-    distanceTicks: number;
     skewStatus: string;
   }>[];
   orders: readonly Readonly<{
@@ -242,21 +234,13 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
     realized7dUsd: nullable_number;
     realized30dUsd: nullable_number;
     unrealizedUsd: nullable_number;
-    totalFeesUsd: nullable_number;
-    makerFeesUsd: nullable_number;
-    transactionGasApt: nullable_number;
-    netPnlAfterKnownCostsUsd: nullable_number;
     sessionPnl: decibel_bot_scoped_pnl_v1;
     allTimePnl: decibel_bot_scoped_pnl_v1;
   }>;
   quoteSizing: NonNullable<decibel_production_live_snapshot_v1['quoteSizing']> | null;
   volume: Readonly<{
     targetMakerVolumeUsd: nullable_number;
-    authenticatedMakerVolumeUsd: nullable_number;
-    completionRatio: nullable_number;
     completedRecycleCycles: nullable_number;
-    currentCycleInventoryBase: nullable_number;
-    makerFillCount: nullable_number;
     sessionMakerVolumeUsd: nullable_number;
     sessionTakerVolumeUsd: nullable_number;
     totalExecutedVolumeUsd: nullable_number;
@@ -265,12 +249,10 @@ export type decibel_production_web_telemetry_v1 = Readonly<{
   risk: Readonly<{
     maximumPositionBase: nullable_number;
     maximumNotionalUsd: nullable_number;
-    maximumDrawdownUsd: nullable_number;
     effectiveLeverage: nullable_number;
     exposureLimits:
       | NonNullable<decibel_production_live_snapshot_v1['sessionConfiguration']>['exposureLimits']
       | null;
-    minimumOrderNotionalUsd: nullable_number;
     placeRemaining: number;
     cancelRemaining: number;
     totalRemaining: number;
@@ -1263,7 +1245,6 @@ export function mapDecibelProductionWebTelemetryV1(
     const active = stateInput?.openOrders.find(
       (order) => order.side === level.side && order.clientOrderId === level.clientOrderId,
     );
-    const reference = level.side === 'BUY' ? stateInput?.book.bestBid : stateInput?.book.bestAsk;
     return Object.freeze({
       levelId: level.levelId ?? `${level.side}-1`,
       side: level.side,
@@ -1274,18 +1255,9 @@ export function mapDecibelProductionWebTelemetryV1(
       clientOrderId: level.clientOrderId,
       ageMs: null,
       lifecycleStatus: active === undefined ? 'DESIRED' : 'ACTIVE',
-      distanceTicks:
-        reference === undefined
-          ? 0
-          : Math.abs(level.price - reference) / (stateInput?.metadata.tickSize ?? 1),
       skewStatus: level.skewStatus ?? 'NEUTRAL',
     });
   });
-  const feeValues = stateInput?.actualFillLedger.fills
-    .filter((fill) => fill.fee.availability === 'AVAILABLE' && fill.fee.currency === 'USD')
-    .map((fill) => fill.fee.amount)
-    .filter((fee): fee is number => fee !== null);
-  const totalFees = feeValues === undefined ? null : feeValues.reduce((sum, fee) => sum + fee, 0);
   const currentFeesByFillId = new Map(
     (stateInput?.actualFillLedger.fills ?? [])
       .filter(
@@ -1499,7 +1471,6 @@ export function mapDecibelProductionWebTelemetryV1(
             : Math.max(0, input.generatedAt - stateInput.now)
           : input.authenticatedStateAgeMs,
       journalStatus: input.history.journalAvailable ? 'READY' : 'UNAVAILABLE',
-      uptimeMs: Math.max(0, input.generatedAt - input.startedAt),
       executionLoopRunning: input.execution?.running ?? false,
       executionLoopHealthy:
         (input.execution?.running ?? false) &&
@@ -1587,7 +1558,6 @@ export function mapDecibelProductionWebTelemetryV1(
         stateInput === undefined
           ? null
           : Math.max(0, input.generatedAt - stateInput.book.observedAt),
-      volatilityMultiplier: evaluation === null ? null : 1,
       wsConnectionState: input.marketDataDiagnostics?.wsConnectionState ?? 'UNKNOWN',
       wsSubscriptionState: input.marketDataDiagnostics?.wsSubscriptionState ?? 'UNKNOWN',
       lastWsMessageAgeMs: input.marketDataDiagnostics?.lastWsMessageAgeMs ?? null,
@@ -1595,19 +1565,11 @@ export function mapDecibelProductionWebTelemetryV1(
       wsReconnectCount: input.marketDataDiagnostics?.wsReconnectCount ?? 0,
       wsLastDisconnectReason: input.marketDataDiagnostics?.wsLastDisconnectReason ?? null,
       marketDataGeneration: input.marketDataProjection?.generation ?? 0,
-      supervisorBboTimestamp: input.marketDataProjection?.bboTimestamp ?? null,
-      telemetryBboTimestamp: input.marketDataDiagnostics?.observedAt ?? null,
       executionBboTimestamp: input.marketDataProjection?.executionBboTimestamp ?? null,
-      executionSnapshotGeneration: input.marketDataProjection?.executionGeneration ?? null,
-      marketDataBlockerSource: input.marketDataProjection?.blockerSource ?? null,
     }),
     account: Object.freeze({
       configuredSubaccount: stateInput?.configuredSubaccount ?? null,
       authenticatedSubaccount: stateInput?.authenticatedSubaccount ?? null,
-      subaccountMatches:
-        stateInput === undefined
-          ? null
-          : stateInput.configuredSubaccount === stateInput.authenticatedSubaccount,
       collateralUsd: snapshot?.accountMetrics?.collateralUsd ?? null,
       availableMarginUsd: snapshot?.availableMarginUsd ?? null,
       availableMarginReason:
@@ -1689,30 +1651,14 @@ export function mapDecibelProductionWebTelemetryV1(
       realized7dUsd: pnlWindows?.days7.realizedPnlUsd ?? null,
       realized30dUsd: pnlWindows?.days30.realizedPnlUsd ?? null,
       unrealizedUsd: unrealizedPnlUsd,
-      totalFeesUsd: totalFees,
-      makerFeesUsd: totalFees,
-      transactionGasApt: null,
-      netPnlAfterKnownCostsUsd:
-        pnlWindows === null || unrealizedPnlUsd === null || totalFees === null
-          ? null
-          : pnlWindows.days30.realizedPnlUsd + unrealizedPnlUsd - totalFees,
       sessionPnl,
       allTimePnl,
     }),
     quoteSizing: snapshot?.quoteSizing ?? null,
     volume: Object.freeze({
       targetMakerVolumeUsd: stateInput?.targetExternalMakerVolumeUsd ?? null,
-      authenticatedMakerVolumeUsd: evaluation?.actualExternalMakerVolumeUsd ?? null,
-      completionRatio:
-        stateInput?.targetExternalMakerVolumeUsd === null ||
-        stateInput?.targetExternalMakerVolumeUsd === undefined ||
-        evaluation === null
-          ? null
-          : targetVolumeUsd / stateInput.targetExternalMakerVolumeUsd,
       completedRecycleCycles:
         evaluation?.volumeCycles.filter((cycle) => cycle.status === 'COMPLETED').length ?? null,
-      currentCycleInventoryBase: position,
-      makerFillCount: evaluation?.actualMakerFillCount ?? null,
       sessionMakerVolumeUsd: sessionId === null ? null : sessionMakerVolumeUsd,
       sessionTakerVolumeUsd: sessionId === null ? null : sessionTakerVolumeUsd,
       totalExecutedVolumeUsd: sessionId === null ? null : totalExecutedVolumeUsd,
@@ -1753,7 +1699,6 @@ export function mapDecibelProductionWebTelemetryV1(
     risk: Object.freeze({
       maximumPositionBase: maximumPosition,
       maximumNotionalUsd: snapshot?.maximumNotionalUsd ?? null,
-      maximumDrawdownUsd: null,
       effectiveLeverage: snapshot?.maximumEffectiveLeverage ?? null,
       exposureLimits:
         input.readiness?.accountReady === true &&
@@ -1761,7 +1706,6 @@ export function mapDecibelProductionWebTelemetryV1(
         snapshot?.sessionConfiguration?.riskBlocker === null
           ? (snapshot.sessionConfiguration.exposureLimits ?? null)
           : null,
-      minimumOrderNotionalUsd: snapshot?.minimumNotionalUsd ?? null,
       placeRemaining: Math.max(0, placeLimit - attempts.place),
       cancelRemaining: Math.max(0, cancelLimit - attempts.cancel),
       totalRemaining: Math.max(0, totalLimit - attempts.total),

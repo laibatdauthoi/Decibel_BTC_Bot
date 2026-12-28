@@ -13,48 +13,6 @@ const DepthMessageSchema = z.object({
   unix_ms: TimestampSchema,
 });
 
-export type trade_side = 'BUY' | 'SELL' | 'UNKNOWN';
-export type ingestion_source = 'REST_BOOTSTRAP' | 'WEBSOCKET' | 'UNKNOWN';
-export type aggressor_classification_reason =
-  | 'EXPLICIT_IS_TAKER'
-  | 'EXPLICIT_LIQUIDITY_ROLE'
-  | 'NO_EXPLICIT_AGGRESSOR_SEMANTICS'
-  | 'UNRECOGNIZED_TAKER_ACTION'
-  | 'AMBIGUOUS_ECONOMIC_FIELDS'
-  | 'CONFLICTING_AGGRESSOR_SIDES'
-  | 'QUOTE_TEST_AT_ASK'
-  | 'QUOTE_TEST_AT_BID'
-  | 'QUOTE_TEST_ABOVE_MID'
-  | 'QUOTE_TEST_BELOW_MID'
-  | 'QUOTE_TEST_EXACT_MID'
-  | 'QUOTE_TEST_NO_PRIOR_BOOK'
-  | 'QUOTE_TEST_STALE_BOOK'
-  | 'QUOTE_TEST_INVALID_BOOK'
-  | 'LEGACY_UNKNOWN';
-export type aggressor_classification_source = 'EXPLICIT' | 'ESTIMATED_QUOTE_TEST' | 'UNKNOWN';
-export type aggressor_confidence = 'HIGH' | 'MEDIUM' | 'NONE';
-
-export type normalized_trade = {
-  eventId: string;
-  economicTradeId: string;
-  marketAddress: string;
-  side: trade_side;
-  classificationReason: aggressor_classification_reason;
-  classificationSource: aggressor_classification_source;
-  classificationConfidence: aggressor_confidence;
-  matchedBookTimestamp: Date | null;
-  matchedBookAgeMs: number | null;
-  ingestionSource: ingestion_source;
-  participantAccount: string;
-  orderId: string;
-  action: string;
-  transactionVersion: number;
-  price: number;
-  size: number;
-  exchangeTimestamp: Date;
-  receivedAt: Date;
-};
-
 export type order_book_snapshot = {
   bids?: readonly Readonly<{ price: number; size: number }>[];
   asks?: readonly Readonly<{ price: number; size: number }>[];
@@ -69,17 +27,6 @@ export type order_book_snapshot = {
   bestBidSize: number;
   bestAskSize: number;
   top5DepthImbalance: number;
-};
-
-export type market_price_snapshot = {
-  marketAddress: string;
-  exchangeTimestamp: Date;
-  receivedAt: Date;
-  markPrice: number;
-  midPrice: number;
-  oraclePrice: number;
-  fundingRate: number;
-  openInterest: number;
 };
 
 function validateMarket(received: string, expected: string): void {
