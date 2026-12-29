@@ -57,10 +57,11 @@ Volatility-scaled values use `clamp(factor x R, min, max)` bps, where **R** is t
    Backtest 16/09-24/12: -2.68 -> -2.66 bps, about 4% less volume, within noise. The backtest flag `--no-chase-filter` removes it.
    **Loss pause** (`entry.lossPause`, 2026-12-26): after a round trip that lost 0.4 USD or more
    (fees included) both sides wait 15 minutes, then until the 5-minute range is below 12 bps, at
-   most 60 minutes after the exit (`ENTRY_LOSS_PAUSE`). The trip is read from the authenticated
+   most 30 minutes after the exit (`ENTRY_LOSS_PAUSE`; 60 until 2026-12-29). The trip is read from the authenticated
    fills, so a restart or a new session does not end the pause. Backtest 16/09-26/12: -2.59 -> -2.37 bps, better in 3 of 5
    periods, about 24% less volume.
-   The setting was picked from about 30 tried ones, so expect less live. The backtest flag
+   The setting was picked from about 30 tried ones, so expect less live. The 30-minute limit is an
+   operator choice: -2.45 -> -2.48 bps, 3-5% more volume (16/09-29/12, mean of three entry sizes). The backtest flag
    `--no-loss-pause` removes it.
    A resting entry is cancelled when the volatility pause, the trend, no-chase or loss pause rule
    starts to forbid its side (since 2026-12-28; before, it stayed and could fill). The order book

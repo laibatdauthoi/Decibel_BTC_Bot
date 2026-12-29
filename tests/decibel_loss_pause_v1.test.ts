@@ -88,20 +88,20 @@ describe('decibel loss pause v1', () => {
     ).toBeNull();
   });
 
-  it('waits 15 minutes after a 0.4 USD loss, then for a calm range, at most one hour', () => {
+  it('waits 15 minutes after a 0.4 USD loss, then for a calm range, at most 30 minutes', () => {
     expect(DECIBEL_STRATEGY_POLICY_V1.entry.lossPause).toEqual({
       minLossUsd: 0.4,
       minMs: 15 * minute,
       calmRangeBps: 12,
-      maxMs: 60 * minute,
+      maxMs: 30 * minute,
     });
     const lost = { netPnlUsd: -0.4, closedAt: 0 };
     expect(isDecibelLossPauseActiveV1(lost, 1, 15 * minute - 1)).toBe(true);
     expect(isDecibelLossPauseActiveV1(lost, 11.9, 15 * minute)).toBe(false);
     expect(isDecibelLossPauseActiveV1(lost, 12, 15 * minute)).toBe(true);
     expect(isDecibelLossPauseActiveV1(lost, null, 15 * minute)).toBe(true);
-    expect(isDecibelLossPauseActiveV1(lost, 50, 60 * minute - 1)).toBe(true);
-    expect(isDecibelLossPauseActiveV1(lost, null, 60 * minute)).toBe(false);
+    expect(isDecibelLossPauseActiveV1(lost, 50, 30 * minute - 1)).toBe(true);
+    expect(isDecibelLossPauseActiveV1(lost, null, 30 * minute)).toBe(false);
     expect(isDecibelLossPauseActiveV1({ ...lost, netPnlUsd: -0.39 }, 50, 0)).toBe(false);
     expect(isDecibelLossPauseActiveV1(null, 50, 0)).toBe(false);
   });
@@ -119,7 +119,7 @@ describe('decibel loss pause v1', () => {
     expect(classifyDecibelRuntimeConditionV1('ENTRY_LOSS_PAUSE')).toBe('WAITING');
     expect(isDecibelEntryOnlyReasonV1('ENTRY_LOSS_PAUSE')).toBe(true);
     expect(describeDecibelRuntimeConditionV1('ENTRY_LOSS_PAUSE')).toMatch(
-      /0\.4 USD.*15 minutes.*12 bps.*60 minutes/,
+      /0\.4 USD.*15 minutes.*12 bps.*30 minutes/,
     );
   });
 });
