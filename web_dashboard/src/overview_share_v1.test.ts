@@ -311,7 +311,8 @@ it('exports PNG bytes and dimensions in Chromium without sending data or submitt
       renderGeometry: [{ alpha: 1 }, { alpha: 0.75 }, { alpha: 1 }, { alpha: 0.75 }],
     });
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    // Windows keeps the closed browser's profile locked for a moment.
+    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 }, 20000);
 
