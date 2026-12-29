@@ -55,6 +55,7 @@ export class decibel_execution_lifecycle_journal_v1 {
       CREATE INDEX IF NOT EXISTS execution_intents_status ON execution_intents(status);
       CREATE INDEX IF NOT EXISTS execution_intents_session ON execution_intents(json_extract(body_json,'$.sessionId'));
       CREATE INDEX IF NOT EXISTS execution_intents_cancel_reason ON execution_intents(json_extract(body_json,'$.cancelReason'));
+      CREATE INDEX IF NOT EXISTS execution_intents_session_cancel ON execution_intents(json_extract(body_json,'$.sessionId'),json_extract(body_json,'$.side'),created_at) WHERE json_extract(body_json,'$.action')='CANCEL';
       CREATE INDEX IF NOT EXISTS execution_intents_client_order ON execution_intents(json_extract(body_json,'$.clientOrderId'));
       -- Session accounting reads the session's fills once per fill, every cycle.
       CREATE INDEX IF NOT EXISTS authenticated_fills_intent ON authenticated_fills(intent_id);

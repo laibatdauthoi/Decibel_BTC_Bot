@@ -50,6 +50,7 @@ describe('execution journal query plans', () => {
     ['hasTPRepriceCancellation', () => Journal.hasTPRepriceCancellation('session-1', 'SELL')],
     ['getTPAdverseProgress', () => Journal.getTPAdverseProgress('session-1:SELL')],
     ['getExecutionReconciliationBlocker', () => Journal.getExecutionReconciliationBlocker()],
+    ['getCommittedCoveragePrice', () => Journal.getCommittedCoveragePrice('session-1', 'SELL', [])],
   ] as const)('%s reads execution_intents through an index', (_name, call) => {
     const statements = captureSql(call);
     expect(statements.length).toBeGreaterThan(0);
@@ -58,5 +59,12 @@ describe('execution journal query plans', () => {
       expect(plan, sql).toMatch(/USING (COVERING )?INDEX execution_intents_/);
       expect(plan, sql).not.toMatch(/SCAN execution_intents(?! USING)/);
     }
+  });
+
+  it('finds the latest cancellation without reading and sorting the whole session', () => {
+    const [sql] = captureSql(() => Journal.getCommittedCoveragePrice('session-1', 'SELL', []));
+    const plan = planOf(sql!);
+    expect(plan).toContain('INDEX execution_intents_session_cancel');
+    expect(plan).not.toContain('TEMP B-TREE');
   });
 });
