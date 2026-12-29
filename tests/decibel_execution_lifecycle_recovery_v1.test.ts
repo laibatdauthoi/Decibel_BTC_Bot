@@ -186,7 +186,30 @@ describe('Decibel lifecycle crash recovery V1', () => {
       journal.close();
     },
   );
-  it('full BUY then SELL authenticated maker fills conserve inventory and complete one cycle', () => {
+  it('recognises a fill reported under its stored alias and does not count it twice', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'fill-alias-')), 'j.sqlite');
+    const journal = new decibel_execution_lifecycle_journal_v1(path);
+    const fill = {
+      intentId: null,
+      side: 'BUY' as const,
+      quantity: 0.1,
+      price: 100,
+      strategyLineage: true,
+      makerProven: true,
+      externalCounterparty: true,
+      observedAt: 1,
+    };
+    journal.applyFill({ ...fill, fillId: 'stored' });
+    const db = new Database(path);
+    db.prepare('INSERT INTO authenticated_fill_aliases VALUES(?,?)').run('alias', 'stored');
+    db.close();
+    expect(journal.applyFill({ ...fill, fillId: 'alias' })).toMatchObject({
+      duplicate: true,
+      inventory: 0.1,
+    });
+    journal.close();
+  });
+  it('full BUY then SELL authenticated maker fills conserve inventory', () => {
     const journal = new decibel_execution_lifecycle_journal_v1(
       join(mkdtempSync(join(tmpdir(), 'cycle-')), 'j.sqlite'),
     );
@@ -212,10 +235,9 @@ describe('Decibel lifecycle crash recovery V1', () => {
       externalCounterparty: true,
       observedAt: 2,
     });
-    if (Math.abs(result.inventory) < 1e-12) journal.incrementCycles();
+    expect(result.inventory).toBeCloseTo(0, 12);
     expect(journal.ledger()).toMatchObject({
       inventory: 0,
-      completedCycles: 1,
       strategyMakerVolume: 20.1,
     });
     journal.close();
@@ -239,13 +261,12 @@ describe('Decibel lifecycle crash recovery V1', () => {
     fill('sell-one', 'SELL', 2);
     fill('sell-two', 'SELL', 3);
     fill('buy-two', 'BUY', 4);
-    expect(journal.ledger()).toMatchObject({ inventory: 0, completedCycles: 0 });
+    expect(journal.ledger()).toMatchObject({ inventory: 0 });
     journal.close();
 
     journal = new decibel_execution_lifecycle_journal_v1(path);
     expect(journal.ledger()).toMatchObject({
       inventory: 0,
-      completedCycles: 0,
       strategyMakerVolume: 44.8,
     });
     journal.close();

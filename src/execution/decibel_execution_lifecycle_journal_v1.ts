@@ -1,8 +1,6 @@
 import type { decibel_entry_cycle_fill_v1 } from '../strategy/decibel_entry_cycle_v1.js';
 import { getDecibelQuantityUnitsV1 } from '../shared/decibel_chain_units_v1.js';
-import { createHash } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import { planDecibelHistoricalFillRecoveryV1 } from '../venue/decibel_authenticated_btc_activity_resync_v1.js';
 import Database from 'better-sqlite3';
 
 import type {
@@ -37,7 +35,6 @@ export class decibel_execution_lifecycle_journal_v1 {
       CREATE TABLE IF NOT EXISTS reconciliation_decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, intent_id TEXT NOT NULL, venue_order_id TEXT, reason TEXT NOT NULL, evidence_source TEXT NOT NULL, evidence_age_ms INTEGER, next_action TEXT NOT NULL, observed_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS mainnet_reconciliation_observations(id INTEGER PRIMARY KEY AUTOINCREMENT, observed_at INTEGER NOT NULL, market_address TEXT NOT NULL, btc_position_base REAL NOT NULL, btc_open_order_ids_json TEXT NOT NULL, btc_authenticated_fill_ids_json TEXT NOT NULL, foreign_open_order_ids_json TEXT NOT NULL, inventory_state TEXT NOT NULL, source_snapshot_hash TEXT NOT NULL UNIQUE);
       CREATE TABLE IF NOT EXISTS authenticated_fill_aliases(alias_fill_id TEXT PRIMARY KEY,fill_id TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS historical_fill_recovery_evidence(execution_id TEXT PRIMARY KEY, plan_hash TEXT NOT NULL, evidence_json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS authenticated_fills(fill_id TEXT PRIMARY KEY, intent_id TEXT, side TEXT NOT NULL, quantity REAL NOT NULL, price REAL NOT NULL, strategy_lineage INTEGER NOT NULL, maker_proven INTEGER NOT NULL, external_counterparty INTEGER NOT NULL, observed_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS lifecycle_transitions(id INTEGER PRIMARY KEY AUTOINCREMENT, intent_id TEXT NOT NULL, from_state TEXT, to_state TEXT NOT NULL, observed_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS lifecycle_blockers(id INTEGER PRIMARY KEY AUTOINCREMENT, intent_id TEXT, blocker TEXT NOT NULL, observed_at INTEGER NOT NULL);
@@ -71,7 +68,7 @@ export class decibel_execution_lifecycle_journal_v1 {
       WHERE b.intent_id IS NOT NULL
         AND b.blocker='PRODUCTION_RECONCILIATION_ORDER_IDENTITY_CONFLICT'
       GROUP BY b.intent_id;
-      INSERT OR IGNORE INTO lifecycle_state(key,value) VALUES('inventory',0),('strategy_maker_volume',0),('completed_cycles',0);
+      INSERT OR IGNORE INTO lifecycle_state(key,value) VALUES('inventory',0),('strategy_maker_volume',0);
     `);
   }
   prepare(intent: execution_intent_v1): { duplicate: boolean } {
@@ -1335,126 +1332,6 @@ export class decibel_execution_lifecycle_journal_v1 {
     ).all(sessionId) as decibel_entry_cycle_fill_v1[];
   }
 
-  /** Reviewed inventory-only history append. Ownership uncertainty stays in durable
-   * evidence and never becomes invented current-session PnL/volume or terminal ACK.
-   * No automatic production call site: caller must supply the reviewed plan hash.
-   */
-  applyHistoricalInventoryRecovery(
-    input: Readonly<{
-      recovery: Parameters<typeof planDecibelHistoricalFillRecoveryV1>[0];
-      expectedPlanHash: string;
-      sessionBoundary: number;
-      existingFillIds: Readonly<Record<string, string>>;
-      venueInventoryBase: number;
-      observedAt: number;
-      now: number;
-      maximumAgeMs: number;
-    }>,
-  ) {
-    const plan = planDecibelHistoricalFillRecoveryV1(input.recovery);
-    const planHash = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
-    if (
-      planHash !== input.expectedPlanHash ||
-      !Number.isFinite(input.venueInventoryBase) ||
-      Math.abs(plan.inventory - input.venueInventoryBase) > 1e-12 ||
-      ![input.now, input.observedAt, input.maximumAgeMs].every(Number.isSafeInteger) ||
-      input.maximumAgeMs <= 0 ||
-      input.observedAt > input.now ||
-      input.now - input.observedAt > input.maximumAgeMs
-    )
-      throw new Error('HISTORICAL_RECOVERY_REVIEW_OR_VENUE_EVIDENCE_INVALID');
-    if (
-      !Number.isSafeInteger(input.sessionBoundary) ||
-      input.sessionBoundary <= 0 ||
-      input.sessionBoundary > input.now ||
-      plan.records.some((record) => record.timestamp >= input.sessionBoundary)
-    )
-      throw new Error('HISTORICAL_RECOVERY_CURRENT_SESSION_BOUNDARY');
-    if (plan.records.some((record) => record.canonicalFillId === undefined))
-      throw new Error('HISTORICAL_RECOVERY_CANONICAL_EXECUTION_ID_REQUIRED');
-    return this.Database.transaction(() => {
-      if (this.nonTerminal().length > 0)
-        throw new Error('HISTORICAL_RECOVERY_CURRENT_EXECUTION_UNRESOLVED');
-      const prior = this.Database.prepare('SELECT * FROM authenticated_fills').all() as Array<{
-        fill_id: string;
-        side: string;
-        quantity: number;
-        price: number;
-      }>;
-      const ids = plan.records.map(
-        (r) =>
-          input.existingFillIds[r.executionId] ??
-          r.canonicalFillId ??
-          JSON.stringify([r.orderId, r.fillId, r.executionId]),
-      );
-      if (new Set(ids).size !== ids.length || prior.some((fill) => !ids.includes(fill.fill_id)))
-        throw new Error('HISTORICAL_RECOVERY_EXISTING_FILL_COVERAGE_MISSING');
-      const signed = prior.reduce(
-        (sum, fill) => sum + (fill.side === 'BUY' ? fill.quantity : -fill.quantity),
-        0,
-      );
-      if (Math.abs(signed - this.ledger().inventory) > 1e-12)
-        throw new Error('HISTORICAL_RECOVERY_PRIOR_LEDGER_INCONSISTENT');
-      let inserted = 0;
-      for (let index = 0; index < plan.records.length; index++) {
-        const r = plan.records[index]!;
-        const fillId = ids[index]!;
-        const stored = prior.find((fill) => fill.fill_id === fillId);
-        if (
-          stored &&
-          (stored.side !== r.side || stored.quantity !== r.quantity || stored.price !== r.price)
-        )
-          throw new Error('HISTORICAL_RECOVERY_EXISTING_FILL_IDENTITY_CONFLICT');
-        if (r.canonicalFillId && r.canonicalFillId !== fillId) {
-          const alias = this.Database.prepare(
-            'SELECT fill_id FROM authenticated_fill_aliases WHERE alias_fill_id=?',
-          ).get(r.canonicalFillId) as { fill_id: string } | undefined;
-          if (
-            (alias && alias.fill_id !== fillId) ||
-            prior.some((fill) => fill.fill_id === r.canonicalFillId)
-          )
-            throw new Error('HISTORICAL_RECOVERY_FILL_ALIAS_CONFLICT');
-          this.Database.prepare('INSERT OR IGNORE INTO authenticated_fill_aliases VALUES(?,?)').run(
-            r.canonicalFillId,
-            fillId,
-          );
-        }
-        const encoded = JSON.stringify(r);
-        const old = this.Database.prepare(
-          'SELECT evidence_json evidence FROM historical_fill_recovery_evidence WHERE execution_id=?',
-        ).get(r.executionId) as { evidence: string } | undefined;
-        if (old && old.evidence !== encoded)
-          throw new Error('HISTORICAL_RECOVERY_PROVENANCE_CONFLICT');
-        this.Database.prepare(
-          'INSERT OR IGNORE INTO historical_fill_recovery_evidence VALUES(?,?,?)',
-        ).run(r.executionId, planHash, encoded);
-        if (!stored) {
-          this.applyFill({
-            fillId,
-            intentId: null,
-            side: r.side,
-            quantity: r.quantity,
-            price: r.price,
-            strategyLineage: false,
-            makerProven: false,
-            externalCounterparty: false,
-            observedAt: r.timestamp,
-          });
-          inserted++;
-        }
-      }
-      if (Math.abs(this.ledger().inventory - input.venueInventoryBase) > 1e-12)
-        throw new Error('HISTORICAL_RECOVERY_POST_REPLAY_INVENTORY_CONFLICT');
-      return Object.freeze({
-        planHash,
-        inserted,
-        duplicates: plan.records.length - inserted,
-        inventory: this.ledger().inventory,
-        historicalDiscrepancies: plan.records.filter((r) => r.blockers.length).length,
-      });
-    })();
-  }
-
   /** One existing journal boundary for an exact authenticated history batch.
    * The caller must verify coverage, baseline and execution identities first.
    * This never resets inventory from venue FLAT or changes intent terminal state.
@@ -1484,6 +1361,7 @@ export class decibel_execution_lifecycle_journal_v1 {
     externalCounterparty: boolean;
     observedAt: number;
   }): { duplicate: boolean; inventory: number; strategyMakerVolume: number } {
+    // Nothing writes aliases any more; a journal repaired before 2026-12-29 can still hold some.
     const alias = this.Database.prepare(
       'SELECT fill_id FROM authenticated_fill_aliases WHERE alias_fill_id=?',
     ).get(input.fillId) as { fill_id: string } | undefined;
@@ -1547,7 +1425,7 @@ export class decibel_execution_lifecycle_journal_v1 {
    */
   ledger() {
     const rows = this.Database.prepare(
-      "SELECT key,value FROM lifecycle_state WHERE key IN ('inventory','strategy_maker_volume','completed_cycles')",
+      "SELECT key,value FROM lifecycle_state WHERE key IN ('inventory','strategy_maker_volume')",
     ).all() as Array<{
       key: string;
       value: number;
@@ -1556,13 +1434,7 @@ export class decibel_execution_lifecycle_journal_v1 {
     return {
       inventory: values.inventory ?? 0,
       strategyMakerVolume: values.strategy_maker_volume ?? 0,
-      completedCycles: values.completed_cycles ?? 0,
     };
-  }
-  incrementCycles(): void {
-    this.Database.prepare(
-      "UPDATE lifecycle_state SET value=value+1 WHERE key='completed_cycles'",
-    ).run();
   }
   close(): void {
     this.Database.close();
