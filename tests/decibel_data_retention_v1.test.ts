@@ -206,7 +206,7 @@ describe('data retention against SQLite', () => {
       (line) => lines.push(line),
     );
     expect(lines).toEqual([
-      'DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=0 DELETED_SESSIONS=0 DELETED_SNAPSHOTS=0 DELETED_REPEATS=0',
+      'DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=0 DELETED_SESSIONS=0 DELETED_SNAPSHOTS=0 DELETED_REPEATS=0 TRIMMED_ORDERS=0',
     ]);
     runDecibelRetentionV1(
       () => {

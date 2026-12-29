@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { archiveDecibelSessionRowsV1 } from '../session/decibel_lifetime_totals_v1.js';
+import { limitDecibelOrderHistoryV1 } from './decibel_order_history_limit_v1.js';
 import {
   DECIBEL_TERMINAL_INTENT_STATUSES_SQL_V1,
   isDecibelActiveSessionStatusV1,
@@ -10,8 +11,9 @@ import {
  *
  * strategy_decision_snapshots held 88% of the 2.35 GB journal (2026-11-12) and is only read
  * for recent windows. Order intents, fills and the results of reconciliation are never deleted
- * here: they back duplicate-submission protection and reconciliation. Only the repeated "still
- * open" rows of finished orders are, see deleteDecibelRepeatedOpenRowsV1.
+ * here: they back duplicate-submission protection and reconciliation. Only tracking rows of
+ * finished orders are: the repeated "still open" rows (deleteDecibelRepeatedOpenRowsV1) and,
+ * above 500 MB, the details of the oldest orders (decibel_order_history_limit_v1).
  */
 export const DECIBEL_SESSION_RETENTION_COUNT_V1 = 30;
 /** Decision snapshots are large, so they are kept for fewer sessions. */
@@ -193,7 +195,12 @@ export function applyDecibelRetentionPlanV1(
   sessionDb: Database.Database,
   journalDb: Database.Database,
   plan: decibel_retention_plan_v1,
-): Readonly<{ deletedSessions: number; deletedSnapshots: number; deletedRepeats: number }> {
+): Readonly<{
+  deletedSessions: number;
+  deletedSnapshots: number;
+  deletedRepeats: number;
+  trimmedOrders: number;
+}> {
   let deletedSessions = 0;
   if (plan.deleteSessionIds.length > 0 && tableExists(sessionDb, 'production_sessions_v1')) {
     const remove = sessionDb.prepare('DELETE FROM production_sessions_v1 WHERE session_id=?');
@@ -210,6 +217,7 @@ export function applyDecibelRetentionPlanV1(
     deletedSessions,
     deletedSnapshots,
     deletedRepeats: deleteDecibelRepeatedOpenRowsV1(journalDb),
+    trimmedOrders: limitDecibelOrderHistoryV1(journalDb, Date.now()),
   });
 }
 
@@ -227,7 +235,7 @@ export function runDecibelRetentionV1(
     );
     const result = applyDecibelRetentionPlanV1(handles.sessionDb, handles.journalDb, plan);
     log(
-      `DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=${plan.keepSessionIds.length} DELETED_SESSIONS=${result.deletedSessions} DELETED_SNAPSHOTS=${result.deletedSnapshots} DELETED_REPEATS=${result.deletedRepeats}`,
+      `DECIBEL_DATA_RETENTION=APPLIED KEPT_SESSIONS=${plan.keepSessionIds.length} DELETED_SESSIONS=${result.deletedSessions} DELETED_SNAPSHOTS=${result.deletedSnapshots} DELETED_REPEATS=${result.deletedRepeats} TRIMMED_ORDERS=${result.trimmedOrders}`,
     );
   } catch (error) {
     log(
